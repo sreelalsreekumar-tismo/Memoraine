@@ -5,7 +5,6 @@ import PageView from './components/PageView';
 import Tasks from './components/Tasks';
 import Calendar from './components/Calendar';
 import Search from './components/Search';
-import { startReminders } from './reminders';
 
 export type View = { kind: 'page'; id: number } | { kind: 'tasks' } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' };
 
@@ -19,7 +18,7 @@ export default function App() {
     setPages(await db.all('SELECT id,parent_id,title,icon,favorite,trashed,updated_at FROM pages ORDER BY id') as Page[]);
   }, []);
 
-  useEffect(() => { reload(); startReminders(); }, [reload]);
+  useEffect(() => { reload(); db.onNavigate(v => setView({ kind: v } as View)); }, [reload]);
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; localStorage.setItem('theme', dark ? 'dark' : 'light'); }, [dark]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {

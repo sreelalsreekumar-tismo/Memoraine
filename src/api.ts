@@ -2,6 +2,7 @@ declare global { interface Window { native: {
   all: (sql: string, p?: any[]) => Promise<any[]>;
   run: (sql: string, p?: any[]) => Promise<{ changes: number; id: number }>;
   save: (name: string, data: string) => Promise<boolean>;
+  onNavigate: (cb: (v: string) => void) => void;
 } } }
 export const db = window.native;
 
