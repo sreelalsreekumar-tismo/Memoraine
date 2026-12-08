@@ -11,6 +11,7 @@ import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
 import Confirm from './components/Confirm';
 import Tooltip from './components/Tooltip';
+import { PagesContext } from './pagesContext';
 
 export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
 
@@ -94,6 +95,7 @@ export default function App() {
   }
 
   return (
+    <PagesContext.Provider value={{ pages, open: pid => setView({ kind: 'page', id: pid }) }}>
     <div className={'app' + (focus ? ' focus' : '')}>
       {!focus && <Rail view={view} setView={setView} treeOpen={treeOpen} toggleTree={() => setTreeOpen(o => !o)} dockOpen={dockOpen} toggleDock={() => setDockOpen(o => !o)}
         openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} overdue={overdue} />}
@@ -112,6 +114,7 @@ export default function App() {
       <Tooltip />
       {searching && <Search close={() => setSearching(false)} open={v => { setView(v); setSearching(false); }} />}
     </div>
+    </PagesContext.Provider>
   );
 }
 

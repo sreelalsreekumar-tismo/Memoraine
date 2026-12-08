@@ -17,6 +17,7 @@ import { db, Page, graphemes } from '../api';
 import { imageToDataUrl } from '../images';
 import type { View } from '../App';
 import { Icon } from './Icons';
+import { PageLink } from './PageLink';
 import { DatabaseNode, newDb, parseDb, dbToMarkdown } from './Database';
 
 type Cmd = { label: string; desc: string; glyph: string; run: (e: any) => void };
@@ -30,6 +31,7 @@ const CMDS: Cmd[] = [
   { label: 'Quote', desc: 'Capture a quote', glyph: '❝', run: e => e.chain().focus().toggleBlockquote().run() },
   { label: 'Code block', desc: 'Code with monospace font', glyph: '</>', run: e => e.chain().focus().toggleCodeBlock().run() },
   { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', run: () => document.getElementById('img-pick')?.click() },
+  { label: 'Link to page', desc: 'Connect to another page (or type [[)', glyph: '↗', run: e => e.chain().focus().insertContent('[[').run() },
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
   { label: 'Database', desc: 'Table with typed columns (text, select, date…)', glyph: '▤', run: e => e.chain().focus().insertContent({ type: 'database', attrs: { data: JSON.stringify(newDb()) } }).run() },
   { label: 'Simple table', desc: 'Plain 3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
@@ -41,7 +43,8 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const [page, setPage] = useState<Page | null>(null);
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState('');
-  const [menu, setMenu] = useState<{ q: string; sel: number; x: number; top: number; bottom: number } | null>(null);
+  const [menu, setMenu] = useState<{ kind: 'slash' | 'link'; q: string; raw: string; sel: number; x: number; top: number; bottom: number } | null>(null);
+  const [backlinks, setBacklinks] = useState<Page[]>([]);
   const [picker, setPicker] = useState(false);
   const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
   const timer = useRef<any>(null);
@@ -62,7 +65,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
 
   const editor = useEditor({
     extensions: [StarterKit, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.configure({ nested: true }), Highlight,
-      Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, Image.configure({ allowBase64: true }),
+      Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, PageLink, Image.configure({ allowBase64: true }),
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
     editorProps: {
@@ -80,14 +83,19 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     onSelectionUpdate: () => tick(t => t + 1),
     onUpdate: ({ editor }) => {
       const { $from } = editor.state.selection;
-      const m = /(?:^|\s)\/(\w*)$/.exec($from.parent.textBetween(0, $from.parentOffset, undefined, '￼'));
-      const c = m ? editor.view.coordsAtPos(editor.state.selection.from) : null; // caret position on screen
-      setMenu(m && c ? { q: norm(m[1]), sel: 0, x: c.left, top: c.top, bottom: c.bottom } : null);
+      const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼');
+      const sl = /(?:^|\s)\/(\w*)$/.exec(before), ln = /\[\[([^\[\]]*)$/.exec(before); // '/' commands, or '[[' page links
+      const hit = ln ? { kind: 'link' as const, raw: ln[1] } : sl ? { kind: 'slash' as const, raw: sl[1] } : null;
+      const c = hit ? editor.view.coordsAtPos(editor.state.selection.from) : null; // caret position on screen
+      setMenu(hit && c ? { kind: hit.kind, raw: hit.raw, q: norm(hit.raw), sel: 0, x: c.left, top: c.top, bottom: c.bottom } : null);
       schedule();
     },
   });
 
   editorRef.current = editor;
+  useEffect(() => { // pages that link here
+    db.all('SELECT id,title,icon FROM pages WHERE trashed=0 AND id!=? AND content LIKE ?', [id, `%data-page-link="${id}"%`]).then(r => setBacklinks(r as Page[]));
+  }, [id, pages]);
   useEffect(() => {
     db.all('SELECT * FROM pages WHERE id=?', [id]).then(r => {
       const p = r[0] as Page | undefined; if (!p) return;
@@ -111,11 +119,21 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     if (!editor) return;
     const { $from } = editor.state.selection;
     const txt = $from.parent.textBetween(0, $from.parentOffset);
-    const idx = txt.lastIndexOf('/');
+    const idx = menu?.kind === 'link' ? txt.lastIndexOf('[[') : txt.lastIndexOf('/'); // remove what was typed to open the menu
     editor.chain().focus().deleteRange({ from: $from.pos - (txt.length - idx), to: $from.pos }).run();
     c.run(editor); setMenu(null);
   };
-  const filtered = menu ? CMDS.filter(c => norm(c.label).includes(menu.q)) : [];
+  const linkCmd = (pg: Page): Cmd => ({ label: pg.title || 'Untitled', desc: 'Link to this page', glyph: pg.icon || '↗',
+    run: e => e.chain().focus().insertContent([{ type: 'pageLink', attrs: { id: pg.id, title: pg.title || 'Untitled' } }, { type: 'text', text: ' ' }]).run() });
+  const typed = menu?.raw.trim() ?? '';
+  const menuItems: Cmd[] = !menu ? [] : menu.kind === 'slash' ? CMDS.filter(c => norm(c.label).includes(menu.q)) : [
+    ...pages.filter(pg => !pg.trashed && pg.id !== id && norm(pg.title || 'Untitled').includes(menu.q)).slice(0, 7).map(linkCmd),
+    ...(typed && !pages.some(pg => !pg.trashed && (pg.title || '').trim().toLowerCase() === typed.toLowerCase()) ? [{
+      label: `Create “${typed}”`, desc: 'New page, then link to it', glyph: '＋',
+      run: async (e: any) => { const r = await db.run('INSERT INTO pages(parent_id,title) VALUES(NULL,?)', [typed]); await reload(); e.chain().focus().insertContent([{ type: 'pageLink', attrs: { id: r.id, title: typed } }, { type: 'text', text: ' ' }]).run(); },
+    } as Cmd] : []),
+  ];
+  const filtered = menuItems;
   menuRef.current = menu ? { items: filtered, sel: menu.sel } : null;
   useEffect(() => { document.querySelector('.slash .opt.sel')?.scrollIntoView({ block: 'nearest' }); }, [menu?.sel]);
   // open under the caret, or above it when there is no room below
@@ -203,12 +221,17 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
         <EditorContent editor={editor} />
         {menu && filtered.length > 0 && <div className="slash" style={menuPos}>
           {filtered.map((c, i) => (
-            <div key={c.label} className={'opt' + (i === menu.sel ? ' sel' : '')} onMouseEnter={() => setMenu({ ...menu, sel: i })}
+            <div key={c.label + i} className={'opt' + (i === menu.sel ? ' sel' : '')} onMouseEnter={() => setMenu({ ...menu, sel: i })}
               onMouseDown={e => { e.preventDefault(); pickRef.current(c); }}>
               <div className="g">{c.glyph}</div><div><div className="n">{c.label}</div><div className="d">{c.desc}</div></div>
             </div>))}
         </div>}
       </div>
+      {backlinks.length > 0 && <div className="backlinks">
+        <h3>Linked from</h3>
+        {backlinks.map(b => <div key={b.id} className="row link" onClick={() => setView({ kind: 'page', id: b.id })}>
+          {b.icon ? <span className="emoji">{b.icon}</span> : <Icon name="file" />}{b.title || 'Untitled'}</div>)}
+      </div>}
       <div className="subpages">
         {children.map(c => <div key={c.id} className="row link" onClick={() => setView({ kind: 'page', id: c.id })}>
           {c.icon ? <span className="emoji">{c.icon}</span> : <Icon name="file" />}{c.title || 'Untitled'}</div>)}
