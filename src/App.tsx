@@ -10,6 +10,7 @@ import TodayDock from './components/TodayDock';
 import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
 import Confirm from './components/Confirm';
+import Tooltip from './components/Tooltip';
 
 export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
 
@@ -108,6 +109,7 @@ export default function App() {
         {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} />}
       </main>
       {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} /></>}
+      <Tooltip />
       {searching && <Search close={() => setSearching(false)} open={v => { setView(v); setSearching(false); }} />}
     </div>
   );

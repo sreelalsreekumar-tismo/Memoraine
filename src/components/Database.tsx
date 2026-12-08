@@ -8,7 +8,7 @@ import { Icon } from './Icons';
 export type ColType = 'text' | 'number' | 'select' | 'multiselect' | 'date' | 'checkbox' | 'url';
 type Choice = { id: string; label: string; color: number };
 type Col = { id: string; name: string; type: ColType; options?: Choice[] };
-type Row = { id: string; cells: Record<string, any> };
+type Row = { id: string; cells: Record<string, any>; struck?: boolean };
 export type DbData = { columns: Col[]; rows: Row[] };
 
 const TYPES: { value: ColType; label: string; glyph: string }[] = [
@@ -42,7 +42,7 @@ export function dbToMarkdown(d: DbData): string {
   if (!d.columns.length) return '';
   const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
   return `| ${d.columns.map(c => esc(c.name)).join(' | ')} |\n| ${d.columns.map(() => '---').join(' | ')} |\n` +
-    d.rows.map(r => `| ${d.columns.map(c => esc(cellText(r.cells[c.id], c))).join(' | ')} |`).join('\n') + '\n\n';
+    d.rows.map(r => `| ${d.columns.map(c => { const t = esc(cellText(r.cells[c.id], c)); return r.struck && t ? `~~${t}~~` : t; }).join(' | ')} |`).join('\n') + '\n\n';
 }
 function convert(value: any, from: Col, to: ColType): any {
   if (STRINGY.includes(from.type) && STRINGY.includes(to)) return value;
@@ -94,8 +94,11 @@ function DatabaseView(props: NodeViewProps) {
           </tr></thead>
           <tbody>
             {data.rows.map(r => (
-              <tr key={r.id}>
-                <td className="rowctl"><button className="x" title="Delete row" onClick={() => commit(d => ({ ...d, rows: d.rows.filter(x => x.id !== r.id) }))}><Icon name="x" size={14} /></button></td>
+              <tr key={r.id} className={r.struck ? 'struck' : ''}>
+                <td className="rowctl"><div className="rc">
+                  <button className={'x s' + (r.struck ? ' on' : '')} title={r.struck ? 'Remove strikethrough' : 'Strike through row'} onClick={() => commit(d => ({ ...d, rows: d.rows.map(x => x.id === r.id ? { ...x, struck: !x.struck } : x) }))}><s>S</s></button>
+                  <button className="x" title="Delete row" onClick={() => commit(d => ({ ...d, rows: d.rows.filter(x => x.id !== r.id) }))}><Icon name="x" size={14} /></button>
+                </div></td>
                 {data.columns.map(c => (
                   <td key={c.id} className={'cell-' + c.type}>
                     <Cell col={c} value={r.cells[c.id]} onChange={(v, opts) => setCell(r.id, c, v, opts)} />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
+import { TextSelection } from '@tiptap/pm/state';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -153,7 +154,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
       </div>
       <input className="title" value={title} placeholder="Untitled" onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />
       <div className="editor-wrap">
-        {editor && <BubbleMenu editor={editor}>
+        {editor && <BubbleMenu editor={editor} shouldShow={({ editor: ed, state, view }) => state.selection instanceof TextSelection && !state.selection.empty && view.hasFocus() && ed.isEditable}>
           <div className="bubble">
             {fmt('Bold', 'bold', () => editor.chain().focus().toggleBold().run(), <b>B</b>)}
             {fmt('Italic', 'italic', () => editor.chain().focus().toggleItalic().run(), <i>I</i>)}
