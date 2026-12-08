@@ -1,10 +1,11 @@
-const { app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen, nativeTheme, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { DatabaseSync } = require('node:sqlite');
 const reminders = require('./reminders.cjs');
 
-let db, win, tray, quitting = false;
+let db, win, tray, capWin, quitting = false;
+const CAPTURE_KEY = 'Control+Alt+N';
 const toasts = [];
 
 function initDb() {
@@ -99,12 +100,45 @@ function showToast({ title, sub, color, icon }) {
 }
 ipcMain.on('toast:click', () => { showMain('calendar'); toasts.slice().forEach(t => !t.isDestroyed() && t.destroy()); });
 
+// ---- quick capture: global hotkey opens a small box over any app ----
+const escHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function openCapture() {
+  if (capWin && !capWin.isDestroyed()) { capWin.show(); capWin.focus(); return; }
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const W = 560, H = 150;
+  capWin = new BrowserWindow({
+    width: W, height: H, x: Math.round(workArea.x + (workArea.width - W) / 2), y: Math.round(workArea.y + workArea.height * 0.22),
+    frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false,
+    webPreferences: { preload: path.join(__dirname, 'capture-preload.cjs'), contextIsolation: true },
+  });
+  capWin.setAlwaysOnTop(true, 'screen-saver');
+  capWin.loadFile(path.join(__dirname, 'capture.html'));
+  capWin.once('ready-to-show', () => { capWin.show(); capWin.focus(); });
+  capWin.on('closed', () => { capWin = null; });
+}
+ipcMain.on('capture:close', () => { if (capWin && !capWin.isDestroyed()) capWin.close(); });
+ipcMain.handle('capture:save', (_e, { kind, text, due }) => {
+  text = String(text || '').trim().slice(0, 2000);
+  if (!text) return false;
+  if (kind === 'task') db.prepare('INSERT INTO tasks(title,due,notes) VALUES(?,?,?)').run(text, due || null, 'Quick capture');
+  else {
+    const p = db.prepare("SELECT id,content,text FROM pages WHERE title='Inbox' AND trashed=0 ORDER BY id LIMIT 1").get();
+    const stamp = new Date().toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const html = '<p>' + escHtml(text) + ' <em>· ' + stamp + '</em></p>';
+    if (p) db.prepare('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?').run((p.content || '') + html, (p.text || '') + '\n' + text, p.id);
+    else db.prepare("INSERT INTO pages(title,icon,content,text) VALUES('Inbox','📥',?,?)").run(html, text);
+  }
+  if (win && !win.isDestroyed()) win.webContents.send('data-changed');
+  return true;
+});
+
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({ width: 16, height: 16 }));
   tray.setToolTip('Memoraine');
   const menu = () => Menu.buildFromTemplate([
     { label: 'Open Memoraine', click: () => showMain() },
     { label: 'Open Calendar', click: () => showMain('calendar') },
+    { label: 'Quick capture\tCtrl+Alt+N', click: () => openCapture() },
     { label: 'Test notification', click: () => showToast({ title: 'Team stand-up', sub: 'Starts in 5 min · 10:00', color: '#2383e2', icon: '📅' }) },
     { type: 'separator' },
     { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
@@ -123,8 +157,10 @@ else {
   app.whenReady().then(() => {
     initDb(); Menu.setApplicationMenu(null);
     createWindow(); createTray();
+    if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');
     reminders.start(() => db, showToast);
   });
   app.on('before-quit', () => { quitting = true; });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => { /* stay alive in tray */ });
 }
