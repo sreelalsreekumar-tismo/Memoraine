@@ -396,3 +396,5 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .toggle-content h1,.toggle-content h2,.toggle-content h3{margin-top:.2em;margin-bottom:.2em}
 
 .err{color:var(--danger)}
+
+.list-row .path{margin-left:10px;font-size:12.5px;color:var(--muted);font-style:italic;font-family:var(--serif)}
