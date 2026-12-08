@@ -6,10 +6,12 @@ const reminders = require('./reminders.cjs');
 const icsLib = require('./ics.cjs');
 
 let db, win, tray, capWin, quitting = false;
+const alive = w => !!w && !w.isDestroyed();
+const sendToWin = (channel, ...args) => { if (alive(win)) win.webContents.send(channel, ...args); };
 const ics = icsLib.create({
   file: () => path.join(app.getPath('userData'), 'ics.json'),
   getDb: () => db,
-  onChange: () => { if (win && !win.isDestroyed()) win.webContents.send('data-changed'); },
+  onChange: () => sendToWin('data-changed'),
 });
 const CAPTURE_KEY = 'Control+Alt+N';
 const toasts = [];
@@ -116,7 +118,7 @@ ipcMain.on('toast:click', () => { showMain('calendar'); toasts.slice().forEach(t
 // ---- quick capture: global hotkey opens a small box over any app ----
 const escHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function openCapture() {
-  if (capWin && !capWin.isDestroyed()) { capWin.show(); capWin.focus(); return; }
+  if (alive(capWin)) { capWin.show(); capWin.focus(); return; }
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const W = 560, H = 150;
   capWin = new BrowserWindow({
@@ -130,14 +132,14 @@ function openCapture() {
     app.focus({ steal: true }); capWin.show(); capWin.focus();
     // Windows may refuse focus when another app is in front; never leave an unfocused always-on-top box on screen
     setTimeout(() => {
-      if (!capWin || capWin.isDestroyed() || capWin.isFocused()) return;
+      if (!alive(capWin) || capWin.isFocused()) return;
       capWin.focus();
-      setTimeout(() => { if (capWin && !capWin.isDestroyed() && !capWin.isFocused()) capWin.close(); }, 500);
+      setTimeout(() => { if (alive(capWin) && !capWin.isFocused()) capWin.close(); }, 500);
     }, 300);
   });
   capWin.on('closed', () => { capWin = null; });
 }
-ipcMain.on('capture:close', () => { if (capWin && !capWin.isDestroyed()) capWin.close(); });
+ipcMain.on('capture:close', () => { if (alive(capWin)) capWin.close(); });
 ipcMain.handle('capture:save', (_e, { kind, text, due }) => {
   text = String(text || '').trim().slice(0, 2000);
   if (!text) return false;
@@ -150,7 +152,7 @@ ipcMain.handle('capture:save', (_e, { kind, text, due }) => {
     if (p) db.prepare('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?').run((p.content || '') + html, (p.text || '') + '\n' + text, p.id), pageId = p.id;
     else pageId = Number(db.prepare("INSERT INTO pages(title,icon,content,text) VALUES('Inbox','📥',?,?)").run(html, text).lastInsertRowid);
   }
-  if (win && !win.isDestroyed()) win.webContents.send('data-changed', pageId);
+  sendToWin('data-changed', pageId);
   return true;
 });
 

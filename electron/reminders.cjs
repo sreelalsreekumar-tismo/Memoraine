@@ -1,7 +1,6 @@
 // Background reminder scheduler: runs in the main process so it works while the window is hidden.
 const fired = new Set();
-const pad = n => String(n).padStart(2, '0');
-const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const { iso } = require('./dates.cjs');
 
 function occursToday(e, d) {
   const s = new Date(e.start.slice(0, 10) + 'T00:00:00');

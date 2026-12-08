@@ -65,18 +65,10 @@ export default function Calendar() {
         })}
       </div>
       <p className="muted hint">Double-click a day to add an event. Tasks with due dates appear automatically.</p>
-      {edit?.ext && (
+      {edit && (
         <div className="overlay" onMouseDown={() => setEdit(null)}>
           <div className="modal form" onMouseDown={e => e.stopPropagation()}>
-            <h3>{edit.title}</h3>
-            <p className="muted" style={{ margin: 0 }}>{edit.all_day ? (edit.start ?? '').slice(0, 10) + ' · all day' : (edit.start ?? '').replace('T', ' · ') + (edit.end ? ' – ' + edit.end.slice(11, 16) : '')}</p>
-            <p className="muted small" style={{ margin: 0 }}>From your Google Calendar. It is read-only here; change it in Google Calendar.</p>
-            <div className="addrow"><span className="spacer" /><button className="btn primary" autoFocus onClick={() => setEdit(null)}>Close</button></div>
-          </div>
-        </div>)}
-      {edit && !edit.ext && (
-        <div className="overlay" onMouseDown={() => setEdit(null)}>
-          <div className="modal form" onMouseDown={e => e.stopPropagation()}>
+            {edit.ext ? <ExternalEvent ev={edit} onClose={() => setEdit(null)} /> : <>
             <h3>{edit.id ? 'Edit event' : 'New event'}</h3>
             <input autoFocus placeholder="Title" value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} />
             <label className="frow"><span>All day</span><input type="checkbox" className="switch" checked={!!edit.all_day} onChange={e => {
@@ -96,8 +88,20 @@ export default function Calendar() {
               <button className="btn" onClick={() => setEdit(null)}>Cancel</button>
               <button className="btn primary" onClick={saveEv}>Save</button>
             </div>
+            </>}
           </div>
         </div>)}
     </div>
   );
+}
+
+/** Details of an event synced from Google Calendar (read-only). */
+function ExternalEvent({ ev, onClose }: { ev: Partial<Ev>; onClose: () => void }) {
+  const start = ev.start ?? '';
+  return (<>
+    <h3>{ev.title}</h3>
+    <p className="muted" style={{ margin: 0 }}>{ev.all_day ? start.slice(0, 10) + ' · all day' : start.replace('T', ' · ') + (ev.end ? ' – ' + ev.end.slice(11, 16) : '')}</p>
+    <p className="muted small" style={{ margin: 0 }}>From your Google Calendar. It is read-only here; change it in Google Calendar.</p>
+    <div className="addrow"><span className="spacer" /><button className="btn primary" autoFocus onClick={onClose}>Close</button></div>
+  </>);
 }
