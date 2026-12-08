@@ -29,6 +29,20 @@ export function graphemes(text: string): string[] {
   return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), s => s.segment);
 }
 
+/** Trash helpers. trashed: 0 = live, 1 = deleted by the user, 2 = deleted along with its parent page. */
+const SUBPAGES = "WITH RECURSIVE d(id) AS (SELECT id FROM pages WHERE parent_id=? UNION ALL SELECT p.id FROM pages p JOIN d ON p.parent_id=d.id) ";
+export async function trashPage(id: number) {
+  await db.run('UPDATE pages SET trashed=1 WHERE id=?', [id]);
+  await db.run(SUBPAGES + 'UPDATE pages SET trashed=2 WHERE trashed=0 AND id IN (SELECT id FROM d)', [id]);
+}
+export async function restorePage(id: number) {
+  await db.run('UPDATE pages SET trashed=0 WHERE id=?', [id]);
+  await db.run(SUBPAGES + 'UPDATE pages SET trashed=0 WHERE trashed=2 AND id IN (SELECT id FROM d)', [id]);
+}
+export async function deletePageForever(id: number) {
+  await db.run(SUBPAGES + 'DELETE FROM pages WHERE id IN (SELECT id FROM d)', [id]);
+  await db.run('DELETE FROM pages WHERE id=?', [id]);
+}
 export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; updated_at: string };
 export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string };
 export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; ext?: string };

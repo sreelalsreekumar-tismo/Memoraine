@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Page, iso, onData } from './api';
+import { db, Page, iso, onData, restorePage, deletePageForever } from './api';
 import Rail from './components/Rail';
 import PageTree from './components/PageTree';
 import PageView from './components/PageView';
@@ -119,7 +119,7 @@ export default function App() {
         {view.kind === 'tasks' && <Tasks key={view.q ?? ''} initialQuery={view.q} />}
         {view.kind === 'calendar' && <Calendar />}
         {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}
-        {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed)} reload={reload} />}
+        {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed === 1)} all={pages} reload={reload} />}
         {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} newMeeting={newMeeting} />}
       </main>
       {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} /></>}
@@ -192,7 +192,8 @@ function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView:
   );
 }
 
-function Trash({ pages, reload }: { pages: Page[]; reload: () => void }) {
+function Trash({ pages, all, reload }: { pages: Page[]; all: Page[]; reload: () => void }) {
+  const subCount = (id: number): number => all.filter(x => x.parent_id === id && x.trashed).reduce((n, x) => n + 1 + subCount(x.id), 0);
   const [pending, setPending] = useState<Page | null>(null);
   return (
     <div className="doc"><h1>Trash</h1>
@@ -200,12 +201,12 @@ function Trash({ pages, reload }: { pages: Page[]; reload: () => void }) {
       {pages.length === 0 && <div className="empty">Trash is empty.</div>}
       {pages.map(p => (
         <div key={p.id} className="task">
-          <span className="emoji">{p.icon || '📄'}</span><span className="grow">{p.title || 'Untitled'}</span>
-          <button className="btn" onClick={async () => { await db.run('UPDATE pages SET trashed=0 WHERE id=?', [p.id]); reload(); }}>Restore</button>
+          <span className="emoji">{p.icon || '📄'}</span><span className="grow">{p.title || 'Untitled'}{subCount(p.id) > 0 && <span className="muted"> · +{subCount(p.id)} {subCount(p.id) === 1 ? 'subpage' : 'subpages'}</span>}</span>
+          <button className="btn" onClick={async () => { await restorePage(p.id); reload(); }}>Restore</button>
           <button className="btn danger" onClick={() => setPending(p)}>Delete</button>
         </div>))}
-      {pending && <Confirm title="Delete permanently?" message={`“${pending.title || 'Untitled'}” will be removed for good. This can't be undone.`} confirmLabel="Delete"
-        onCancel={() => setPending(null)} onConfirm={async () => { await db.run('DELETE FROM pages WHERE id=?', [pending.id]); setPending(null); reload(); }} />}
+      {pending && <Confirm title="Delete permanently?" message={`“${pending.title || 'Untitled'}”${subCount(pending.id) ? ` and its ${subCount(pending.id)} ${subCount(pending.id) === 1 ? 'subpage' : 'subpages'}` : ''} will be removed for good. This can't be undone.`} confirmLabel="Delete"
+        onCancel={() => setPending(null)} onConfirm={async () => { await deletePageForever(pending.id); setPending(null); reload(); }} />}
     </div>
   );
 }

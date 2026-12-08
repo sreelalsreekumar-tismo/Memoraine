@@ -13,7 +13,7 @@ import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
-import { db, Page, graphemes } from '../api';
+import { db, Page, graphemes, trashPage } from '../api';
 import { imageToDataUrl } from '../images';
 import type { View } from '../App';
 import { Icon } from './Icons';
@@ -218,7 +218,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
           <Icon name="star" size={15} />{me?.favorite ? 'Favorited' : 'Favorite'}</button>
         {actionItems.length > 0 && <button className="btn ghost accent" onClick={() => setShowActions(true)}><Icon name="tasks" size={15} />Action items to Tasks ({actionItems.length})</button>}
         <button className="btn ghost" onClick={exportMd}><Icon name="download" size={15} />Export</button>
-        <button className="btn ghost danger" onClick={async () => { await db.run('UPDATE pages SET trashed=1 WHERE id=?', [id]); await reload(); setView({ kind: 'home' }); }}><Icon name="trash" size={15} />Trash</button>
+        <button className="btn ghost danger" onClick={async () => { await trashPage(id); await reload(); setView({ kind: 'home' }); }}><Icon name="trash" size={15} />Trash</button>
       </div>
       <div className="icon-wrap">
         <button className={'icon-btn' + (icon ? '' : ' empty')} title="Change icon" onClick={() => setPicker(p => !p)}>{icon || <span className="ph">☺ Add icon</span>}</button>
