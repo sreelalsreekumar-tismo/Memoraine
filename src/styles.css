@@ -358,3 +358,25 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .ProseMirror ul[data-type=taskList] li{position:relative}
 .ProseMirror ul[data-type=taskList] li[data-task-id]::after{content:"In Tasks";position:absolute;right:0;top:.45em;font:500 11px var(--sans);padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong)}
 [data-theme=dark] .ProseMirror ul[data-type=taskList] li[data-task-id]::after{color:var(--accent)}
+
+/* database toolbar, filters, board */
+.dbbar{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.small{font-size:12px}.db-none{padding:18px;text-align:center;color:var(--muted);font-style:italic;font-family:var(--serif)}
+.fpanel{padding:10px;min-width:420px;max-width:92vw}.fpanel .frow2{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.fpanel .frow2 input{min-width:130px;flex:1}.fpanel .sel-btn{min-width:120px}.fpanel.sortp{min-width:330px}
+.fp-foot{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
+.board-empty{padding:28px;text-align:center;color:var(--fg-2)}.board-empty p{margin:0 0 12px}
+.kanban{display:flex;gap:12px;padding:12px;overflow-x:auto;align-items:flex-start}
+.lane{flex:0 0 250px;background:var(--surface-2);border-radius:var(--r-md);padding:8px;min-height:120px;outline:2px dashed transparent;transition:background .15s,outline-color .15s}
+.lane.over{outline-color:var(--accent);background:var(--accent-soft)}
+.lane-h{display:flex;align-items:center;gap:8px;padding:2px 4px 8px}
+.kcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:9px 11px;margin-bottom:6px;cursor:grab;box-shadow:var(--sh-1);transition:box-shadow .12s,border-color .12s}
+.kcard:hover{box-shadow:var(--sh-2);border-color:var(--accent)}
+.kt{font-weight:600;font-size:14px;overflow-wrap:anywhere}.kmeta{display:flex;flex-direction:column;gap:3px;margin-top:5px}
+.kline{font-size:12px;display:flex;gap:4px;flex-wrap:wrap}
+.kcard.struck .kt,.kcard.struck .kline{text-decoration:line-through;color:var(--muted)}
+.lane-add{width:100%;justify-content:flex-start}
+.modal.form.rowedit{width:480px;max-height:80vh;overflow:auto}
+.rowedit-cell{min-width:240px}.rowedit-cell input:not(.chk){width:100%}
+.rowedit-cell .choice{border:1px solid var(--line);border-radius:var(--r-sm);min-height:36px}
+.rowedit-cell .datecell .sel-btn{border:1px solid var(--line);border-radius:var(--r-sm)}

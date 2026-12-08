@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
-import { DatePicker, Popover } from './Pickers';
+import { createPortal } from 'react-dom';
+import { DatePicker, Popover, Select } from './Pickers';
 import { Icon } from './Icons';
 
 /* ---------- data model (stored as JSON in the node's `data` attribute) ---------- */
@@ -9,7 +10,8 @@ export type ColType = 'text' | 'number' | 'select' | 'multiselect' | 'date' | 'c
 type Choice = { id: string; label: string; color: number };
 type Col = { id: string; name: string; type: ColType; options?: Choice[] };
 type Row = { id: string; cells: Record<string, any>; struck?: boolean };
-export type DbData = { columns: Col[]; rows: Row[] };
+export type Filter = { id: string; col: string; op: string; value: any };
+export type DbData = { columns: Col[]; rows: Row[]; view?: 'table' | 'board'; groupBy?: string; sort?: { col: string; dir: 'asc' | 'desc' }; filters?: Filter[] };
 
 const TYPES: { value: ColType; label: string; glyph: string }[] = [
   { value: 'text', label: 'Text', glyph: 'Aa' }, { value: 'number', label: 'Number', glyph: '#' },
@@ -52,9 +54,80 @@ function convert(value: any, from: Col, to: ColType): any {
   return to === 'checkbox' ? false : to === 'multiselect' ? [] : '';
 }
 
+/* ---------- filtering and sorting ---------- */
+export type OpDef = { value: string; label: string; needsValue: boolean };
+export function opsFor(t: ColType): OpDef[] {
+  const empty = [{ value: 'empty', label: 'Is empty', needsValue: false }, { value: 'notempty', label: 'Is not empty', needsValue: false }];
+  switch (t) {
+    case 'number': return [{ value: 'eq', label: '=', needsValue: true }, { value: 'neq', label: '≠', needsValue: true }, { value: 'gt', label: '>', needsValue: true }, { value: 'lt', label: '<', needsValue: true }, { value: 'gte', label: '≥', needsValue: true }, { value: 'lte', label: '≤', needsValue: true }, ...empty];
+    case 'select': case 'multiselect': return [{ value: 'is', label: 'Is', needsValue: true }, { value: 'isnot', label: 'Is not', needsValue: true }, ...empty];
+    case 'date': return [{ value: 'on', label: 'Is', needsValue: true }, { value: 'before', label: 'Is before', needsValue: true }, { value: 'after', label: 'Is after', needsValue: true }, ...empty];
+    case 'checkbox': return [{ value: 'checked', label: 'Is checked', needsValue: false }, { value: 'unchecked', label: 'Is unchecked', needsValue: false }];
+    default: return [{ value: 'contains', label: 'Contains', needsValue: true }, { value: 'equals', label: 'Is', needsValue: true }, ...empty];
+  }
+}
+const num = (v: any) => parseFloat(String(v ?? '').replace(',', '.'));
+/** Does a row satisfy one filter? */
+export function matches(row: Row, f: Filter, col: Col): boolean {
+  const v = row.cells[col.id];
+  switch (col.type) {
+    case 'checkbox': return f.op === 'checked' ? !!v : !v;
+    case 'select': case 'multiselect': {
+      const ids: string[] = Array.isArray(v) ? v : v ? [v] : [];
+      if (f.op === 'empty') return ids.length === 0;
+      if (f.op === 'notempty') return ids.length > 0;
+      return f.op === 'is' ? ids.includes(f.value) : !ids.includes(f.value);
+    }
+    case 'date': {
+      const s = String(v ?? '');
+      if (f.op === 'empty') return !s; if (f.op === 'notempty') return !!s;
+      if (!s) return false;
+      return f.op === 'on' ? s.slice(0, 10) === f.value : f.op === 'before' ? s.slice(0, 10) < f.value : s.slice(0, 10) > f.value;
+    }
+    case 'number': {
+      const n = num(v), has = !isNaN(n), t = num(f.value);
+      if (f.op === 'empty') return !has; if (f.op === 'notempty') return has;
+      if (!has || isNaN(t)) return false;
+      return ({ eq: n === t, neq: n !== t, gt: n > t, lt: n < t, gte: n >= t, lte: n <= t } as Record<string, boolean>)[f.op] ?? true;
+    }
+    default: {
+      const s = String(v ?? '').toLowerCase(), q = String(f.value ?? '').toLowerCase();
+      if (f.op === 'empty') return !s; if (f.op === 'notempty') return !!s;
+      return f.op === 'equals' ? s === q : s.includes(q);
+    }
+  }
+}
+function sortKey(row: Row, col: Col): string | number | null {
+  const v = row.cells[col.id];
+  if (col.type === 'number') { const n = num(v); return isNaN(n) ? null : n; }
+  if (col.type === 'checkbox') return v ? 1 : 0;
+  const t = cellText(v, col);
+  return t === '' ? null : col.type === 'date' ? t : t.toLowerCase();
+}
+/** Rows after applying the database's filters and sort (empty values always sort last). */
+export function visibleRows(d: DbData): Row[] {
+  const byId = new Map(d.columns.map(c => [c.id, c]));
+  let rows = d.rows.filter(r => (d.filters ?? []).every(f => {
+    const col = byId.get(f.col); if (!col) return true;
+    const def = opsFor(col.type).find(o => o.value === f.op);
+    if (def?.needsValue && (f.value === '' || f.value == null)) return true; // half-built filter: ignore for now
+    return matches(r, f, col);
+  }));
+  const sc = d.sort && byId.get(d.sort.col);
+  if (sc && d.sort) {
+    const dir = d.sort.dir === 'desc' ? -1 : 1;
+    rows = rows.map((r, i) => ({ r, i, k: sortKey(r, sc) })).sort((a, b) => {
+      if (a.k === null || b.k === null) return a.k === b.k ? a.i - b.i : a.k === null ? 1 : -1;
+      const c = typeof a.k === 'number' && typeof b.k === 'number' ? a.k - b.k : String(a.k).localeCompare(String(b.k), undefined, { numeric: true });
+      return c ? c * dir : a.i - b.i;
+    }).map(x => x.r);
+  }
+  return rows;
+}
+
 /* ---------- TipTap node ---------- */
 export const DatabaseNode = Node.create({
-  name: 'database', group: 'block', atom: true, draggable: true, selectable: true,
+  name: 'database', group: 'block', atom: true, draggable: false, selectable: true, // not draggable, so cards inside the board can be dragged
   addAttributes() {
     return { data: { default: '{"columns":[],"rows":[]}', parseHTML: el => el.getAttribute('data-db'), renderHTML: a => ({ 'data-db': a.data }) } };
   },
@@ -79,10 +152,19 @@ function DatabaseView(props: NodeViewProps) {
     rows: d.rows.map(r => r.id === rowId ? { ...r, cells: { ...r.cells, [col.id]: value } } : r),
   }));
   const menuCol = menu ? data.columns.find(c => c.id === menu.id) : undefined;
+  const rows = visibleRows(data);
+  const view = data.view ?? 'table';
+  const [editRow, setEditRow] = useState<string | null>(null);
+  const patch = (p: Partial<DbData>) => commit(d => ({ ...d, ...p }));
+  const addRow = (cells: Record<string, any> = {}) => { const id = uid(); commit(d => ({ ...d, rows: [...d.rows, { id, cells }] })); return id; };
 
   return (
     <NodeViewWrapper className={'db' + (props.selected ? ' selected' : '')}>
-      <div className="db-scroll">
+      <DbToolbar data={data} patch={patch} />
+      {view === 'board' ? <Board data={data} rows={rows} setCell={setCell} openRow={setEditRow}
+        newCard={cells => setEditRow(addRow(cells))}
+        addStatus={() => { const gid = uid(); commit(d => ({ ...d, groupBy: gid, columns: [...d.columns, { id: gid, name: 'Status', type: 'select', options: [{ id: uid(), label: 'To do', color: 5 }, { id: uid(), label: 'In progress', color: 2 }, { id: uid(), label: 'Done', color: 0 }] }] })); }} />
+      : <div className="db-scroll">
         <table className="dbt">
           <thead><tr>
             <th className="rowctl" />
@@ -93,7 +175,7 @@ function DatabaseView(props: NodeViewProps) {
             <th className="addcol"><button className="iconbtn" title="Add column" onClick={() => commit(d => ({ ...d, columns: [...d.columns, { id: uid(), name: `Column ${d.columns.length + 1}`, type: 'text' }] }))}><Icon name="plus" size={16} /></button></th>
           </tr></thead>
           <tbody>
-            {data.rows.map(r => (
+            {rows.map(r => (
               <tr key={r.id} className={r.struck ? 'struck' : ''}>
                 <td className="rowctl"><div className="rc">
                   <button className={'x s' + (r.struck ? ' on' : '')} title={r.struck ? 'Remove strikethrough' : 'Strike through row'} onClick={() => commit(d => ({ ...d, rows: d.rows.map(x => x.id === r.id ? { ...x, struck: !x.struck } : x) }))}><s>S</s></button>
@@ -107,12 +189,15 @@ function DatabaseView(props: NodeViewProps) {
               </tr>))}
           </tbody>
         </table>
-      </div>
+      </div>}
+      {view === 'table' && data.rows.length > 0 && rows.length === 0 && <div className="db-none">No rows match the current filters.</div>}
       <div className="dbfoot">
         <button className="btn ghost" onClick={() => commit(d => ({ ...d, rows: [...d.rows, { id: uid(), cells: {} }] }))}><Icon name="plus" size={15} />New row</button>
         <span className="spacer" />
         <button className="btn ghost danger" onClick={() => props.deleteNode()}><Icon name="trash" size={15} />Delete database</button>
       </div>
+      {editRow && data.rows.some(r => r.id === editRow) && <RowEditor data={data} row={data.rows.find(r => r.id === editRow)!} setCell={setCell} onClose={() => setEditRow(null)}
+        onDelete={() => { setEditRow(null); commit(d => ({ ...d, rows: d.rows.filter(x => x.id !== editRow) })); }} />}
       {menu && menuCol && <Popover anchor={menu.el} onClose={() => setMenu(null)}>
         <ColumnMenu col={menuCol} canDelete={data.columns.length > 1}
           rename={name => commit(d => ({ ...d, columns: d.columns.map(c => c.id === menuCol.id ? { ...c, name } : c) }))}
@@ -201,4 +286,132 @@ function ChoiceCell({ col, value, onChange }: { col: Col; value: any; onChange: 
       </Popover>}
     </>
   );
+}
+
+/* ---------- toolbar: view, filter, sort ---------- */
+function DbToolbar({ data, patch }: { data: DbData; patch: (p: Partial<DbData>) => void }) {
+  const [panel, setPanel] = useState<{ kind: 'filter' | 'sort'; el: HTMLElement } | null>(null);
+  const view = data.view ?? 'table';
+  const nf = (data.filters ?? []).length;
+  const selectCols = data.columns.filter(c => c.type === 'select');
+  const group = selectCols.find(c => c.id === data.groupBy) ?? selectCols[0];
+  return (
+    <div className="dbbar">
+      <div className="seg" style={{ margin: 0 }}>
+        <button className={view === 'table' ? 'on' : ''} onClick={() => patch({ view: 'table' })}>Table</button>
+        <button className={view === 'board' ? 'on' : ''} onClick={() => patch({ view: 'board' })}>Board</button>
+      </div>
+      <span className="spacer" />
+      {view === 'board' && group && <><span className="muted small">Group by</span>
+        <Select value={group.id} options={selectCols.map(c => ({ value: c.id, label: c.name || 'Untitled' }))} onChange={v => patch({ groupBy: v })} /></>}
+      <button className={'btn ghost' + (nf ? ' accent' : '')} onClick={e => setPanel({ kind: 'filter', el: e.currentTarget })}>Filter{nf ? ` · ${nf}` : ''}</button>
+      <button className={'btn ghost' + (data.sort ? ' accent' : '')} onClick={e => setPanel({ kind: 'sort', el: e.currentTarget })}>Sort{data.sort ? ' · 1' : ''}</button>
+      {panel && <Popover anchor={panel.el} onClose={() => setPanel(null)}>
+        {panel.kind === 'filter' ? <FilterPanel data={data} patch={patch} /> : <SortPanel data={data} patch={patch} />}
+      </Popover>}
+    </div>
+  );
+}
+
+function FilterPanel({ data, patch }: { data: DbData; patch: (p: Partial<DbData>) => void }) {
+  const filters = data.filters ?? [];
+  const set = (f: Filter[]) => patch({ filters: f });
+  const upd = (id: string, ch: Partial<Filter>) => set(filters.map(f => (f.id === id ? { ...f, ...ch } : f)));
+  const colOpts = data.columns.map(c => ({ value: c.id, label: c.name || 'Untitled' }));
+  return (
+    <div className="fpanel">
+      {filters.length === 0 && <div className="none pad">No filters yet. Add one to show only matching rows.</div>}
+      {filters.map(f => {
+        const col = data.columns.find(c => c.id === f.col) ?? data.columns[0];
+        const ops = opsFor(col.type), def = ops.find(o => o.value === f.op) ?? ops[0];
+        return (
+          <div key={f.id} className="frow2">
+            <Select value={col.id} options={colOpts} onChange={v => { const c = data.columns.find(x => x.id === v)!; upd(f.id, { col: v, op: opsFor(c.type)[0].value, value: '' }); }} />
+            <Select value={def.value} options={ops.map(o => ({ value: o.value, label: o.label }))} onChange={v => upd(f.id, { op: v })} />
+            {def.needsValue && (col.type === 'select' || col.type === 'multiselect'
+              ? <Select value={f.value ?? ''} placeholder="Choose…" options={(col.options ?? []).map(o => ({ value: o.id, label: o.label }))} onChange={v => upd(f.id, { value: v })} />
+              : col.type === 'date' ? <DatePicker value={f.value ?? ''} clearable={false} placeholder="Pick a date" onChange={v => upd(f.id, { value: v })} />
+              : <TextCell kind={col.type === 'number' ? 'number' : 'text'} value={f.value ?? ''} onChange={v => upd(f.id, { value: v })} />)}
+            <button className="x on" title="Remove filter" onClick={() => set(filters.filter(x => x.id !== f.id))}><Icon name="x" size={14} /></button>
+          </div>);
+      })}
+      <div className="fp-foot">
+        <button className="btn ghost" disabled={!data.columns.length} onClick={() => { const c = data.columns[0]; set([...filters, { id: uid(), col: c.id, op: opsFor(c.type)[0].value, value: '' }]); }}><Icon name="plus" size={14} />Add filter</button>
+        {filters.length > 0 && <button className="btn ghost danger" onClick={() => set([])}>Clear all</button>}
+      </div>
+    </div>
+  );
+}
+
+function SortPanel({ data, patch }: { data: DbData; patch: (p: Partial<DbData>) => void }) {
+  const s = data.sort;
+  return (
+    <div className="fpanel sortp">
+      <div className="frow2">
+        <Select value={s?.col ?? ''} options={[{ value: '', label: 'No sorting' }, ...data.columns.map(c => ({ value: c.id, label: c.name || 'Untitled' }))]}
+          onChange={v => patch({ sort: v ? { col: v, dir: s?.dir ?? 'asc' } : undefined })} />
+        <Select value={s?.dir ?? 'asc'} disabled={!s} options={[{ value: 'asc', label: 'Ascending' }, { value: 'desc', label: 'Descending' }]}
+          onChange={v => s && patch({ sort: { ...s, dir: v as 'asc' | 'desc' } })} />
+      </div>
+      <div className="muted small pad" style={{ paddingTop: 4 }}>Rows without a value always go last.</div>
+    </div>
+  );
+}
+
+/* ---------- board view ---------- */
+function Board({ data, rows, setCell, openRow, newCard, addStatus }: { data: DbData; rows: Row[]; setCell: (rowId: string, col: Col, v: any) => void; openRow: (id: string) => void; newCard: (cells: Record<string, any>) => void; addStatus: () => void }) {
+  const selectCols = data.columns.filter(c => c.type === 'select');
+  const col = selectCols.find(c => c.id === data.groupBy) ?? selectCols[0];
+  const [over, setOver] = useState<string | null>(null);
+  if (!col) return (
+    <div className="board-empty">
+      <p>A board groups cards into columns by a <b>Select</b> property, such as Status.</p>
+      <button className="btn primary" onClick={addStatus}><Icon name="plus" size={15} />Add a Status column</button>
+    </div>);
+  const titleCol = data.columns.find(c => c.id !== col.id);
+  const lanes: { key: string; label: string; color: number }[] = [...(col.options ?? []).map(o => ({ key: o.id, label: o.label, color: o.color }))];
+  const loose = rows.filter(r => !(col.options ?? []).some(o => o.id === r.cells[col.id]));
+  if (loose.length) lanes.unshift({ key: '', label: 'No value', color: 5 });
+  return (
+    <div className="kanban">
+      {lanes.map(l => {
+        const cards = rows.filter(r => (l.key === '' ? !(col.options ?? []).some(o => o.id === r.cells[col.id]) : r.cells[col.id] === l.key));
+        return (
+          <div key={l.key || 'none'} className={'lane' + (over === l.key ? ' over' : '')}
+            onDragOver={e => { e.preventDefault(); setOver(l.key); }} onDragLeave={() => setOver(null)}
+            onDrop={e => { e.preventDefault(); setOver(null); const id = e.dataTransfer.getData('text/plain'); if (id) setCell(id, col, l.key); }}>
+            <div className="lane-h"><span className={'otag c' + l.color}>{l.label}</span><span className="muted small">{cards.length}</span></div>
+            {cards.map(r => (
+              <div key={r.id} className={'kcard' + (r.struck ? ' struck' : '')} draggable onDragStart={e => e.dataTransfer.setData('text/plain', r.id)} onClick={() => openRow(r.id)}>
+                <div className="kt">{(titleCol && cellText(r.cells[titleCol.id], titleCol)) || 'Untitled'}</div>
+                <div className="kmeta">
+                  {data.columns.filter(c => c.id !== col.id && c.id !== titleCol?.id && cellText(r.cells[c.id], c)).slice(0, 3).map(c => (
+                    (c.type === 'select' || c.type === 'multiselect')
+                      ? <span key={c.id} className="kline">{(Array.isArray(r.cells[c.id]) ? r.cells[c.id] : [r.cells[c.id]]).map((id: string) => c.options?.find(o => o.id === id)).filter(Boolean).map((o: Choice) => <span key={o.id} className={'otag c' + o.color}>{o.label}</span>)}</span>
+                      : <span key={c.id} className="kline muted">{c.name}: {cellText(r.cells[c.id], c)}</span>))}
+                </div>
+              </div>))}
+            <button className="btn ghost lane-add" onClick={() => newCard({ [col.id]: l.key })}><Icon name="plus" size={14} />New</button>
+          </div>);
+      })}
+    </div>
+  );
+}
+
+/** Edit every property of one row (used from board cards). */
+function RowEditor({ data, row, setCell, onDelete, onClose }: { data: DbData; row: Row; setCell: (rowId: string, col: Col, v: any, o?: Choice[]) => void; onDelete: () => void; onClose: () => void }) {
+  return createPortal(
+    <div className="overlay" onMouseDown={onClose}>
+      <div className="modal form rowedit" onMouseDown={e => e.stopPropagation()}>
+        <h3>Edit row</h3>
+        {data.columns.map(c => (
+          <div key={c.id} className="frow"><span>{c.name || 'Untitled'}</span>
+            <div className="rowedit-cell"><Cell col={c} value={row.cells[c.id]} onChange={(v, o) => setCell(row.id, c, v, o)} /></div></div>))}
+        <div className="addrow">
+          <button className="btn danger" onClick={onDelete}>Delete row</button>
+          <span className="spacer" />
+          <button className="btn primary" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </div>, document.body);
 }
