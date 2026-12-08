@@ -107,9 +107,18 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   });
 
   editorRef.current = editor;
-  useEffect(() => { // pages that link here
-    db.all('SELECT id,title,icon FROM pages WHERE trashed=0 AND id!=? AND content LIKE ?', [id, `%data-page-link="${id}"%`]).then(r => setBacklinks(r as Page[]));
+  useEffect(() => { // pages that link here (debounced: `pages` changes on every autosave and the query scans page content)
+    const t = setTimeout(() => db.all('SELECT id,title,icon FROM pages WHERE trashed=0 AND id!=? AND content LIKE ?', [id, `%data-page-link="${id}"%`]).then(r => setBacklinks(r as Page[])), 800);
+    return () => clearTimeout(t);
   }, [id, pages]);
+  useEffect(() => { // this page was changed outside the editor (quick capture): reload so autosave cannot overwrite it
+    const h = (e: Event) => {
+      if ((e as CustomEvent).detail !== id || !editor) return;
+      clearTimeout(timer.current); timer.current = null;
+      db.all('SELECT content FROM pages WHERE id=?', [id]).then(r => { if (r[0]) editor.commands.setContent(r[0].content || '', { emitUpdate: false }); });
+    };
+    window.addEventListener('memoraine:page', h); return () => window.removeEventListener('memoraine:page', h);
+  }, [id, editor]);
   useEffect(() => {
     db.all('SELECT * FROM pages WHERE id=?', [id]).then(r => {
       const p = r[0] as Page | undefined; if (!p) return;
@@ -164,8 +173,12 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     const ed = editorRef.current; if (!ed) return;
     const ids: number[] = [];
     for (const it of picked) ids.push((await db.run('INSERT INTO tasks(title,notes,due) VALUES(?,?,?)', [it.text, `From: ${titleRef.current || 'Untitled'}`, it.due || null])).id);
-    const tr = ed.state.tr; // remember the link on each item so it is not offered twice
-    picked.forEach((it, i) => { const n = ed.state.doc.nodeAt(it.pos); if (n?.type.name === 'taskItem') tr.setNodeMarkup(it.pos, undefined, { ...n.attrs, taskId: String(ids[i]) }); });
+    // the document may have changed while inserting: find the items again by text instead of trusting old positions
+    const fresh = findActionItems(ed), used = new Set<number>(), tr = ed.state.tr;
+    picked.forEach((it, i) => {
+      const f = fresh.find(x => x.text === it.text && !used.has(x.pos)); if (!f) return; used.add(f.pos);
+      const n = ed.state.doc.nodeAt(f.pos); if (n?.type.name === 'taskItem') tr.setNodeMarkup(f.pos, undefined, { ...n.attrs, taskId: String(ids[i]) });
+    });
     ed.view.dispatch(tr);
     setShowActions(false);
     db.toast({ title: `${ids.length} ${ids.length === 1 ? 'task' : 'tasks'} created`, sub: 'Find them in Tasks', icon: '✅' });
@@ -179,6 +192,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const exportMd = async () => {
     const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const h = editor!.getHTML()
+      .replace(/<span[^>]*data-page-link[^>]*>(.*?)<\/span>/g, '[[$1]]')
       .replace(/<img[^>]*>/g, '[image]\n\n')
       .replace(/<div[^>]*data-db="([^"]*)"[^>]*><\/div>/g, (_, j) => dbToMarkdown(parseDb(unesc(j))))
       .replace(/<h([1-3])>(.*?)<\/h\1>/g, (_, n, t) => '#'.repeat(+n) + ' ' + t + '\n\n')

@@ -32,10 +32,11 @@ function setKind(k){kind=k;$('bt').classList.toggle('on',k==='task');$('bn').cla
 $('bt').onclick=()=>setKind('task');$('bn').onclick=()=>setKind('note');
 $('chips').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b)return;due=b.dataset.d;[...$('chips').querySelectorAll('button')].forEach(x=>x.classList.toggle('on',x===b));$('in').focus()};
 const iso=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let saving=false;
 addEventListener('keydown',async e=>{
   if(e.key==='Escape'){capture.close();return}
   if(e.key==='Tab'){e.preventDefault();setKind(kind==='task'?'note':'task');return}
-  if(e.key==='Enter'){const t=$('in').value.trim();if(!t)return;
+  if(e.key==='Enter'){if(e.isComposing||saving)return;const t=$('in').value.trim();if(!t)return;saving=true;
     await capture.save({kind,text:t,due:kind==='task'&&due!==''?iso(+due):null});
     $('chips').style.visibility='visible';$('chips').innerHTML='<span class="ok">✓ Saved to '+(kind==='task'?'Tasks':'Inbox')+'</span>';$('in').value='';setTimeout(()=>capture.close(),550)}
 });

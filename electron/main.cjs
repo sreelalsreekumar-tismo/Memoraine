@@ -113,22 +113,31 @@ function openCapture() {
   });
   capWin.setAlwaysOnTop(true, 'screen-saver');
   capWin.loadFile(path.join(__dirname, 'capture.html'));
-  capWin.once('ready-to-show', () => { capWin.show(); capWin.focus(); });
+  capWin.once('ready-to-show', () => {
+    app.focus({ steal: true }); capWin.show(); capWin.focus();
+    // Windows may refuse focus when another app is in front; never leave an unfocused always-on-top box on screen
+    setTimeout(() => {
+      if (!capWin || capWin.isDestroyed() || capWin.isFocused()) return;
+      capWin.focus();
+      setTimeout(() => { if (capWin && !capWin.isDestroyed() && !capWin.isFocused()) capWin.close(); }, 500);
+    }, 300);
+  });
   capWin.on('closed', () => { capWin = null; });
 }
 ipcMain.on('capture:close', () => { if (capWin && !capWin.isDestroyed()) capWin.close(); });
 ipcMain.handle('capture:save', (_e, { kind, text, due }) => {
   text = String(text || '').trim().slice(0, 2000);
   if (!text) return false;
+  let pageId = null;
   if (kind === 'task') db.prepare('INSERT INTO tasks(title,due,notes) VALUES(?,?,?)').run(text, due || null, 'Quick capture');
   else {
     const p = db.prepare("SELECT id,content,text FROM pages WHERE title='Inbox' AND trashed=0 ORDER BY id LIMIT 1").get();
     const stamp = new Date().toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const html = '<p>' + escHtml(text) + ' <em>· ' + stamp + '</em></p>';
-    if (p) db.prepare('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?').run((p.content || '') + html, (p.text || '') + '\n' + text, p.id);
-    else db.prepare("INSERT INTO pages(title,icon,content,text) VALUES('Inbox','📥',?,?)").run(html, text);
+    if (p) db.prepare('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?').run((p.content || '') + html, (p.text || '') + '\n' + text, p.id), pageId = p.id;
+    else pageId = Number(db.prepare("INSERT INTO pages(title,icon,content,text) VALUES('Inbox','📥',?,?)").run(html, text).lastInsertRowid);
   }
-  if (win && !win.isDestroyed()) win.webContents.send('data-changed');
+  if (win && !win.isDestroyed()) win.webContents.send('data-changed', pageId);
   return true;
 });
 

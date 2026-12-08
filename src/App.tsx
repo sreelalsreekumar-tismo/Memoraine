@@ -49,11 +49,15 @@ export default function App() {
   }, []);
   useEffect(() => {
     db.onNavigate(v => setView({ kind: v } as View));
-    db.onDataChanged(() => { window.dispatchEvent(new Event('memoraine:data')); reload(); }); // quick capture saved something
+    const offCapture = db.onDataChanged(pageId => { // quick capture saved something
+      window.dispatchEvent(new Event('memoraine:data'));
+      if (pageId) window.dispatchEvent(new CustomEvent('memoraine:page', { detail: pageId }));
+      reload();
+    });
     refreshOverdue();
     const off = onData(refreshOverdue); // any task change anywhere updates the badge
     const t = setInterval(() => { setHour(new Date().getHours()); refreshOverdue(); }, 60000); // also covers midnight rollover
-    return () => { off(); clearInterval(t); };
+    return () => { off(); offCapture(); clearInterval(t); };
   }, [refreshOverdue, reload]);
   useEffect(() => { reload(); }, [view, reload]); // runs once on mount and on every navigation
 

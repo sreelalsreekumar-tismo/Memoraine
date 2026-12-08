@@ -47,6 +47,7 @@ export function dbToMarkdown(d: DbData): string {
     d.rows.map(r => `| ${d.columns.map(c => { const t = esc(cellText(r.cells[c.id], c)); return r.struck && t ? `~~${t}~~` : t; }).join(' | ')} |`).join('\n') + '\n\n';
 }
 function convert(value: any, from: Col, to: ColType): any {
+  if (from.type === to) return value; // same type: nothing to convert, never wipe the data
   if (STRINGY.includes(from.type) && STRINGY.includes(to)) return value;
   if (from.type === 'select' && to === 'multiselect') return value ? [value] : [];
   if (from.type === 'multiselect' && to === 'select') return Array.isArray(value) ? value[0] ?? '' : '';
@@ -219,7 +220,7 @@ function ColumnMenu({ col, canDelete, rename, retype, remove }: { col: Col; canD
         onKeyDown={e => { if (e.key === 'Enter') { rename(name); (e.target as HTMLInputElement).blur(); } }} />
       <div className="cm-label">Property type</div>
       {TYPES.map(t => (
-        <div key={t.value} className={'mopt' + (col.type === t.value ? ' on' : '')} onClick={() => { if (name !== col.name) rename(name); retype(t.value); }}>
+        <div key={t.value} className={'mopt' + (col.type === t.value ? ' on' : '')} onClick={() => { if (name !== col.name) rename(name); if (t.value !== col.type) retype(t.value); }}>
           <span className="ti">{t.glyph}</span><span className="grow">{t.label}</span>{col.type === t.value && <span className="tick">✓</span>}
         </div>))}
       <div className="hr" />

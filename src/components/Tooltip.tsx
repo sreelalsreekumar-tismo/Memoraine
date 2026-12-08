@@ -13,7 +13,11 @@ export default function Tooltip() {
       const el = (e.target as HTMLElement).closest?.('[title],[data-title]') as HTMLElement | null;
       if (!el || el === current) return;
       hide(); current = el;
-      if (el.hasAttribute('title')) { el.setAttribute('data-title', el.getAttribute('title')!); el.removeAttribute('title'); }
+      if (el.hasAttribute('title')) {
+        // keep the accessible name of icon-only buttons
+        if (!el.hasAttribute('aria-label') && !el.textContent?.trim()) el.setAttribute('aria-label', el.getAttribute('title')!);
+        el.setAttribute('data-title', el.getAttribute('title')!); el.removeAttribute('title');
+      }
       timer = setTimeout(() => {
         const text = el.getAttribute('data-title'); if (!text) return;
         const r = el.getBoundingClientRect();
