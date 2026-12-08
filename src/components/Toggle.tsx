@@ -42,9 +42,10 @@ export const Toggle = Node.create({
   parseHTML() { return [{ tag: 'div[data-toggle]' }]; },
   renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes({ 'data-toggle': '' }, HTMLAttributes), 0]; },
   addNodeView() { return ReactNodeViewRenderer(ToggleView); },
-  addInputRules() { return [wrappingInputRule({ find: /^s*>s$/, type: this.type, getAttributes: () => ({ open: true }) })]; },
+  addInputRules() { return [wrappingInputRule({ find: /^\s*>\s$/, type: this.type, getAttributes: () => ({ open: true }) })]; },
   addKeyboardShortcuts() {
     return {
+      'Mod-Alt-7': ({ editor }) => (editor.isActive('toggle') ? editor.commands.lift('toggle') : editor.commands.wrapIn('toggle', { open: true })), // Notion's shortcut: wrap or unwrap
       'Mod-Enter': ({ editor }) => { // Ctrl+Enter folds or unfolds the toggle you are in
         const { $from } = editor.state.selection;
         for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'toggle') {
