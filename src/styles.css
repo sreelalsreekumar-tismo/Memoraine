@@ -38,7 +38,7 @@ button,input,select{font:inherit;color:inherit}
 .rbtn:hover{background:var(--hover);color:var(--fg)}
 .rbtn.on{background:var(--accent-soft);color:var(--accent-strong)}
 [data-theme=dark] .rbtn.on{color:var(--accent)}
-.rbtn::after{content:attr(data-tip);position:absolute;left:52px;top:50%;transform:translateY(-50%);background:var(--fg);color:var(--bg);font-size:12px;padding:3px 9px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:20}
+.rbtn::after{content:attr(data-tip);position:absolute;left:52px;top:50%;transform:translateY(-50%);background:var(--surface);color:var(--fg);border:1px solid var(--line);box-shadow:var(--sh-2);font-size:12px;font-weight:500;padding:4px 10px;border-radius:8px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:20}
 .rbtn:hover::after{opacity:1;transition-delay:.35s}
 .badge{position:absolute;top:6px;right:6px;min-width:8px;height:8px;border-radius:50%;background:var(--danger)}
 
@@ -321,4 +321,6 @@ textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(
 .dbt tr.struck input:not(.chk),.dbt tr.struck .choice,.dbt tr.struck .datecell .sel-btn{text-decoration:line-through;color:var(--muted)}
 .dbt tr.struck .otag{opacity:.55;text-decoration:line-through}
 /* themed tooltip */
-.tip{position:fixed;z-index:100;pointer-events:none;background:var(--fg);color:var(--bg);font:500 12px/1.3 var(--sans);padding:5px 10px;border-radius:7px;box-shadow:var(--sh-2);white-space:nowrap;animation:fade .12s ease-out}
+.tip{position:fixed;z-index:100;pointer-events:none;background:var(--surface);color:var(--fg);border:1px solid var(--line);font:500 12px/1.3 var(--sans);padding:5px 10px;border-radius:8px;box-shadow:var(--sh-2);white-space:nowrap;animation:fade .12s ease-out}
+
+.x.s:hover{color:var(--accent-strong);background:var(--accent-soft)}
