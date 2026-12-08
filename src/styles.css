@@ -122,7 +122,7 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .ProseMirror tr:last-child td{border-bottom:none}.ProseMirror td:last-child,.ProseMirror th:last-child{border-right:none}
 .ProseMirror mark{background:#f0d98a;color:#222;border-radius:3px;padding:0 2px}
 .focus .ProseMirror>*{opacity:.32;transition:opacity .25s}.focus .ProseMirror>.has-focus{opacity:1}
-.slash{position:absolute;background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh-3);border-radius:var(--r-md);padding:6px;width:270px;z-index:5;margin-top:6px;animation:pop .14s ease-out;font-family:var(--sans)}
+.slash{position:fixed;max-height:320px;overflow:auto;background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh-3);border-radius:var(--r-md);padding:6px;width:270px;z-index:30;animation:pop .14s ease-out;font-family:var(--sans)}
 .slash .opt{display:flex;align-items:center;gap:12px;padding:6px 8px;border-radius:8px;cursor:pointer}
 .slash .opt:hover,.slash .opt.sel{background:var(--hover)}
 .slash .g{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--fg-2)}
