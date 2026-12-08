@@ -333,3 +333,7 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .ProseMirror h1{font-size:1.5em;margin:1.5em 0 .35em}
 .ProseMirror h2{font-size:1.25em;margin:1.3em 0 .3em}
 .ProseMirror h3{font-size:1.07em;margin:1.15em 0 .25em;color:var(--fg-2)}
+
+/* images in notes */
+.ProseMirror img{display:block;max-width:100%;height:auto;margin:.9em 0;border-radius:var(--r-md);border:1px solid var(--line);box-shadow:var(--sh-1)}
+.ProseMirror img.ProseMirror-selectednode{outline:2px solid var(--accent);outline-offset:3px}

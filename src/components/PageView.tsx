@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
+import Image from '@tiptap/extension-image';
 import { TextSelection } from '@tiptap/pm/state';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
@@ -13,6 +14,7 @@ import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
 import { db, Page, graphemes } from '../api';
+import { imageToDataUrl } from '../images';
 import type { View } from '../App';
 import { Icon } from './Icons';
 import { DatabaseNode, newDb, parseDb, dbToMarkdown } from './Database';
@@ -27,6 +29,7 @@ const CMDS: Cmd[] = [
   { label: 'Numbered list', desc: 'List with numbering', glyph: '1.', run: e => e.chain().focus().toggleOrderedList().run() },
   { label: 'Quote', desc: 'Capture a quote', glyph: '❝', run: e => e.chain().focus().toggleBlockquote().run() },
   { label: 'Code block', desc: 'Code with monospace font', glyph: '</>', run: e => e.chain().focus().toggleCodeBlock().run() },
+  { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', run: () => document.getElementById('img-pick')?.click() },
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
   { label: 'Database', desc: 'Table with typed columns (text, select, date…)', glyph: '▤', run: e => e.chain().focus().insertContent({ type: 'database', attrs: { data: JSON.stringify(newDb()) } }).run() },
   { label: 'Simple table', desc: 'Plain 3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
@@ -45,13 +48,26 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const titleRef = useRef(''); const iconRef = useRef('');
   const menuRef = useRef<{ items: Cmd[]; sel: number } | null>(null);
   const pickRef = useRef<(c: Cmd) => void>(() => {});
+  const editorRef = useRef<any>(null);
+  const addImages = async (files: File[]) => {
+    for (const f of files) {
+      try {
+        const src = await imageToDataUrl(f);
+        if (!src) { db.toast({ title: 'Image is too large', sub: 'Please use a picture under 6 MB', icon: '🖼️' }); continue; }
+        editorRef.current?.chain().focus().setImage({ src }).run();
+      } catch { db.toast({ title: 'Could not add image', sub: f.name || 'Unsupported file', icon: '🖼️' }); }
+    }
+  };
+  const imagesIn = (list?: FileList | null) => Array.from(list ?? []).filter(f => f.type.startsWith('image/'));
 
   const editor = useEditor({
     extensions: [StarterKit, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.configure({ nested: true }), Highlight,
-      Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode,
+      Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, Image.configure({ allowBase64: true }),
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
     editorProps: {
+      handlePaste: (_v, e) => { const f = imagesIn(e.clipboardData?.files); if (!f.length) return false; e.preventDefault(); addImages(f); return true; },
+      handleDrop: (_v, e) => { const f = imagesIn((e as DragEvent).dataTransfer?.files); if (!f.length) return false; e.preventDefault(); addImages(f); return true; },
       handleKeyDown: (_v, e) => {
         const m = menuRef.current; if (!m || !m.items.length) return false;
         if (e.key === 'ArrowDown') { setMenu(s => s && { ...s, sel: (s.sel + 1) % m.items.length }); return true; }
@@ -71,6 +87,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     },
   });
 
+  editorRef.current = editor;
   useEffect(() => {
     db.all('SELECT * FROM pages WHERE id=?', [id]).then(r => {
       const p = r[0] as Page | undefined; if (!p) return;
@@ -119,6 +136,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const exportMd = async () => {
     const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const h = editor!.getHTML()
+      .replace(/<img[^>]*>/g, '[image]\n\n')
       .replace(/<div[^>]*data-db="([^"]*)"[^>]*><\/div>/g, (_, j) => dbToMarkdown(parseDb(unesc(j))))
       .replace(/<h([1-3])>(.*?)<\/h\1>/g, (_, n, t) => '#'.repeat(+n) + ' ' + t + '\n\n')
       .replace(/<li data-checked="(true|false)"[^>]*>.*?<p>(.*?)<\/p>.*?<\/li>/g, (_, c, t) => `- [${c === 'true' ? 'x' : ' '}] ${t}\n`)
@@ -132,6 +150,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
 
   return (
     <div className="page">
+      <input id="img-pick" type="file" accept="image/*" multiple hidden onChange={e => { addImages(imagesIn(e.target.files)); e.target.value = ''; }} />
       <div className="toolbar">
         <div className="crumbs muted grow">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} /</span>)}</div>
         <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>
