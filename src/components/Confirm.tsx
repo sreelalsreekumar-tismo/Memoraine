@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 export default function Confirm({ title, message, confirmLabel = 'Delete', danger = true, onConfirm, onCancel }:
   { title: string; message: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); if (e.key === 'Enter') onConfirm(); };
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); if (e.key === 'Enter') { e.preventDefault(); onConfirm(); } }; // preventDefault: the focused button must not also click
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [onConfirm, onCancel]);
   return (

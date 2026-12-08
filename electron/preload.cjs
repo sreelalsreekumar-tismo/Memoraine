@@ -7,6 +7,6 @@ contextBridge.exposeInMainWorld('native', {
   getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
   setAutostart: on => ipcRenderer.invoke('app:setAutostart', on),
   toast: t => ipcRenderer.invoke('toast:show', t),
-  onDataChanged: cb => ipcRenderer.on('data-changed', () => cb()),
+  onDataChanged: cb => { const h = (_e, pageId) => cb(pageId); ipcRenderer.on('data-changed', h); return () => ipcRenderer.removeListener('data-changed', h); },
   onNavigate: cb => ipcRenderer.on('navigate', (_e, v) => cb(v)),
 });
