@@ -52,6 +52,7 @@ ipcMain.handle('ics:status', () => ics.status());
 ipcMain.handle('ics:set', (_e, url) => ics.set(url));
 ipcMain.handle('ics:sync', () => ics.sync());
 ipcMain.handle('ics:remove', () => ics.remove());
+ipcMain.handle('ics:setReminder', (_e, min) => ics.setReminder(Number(min)));
 ipcMain.handle('db:all', (_e, sql, params = []) => db.prepare(sql).all(...params));
 ipcMain.handle('db:run', (_e, sql, params = []) => {
   const r = db.prepare(sql).run(...params);

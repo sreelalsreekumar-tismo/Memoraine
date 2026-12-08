@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { db, IcsStatus } from '../api';
+import { Select } from './Pickers';
 
 export type Prefs = { theme: 'light' | 'dark' | 'auto'; font: 'serif' | 'sans'; size: 'S' | 'M' | 'L'; width: 'narrow' | 'normal' | 'wide' | 'full'; eyeRest: boolean };
 export const DEFAULT_PREFS: Prefs = { theme: 'auto', font: 'serif', size: 'M', width: 'normal', eyeRest: false };
@@ -26,13 +27,15 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <div className="setting"><div className="info"><b>Eye-rest reminder</b><span>Every 20 minutes, a gentle nudge to look away for 20 seconds.</span></div>
         <input type="checkbox" className="switch" checked={prefs.eyeRest} onChange={e => set({ eyeRest: e.target.checked })} /></div>
       <h3>Google Calendar</h3>
-      {ics?.connected ? (
+      {ics?.connected ? (<>
         <div className="setting"><div className="info"><b>Connected</b>
           <span>{ics.error ? <span className="err">{ics.error}</span> : `${ics.count} events shown, read-only. Last updated ${ics.last ? new Date(ics.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'just now'}; refreshes every 15 minutes.`}</span></div>
           <span style={{ display: 'flex', gap: 6 }}>
             <button className="btn" disabled={busy} onClick={() => run(db.ics.sync())}>{busy ? 'Updating…' : 'Update now'}</button>
             <button className="btn danger" disabled={busy} onClick={() => run(db.ics.remove())}>Disconnect</button></span></div>
-      ) : (
+        <div className="setting"><div className="info"><b>Pop-up before Google events</b><span>How early the reminder pill appears. All-day events remind you at 9:00.</span></div>
+          <Select value={ics.reminder ?? 10} options={[0, 5, 10, 15, 30].map(m => ({ value: m, label: m ? m + ' min before' : 'At start' }))} onChange={m => run(db.ics.setReminder(m))} /></div>
+      </>) : (
         <div className="setting" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
           <div className="info"><b>Show your Google Calendar events</b>
             <span>In Google Calendar open Settings → your calendar → Integrate calendar → copy the <i>Secret address in iCal format</i> and paste it here. No sign-in needed; anyone with that address can read your calendar, so keep it private.</span></div>

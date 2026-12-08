@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('native', {
     set: url => ipcRenderer.invoke('ics:set', url),
     sync: () => ipcRenderer.invoke('ics:sync'),
     remove: () => ipcRenderer.invoke('ics:remove'),
+    setReminder: min => ipcRenderer.invoke('ics:setReminder', min),
   },
   onNavigate: cb => ipcRenderer.on('navigate', (_e, v) => cb(v)),
 });
