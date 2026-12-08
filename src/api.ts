@@ -1,10 +1,10 @@
-export type IcsStatus = { connected: boolean; last: string; count: number; error: string };
+export type IcsStatus = { connected: boolean; last: string; count: number; error: string; reminder: number };
 declare global { interface Window { native: {
   all: (sql: string, p?: any[]) => Promise<any[]>;
   run: (sql: string, p?: any[]) => Promise<{ changes: number; id: number }>;
   save: (name: string, data: string) => Promise<boolean>;
   onNavigate: (cb: (v: string) => void) => void;
-  ics: { status: () => Promise<IcsStatus>; set: (url: string) => Promise<IcsStatus>; sync: () => Promise<IcsStatus>; remove: () => Promise<IcsStatus> };
+  ics: { status: () => Promise<IcsStatus>; set: (url: string) => Promise<IcsStatus>; sync: () => Promise<IcsStatus>; remove: () => Promise<IcsStatus>; setReminder: (min: number) => Promise<IcsStatus> };
   onDataChanged: (cb: (pageId?: number) => void) => () => void;
   setTheme: (t: 'light' | 'dark') => Promise<void>;
   getAutostart: () => Promise<boolean>;

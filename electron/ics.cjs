@@ -135,10 +135,10 @@ function expand(events, from, to) {
 /* ---------- sync ---------- */
 function create({ file, getDb, onChange }) {
   const EMPTY = { url: '', last: '', count: 0, error: '' };
-  let state = { ...EMPTY }, timer = null, busy = false, signature = '';
+  let state = { ...EMPTY, reminder: 10 }, timer = null, busy = false, signature = '';
   try { state = { ...state, ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; } catch { /* first run */ }
   const save = () => fs.writeFileSync(file(), JSON.stringify(state));
-  const status = () => ({ connected: !!state.url, last: state.last, count: state.count, error: state.error });
+  const status = () => ({ connected: !!state.url, last: state.last, count: state.count, error: state.error, reminder: state.reminder });
 
   async function sync() {
     if (!state.url || busy) return status();
@@ -154,7 +154,7 @@ function create({ file, getDb, onChange }) {
       try {
         db.prepare("DELETE FROM events WHERE ext='ics'").run();
         const ins = db.prepare("INSERT INTO events(title,start,end,all_day,color,reminder,repeat,ext) VALUES(?,?,?,?,?,?,'','ics')");
-        for (const r of rows) ins.run(r.title, r.start, r.end, r.all_day, COLOR, 10);
+        for (const r of rows) ins.run(r.title, r.start, r.end, r.all_day, COLOR, state.reminder);
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
       const changed = JSON.stringify(rows) !== signature; signature = JSON.stringify(rows);
@@ -170,13 +170,20 @@ function create({ file, getDb, onChange }) {
     async set(url) {
       url = String(url || '').trim();
       if (!/^(https?|webcal):\/\//i.test(url)) return { ...status(), error: 'Paste the full address, starting with https://' };
-      const prev = { ...state }; state = { ...EMPTY, url }; signature = '';
+      const prev = { ...state }; state = { ...EMPTY, url, reminder: prev.reminder }; signature = '';
       const s = await sync();
       if (s.error) { state = prev; save(); return { ...status(), error: s.error }; } // keep the previous setup if the new one fails
       return s;
     },
+    /** How many minutes before a Google event the pop-up appears. Applies to events already synced and to future syncs. */
+    setReminder(min) {
+      if (![0, 5, 10, 15, 30].includes(min)) return status();
+      state.reminder = min; save();
+      getDb().prepare("UPDATE events SET reminder=? WHERE ext='ics'").run(min);
+      return status();
+    },
     remove() {
-      state = { ...EMPTY }; signature = ''; save();
+      state = { ...EMPTY, reminder: state.reminder }; signature = ''; save();
       getDb().prepare("DELETE FROM events WHERE ext='ics'").run(); onChange(); return status();
     },
     start() { if (!timer) { setTimeout(sync, 5000); timer = setInterval(sync, 15 * 60000); } }, // first sync after startup has settled
