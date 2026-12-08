@@ -278,3 +278,39 @@ textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(
 
 .btn.danger.solid{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}.btn.danger.solid:hover{filter:brightness(.92);background:var(--danger)}
 .modal.form.confirm{width:400px}
+
+/* simple-table toolbar */
+.tbl-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px 8px;margin-bottom:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;font-family:var(--sans);position:sticky;top:6px;z-index:4;animation:pop .12s ease-out}
+.tbl-bar button{display:inline-flex;align-items:center;gap:4px;border:none;background:none;padding:4px 9px;border-radius:7px;font-size:13px;cursor:pointer;color:var(--fg-2)}
+.tbl-bar button:hover{background:var(--hover);color:var(--fg)}.tbl-bar .del{color:var(--danger)}.tbl-bar .del:hover{background:var(--danger-soft)}
+.tb-label{font:600 11px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:0 6px}.tb-sep{width:1px;height:18px;background:var(--line);margin:0 4px}
+
+/* database block */
+.db{margin:16px 0;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);font-family:var(--sans);font-size:14px;line-height:1.4}
+.db.selected{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.db-scroll{overflow-x:auto;border-radius:var(--r-md) var(--r-md) 0 0}
+.dbt{border-collapse:separate;border-spacing:0;min-width:100%}
+.dbt th{background:var(--surface-2);font-size:13px;font-weight:600;color:var(--fg-2);text-align:left;min-width:170px;padding:0;border-bottom:1px solid var(--line);border-right:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none;transition:background .12s}
+.dbt th:hover{background:var(--hover)}
+.dbt th.rowctl,.dbt th.addcol{cursor:default;min-width:0}.dbt th.rowctl:hover,.dbt th.addcol:hover{background:var(--surface-2)}
+.dbt th.addcol{width:44px;text-align:center;border-right:none}
+.th{display:flex;align-items:center;gap:8px;padding:9px 12px}.ti{width:18px;text-align:center;color:var(--muted);font-size:12px;flex:none}
+.dbt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;vertical-align:middle;min-width:170px}
+.dbt tr:last-child td{border-bottom:none}
+.dbt td.rowctl,.dbt th.rowctl{min-width:30px;width:30px;border-right:none;text-align:center}
+.dbt td:last-child{min-width:0;border-right:none}
+.dbt tr:hover .x{opacity:1}
+.dbt input:not(.chk){width:100%;border:none;background:none;border-radius:0;padding:9px 12px;box-shadow:none!important;font:inherit}
+.dbt input:not(.chk):focus{background:var(--accent-soft)}
+.dbt input.url{color:var(--accent-strong);text-decoration:underline;text-underline-offset:2px}
+.dbt .cell-number input{text-align:right;font-variant-numeric:tabular-nums}
+.dbt .cell-checkbox{text-align:center}.dbt .cell-checkbox .chk{vertical-align:middle}
+.datecell .sel-btn{border:none;border-radius:0;width:100%;min-height:38px;background:none;box-shadow:none!important;padding:8px 12px;min-width:0}.datecell .sel-btn:hover{background:var(--surface-2)}
+.choice{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:38px;padding:6px 10px;cursor:pointer}.choice:hover{background:var(--surface-2)}
+.otag{display:inline-flex;align-items:center;padding:1px 9px;border-radius:6px;font-size:13px;font-weight:500;line-height:1.5;white-space:nowrap;background:color-mix(in srgb,var(--c) 17%,var(--surface));color:color-mix(in srgb,var(--c) 72%,var(--fg))}
+.otag.c0{--c:#2f7f73}.otag.c1{--c:#b4443c}.otag.c2{--c:#b7791f}.otag.c3{--c:#4a6fa5}.otag.c4{--c:#8a5ba8}.otag.c5{--c:#6b7280}
+.dbfoot{display:flex;align-items:center;padding:4px 6px;border-top:1px solid var(--line)}
+.colmenu{width:240px;padding:8px}.colmenu>input{width:100%;margin-bottom:8px}
+.cm-label{font:600 11px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:6px 6px 4px}
+.mopt.danger{color:var(--danger)}.mopt.danger:hover{background:var(--danger-soft)}.mopt.off{opacity:.5;cursor:default}
+.mopt .ti{color:var(--muted)}
