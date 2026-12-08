@@ -110,6 +110,8 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
 
   if (!page) return <div className="doc muted">Loading…</div>;
   const me = pages.find(p => p.id === id);
+  const words = editor ? editor.getText().trim().split(/s+/).filter(Boolean).length : 0;
+  const edited = me?.updated_at ? new Date(me.updated_at.replace(' ', 'T') + 'Z') : null;
   const children = pages.filter(p => p.parent_id === id && !p.trashed);
   const crumbs: Page[] = []; let cur = me;
   while (cur && cur.parent_id) { cur = pages.find(p => p.id === cur!.parent_id); if (cur) crumbs.unshift(cur); }
@@ -153,6 +155,8 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
         </>}
       </div>
       <input className="title" value={title} placeholder="Untitled" onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />
+      <div className="title-meta">{edited ? `Edited ${edited.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${edited.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · ` : ''}{words} {words === 1 ? 'word' : 'words'}</div>
+      <div className="title-rule" />
       <div className="editor-wrap">
         {editor && <BubbleMenu editor={editor} shouldShow={({ editor: ed, state, view }) => state.selection instanceof TextSelection && !state.selection.empty && view.hasFocus() && ed.isEditable}>
           <div className="bubble">
