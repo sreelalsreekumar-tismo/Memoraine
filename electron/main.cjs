@@ -48,6 +48,10 @@ ipcMain.handle('export:save', async (_e, name, data) => {
   return true;
 });
 
+ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings().openAtLogin);
+ipcMain.handle('app:setAutostart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return app.getLoginItemSettings().openAtLogin; });
+ipcMain.handle('toast:show', (_e, t) => { showToast({ color: '#2f7f73', icon: '🔔', ...t }); });
+
 function showMain(view) {
   if (!win) createWindow();
   if (win.isMinimized()) win.restore();

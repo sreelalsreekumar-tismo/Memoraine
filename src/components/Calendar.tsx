@@ -1,20 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Ev, Task, iso, addDays } from '../api';
+import { Icon } from "./Icons";
+import { db, Ev, Task, iso, addDays, occurs, onData } from '../api';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLORS = ['#2383e2', '#e03e3e', '#0f7b6c', '#d9730d', '#9065b0', '#64473a'];
-
-// does a repeating event occur on date d?
-function occurs(e: Ev, d: Date): boolean {
-  const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
-  if (e.start.slice(0, 10) === k) return true;
-  if (!e.repeat || d < s) return false;
-  if (e.repeat === 'daily') return true;
-  if (e.repeat === 'weekly') return d.getDay() === s.getDay();
-  if (e.repeat === 'monthly') return d.getDate() === s.getDate();
-  if (e.repeat === 'yearly') return d.getDate() === s.getDate() && d.getMonth() === s.getMonth();
-  return false;
-}
 
 export default function Calendar() {
   const [anchor, setAnchor] = useState(new Date());
@@ -27,7 +16,7 @@ export default function Calendar() {
     setEvents(await db.all('SELECT * FROM events') as Ev[]);
     setTasks(await db.all("SELECT * FROM tasks WHERE due IS NOT NULL AND status!='done'") as Task[]);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return onData(load); }, [load]);
 
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   const startMonth = addDays(first, -((first.getDay() + 6) % 7));
@@ -51,12 +40,12 @@ export default function Calendar() {
       <div className="calhead">
         <h1>{anchor.toLocaleString('default', { month: 'long', year: 'numeric' })}</h1>
         <span className="spacer" />
-        <button className="btn" onClick={() => move(-1)}>‹</button>
+        <span className="navgrp"><button className="iconbtn" onClick={() => move(-1)}><Icon name="left" /></button>
         <button className="btn" onClick={() => setAnchor(new Date())}>Today</button>
-        <button className="btn" onClick={() => move(1)}>›</button>
-        <button className={'btn' + (mode === 'month' ? ' primary' : '')} onClick={() => setMode('month')}>Month</button>
-        <button className={'btn' + (mode === 'week' ? ' primary' : '')} onClick={() => setMode('week')}>Week</button>
-        <button className="btn primary" onClick={() => setEdit({ title: '', start: today + 'T09:00', end: today + 'T10:00', all_day: 0, color: COLORS[0], reminder: 10, repeat: '' })}>+ Event</button>
+        <button className="iconbtn" onClick={() => move(1)}><Icon name="right" /></button></span>
+        <span className="seg" style={{ margin: 0 }}><button className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>Month</button>
+        <button className={mode === 'week' ? 'on' : ''} onClick={() => setMode('week')}>Week</button></span>
+        <button className="btn primary" onClick={() => setEdit({ title: '', start: today + 'T09:00', end: today + 'T10:00', all_day: 0, color: COLORS[0], reminder: 10, repeat: '' })}><Icon name="plus" size={15} />Event</button>
       </div>
       <div className="grid head">{DAYS.map(d => <div key={d}>{d}</div>)}</div>
       <div className={'grid cal ' + mode}>
@@ -68,13 +57,13 @@ export default function Calendar() {
             <div key={k} className={'cell' + (k === today ? ' today' : '') + (mode === 'month' && d.getMonth() !== anchor.getMonth() ? ' dim' : '')}
               onDoubleClick={() => setEdit({ title: '', start: k + 'T09:00', end: k + 'T10:00', all_day: 0, color: COLORS[0], reminder: 10, repeat: '' })}>
               <div className="num">{d.getDate()}</div>
-              {evs.map(e => <div key={e.id} className="chip" style={{ background: e.color }} onClick={() => setEdit(e)}>
+              {evs.map(e => <div key={e.id} className="chip" style={{ ["--c" as any]: e.color }} onClick={() => setEdit(e)}>
                 {!e.all_day && e.start.slice(11, 16) + ' '}{e.title}</div>)}
-              {ts.map(t => <div key={'t' + t.id} className="chip task">☑ {t.title}</div>)}
+              {ts.map(t => <div key={'t' + t.id} className="chip task">{t.title}</div>)}
             </div>);
         })}
       </div>
-      <p className="muted">Double-click a day to add an event. Tasks with due dates appear automatically.</p>
+      <p className="muted hint">Double-click a day to add an event. Tasks with due dates appear automatically.</p>
       {edit && (
         <div className="overlay" onClick={() => setEdit(null)}>
           <div className="modal form" onClick={e => e.stopPropagation()}>

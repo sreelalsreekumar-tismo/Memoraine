@@ -39,7 +39,7 @@ function start(db, notify) {
         const key = `t${t.id}|${today}`;
         if (!fired.has(key) && now.getTime() >= at.getTime() && now.getTime() < at.getTime() + WINDOW) {
           fired.add(key);
-          notify({ title: t.title, color: '#0f7b6c', icon: '✅', sub: 'Task due' + (hasTime ? ' · ' + t.due.slice(11, 16) : ' today') });
+          notify({ title: t.title, color: '#2f7f73', icon: '✅', sub: 'Task due' + (hasTime ? ' · ' + t.due.slice(11, 16) : ' today') });
         }
       }
     } catch (err) { console.error('reminder tick failed', err); }

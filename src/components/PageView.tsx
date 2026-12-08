@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
+import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
@@ -9,41 +10,57 @@ import { Table } from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
-import { db, Page } from '../api';
+import { Focus } from '@tiptap/extensions';
+import { db, Page, graphemes } from '../api';
 import type { View } from '../App';
+import { Icon } from './Icons';
 
-type Cmd = { label: string; run: (e: any) => void };
+type Cmd = { label: string; desc: string; glyph: string; run: (e: any) => void };
 const CMDS: Cmd[] = [
-  { label: 'Heading 1', run: e => e.chain().focus().toggleHeading({ level: 1 }).run() },
-  { label: 'Heading 2', run: e => e.chain().focus().toggleHeading({ level: 2 }).run() },
-  { label: 'Heading 3', run: e => e.chain().focus().toggleHeading({ level: 3 }).run() },
-  { label: 'To-do list', run: e => e.chain().focus().toggleTaskList().run() },
-  { label: 'Bulleted list', run: e => e.chain().focus().toggleBulletList().run() },
-  { label: 'Numbered list', run: e => e.chain().focus().toggleOrderedList().run() },
-  { label: 'Quote', run: e => e.chain().focus().toggleBlockquote().run() },
-  { label: 'Code block', run: e => e.chain().focus().toggleCodeBlock().run() },
-  { label: 'Divider', run: e => e.chain().focus().setHorizontalRule().run() },
-  { label: 'Table', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  { label: 'Heading 1', desc: 'Big section title', glyph: 'H1', run: e => e.chain().focus().toggleHeading({ level: 1 }).run() },
+  { label: 'Heading 2', desc: 'Medium section title', glyph: 'H2', run: e => e.chain().focus().toggleHeading({ level: 2 }).run() },
+  { label: 'Heading 3', desc: 'Small section title', glyph: 'H3', run: e => e.chain().focus().toggleHeading({ level: 3 }).run() },
+  { label: 'To-do list', desc: 'Track tasks with checkboxes', glyph: '☑', run: e => e.chain().focus().toggleTaskList().run() },
+  { label: 'Bulleted list', desc: 'Simple bulleted list', glyph: '•', run: e => e.chain().focus().toggleBulletList().run() },
+  { label: 'Numbered list', desc: 'List with numbering', glyph: '1.', run: e => e.chain().focus().toggleOrderedList().run() },
+  { label: 'Quote', desc: 'Capture a quote', glyph: '❝', run: e => e.chain().focus().toggleBlockquote().run() },
+  { label: 'Code block', desc: 'Code with monospace font', glyph: '</>', run: e => e.chain().focus().toggleCodeBlock().run() },
+  { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
+  { label: 'Table', desc: '3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
 ];
+const EMOJIS = graphemes('😀😃😄😁😊🙂😉😍🤩🤔😎🥳😴🤯🧠💡📝📄📚📖📌📎📅🗓️⏰⏳✅☑️⭐🌟🔥🚀🎯🏆💼🗂️📁📊📈📉💻🖥️⌨️📱🔧🛠️⚙️🔒🔑📧📞🧾💰🏠🏢🌍🌱🌳☀️🌙☕🍎🍕🎵🎨🎬🧩❤️💙💚💛🟢🔵🟣🟠🔴⚠️❓❗🔖🏷️✏️🖊️📋🗒️👥🤝🙌👍');
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export default function PageView({ id, pages, reload, setView, newPage }: { id: number; pages: Page[]; reload: () => void; setView: (v: View) => void; newPage: (p: number | null) => void }) {
   const [page, setPage] = useState<Page | null>(null);
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState('');
-  const [menu, setMenu] = useState<{ q: string } | null>(null);
+  const [menu, setMenu] = useState<{ q: string; sel: number } | null>(null);
+  const [picker, setPicker] = useState(false);
   const timer = useRef<any>(null);
   const titleRef = useRef(''); const iconRef = useRef('');
+  const menuRef = useRef<{ items: Cmd[]; sel: number } | null>(null);
+  const pickRef = useRef<(c: Cmd) => void>(() => {});
 
   const editor = useEditor({
-    extensions: [StarterKit, TaskList, TaskItem.configure({ nested: true }), Highlight,
+    extensions: [StarterKit, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.configure({ nested: true }), Highlight,
       Table.configure({ resizable: true }), TableRow, TableCell, TableHeader,
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
+    editorProps: {
+      handleKeyDown: (_v, e) => {
+        const m = menuRef.current; if (!m || !m.items.length) return false;
+        if (e.key === 'ArrowDown') { setMenu(s => s && { ...s, sel: (s.sel + 1) % m.items.length }); return true; }
+        if (e.key === 'ArrowUp') { setMenu(s => s && { ...s, sel: (s.sel - 1 + m.items.length) % m.items.length }); return true; }
+        if (e.key === 'Enter') { pickRef.current(m.items[m.sel]); return true; }
+        if (e.key === 'Escape') { setMenu(null); return true; }
+        return false;
+      },
+    },
     onUpdate: ({ editor }) => {
-      // slash menu: detect "/query" at end of current text block
       const { $from } = editor.state.selection;
       const m = /(?:^|\s)\/(\w*)$/.exec($from.parent.textBetween(0, $from.parentOffset, undefined, '￼'));
-      setMenu(m ? { q: m[1].toLowerCase() } : null);
+      setMenu(m ? { q: norm(m[1]), sel: 0 } : null);
       schedule();
     },
   });
@@ -57,6 +74,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     return () => { clearTimeout(timer.current); };
   }, [id, editor]);
 
+  function setIconNow(v: string) { setIcon(v); iconRef.current = v; schedule(); }
   function schedule() { clearTimeout(timer.current); timer.current = setTimeout(save, 500); }
   async function save() {
     if (!editor) return;
@@ -66,15 +84,17 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   }
   useEffect(() => () => { if (timer.current) { clearTimeout(timer.current); save(); } }, [editor]); // flush on leave
 
-  function pick(c: Cmd) {
+  pickRef.current = (c: Cmd) => {
     if (!editor) return;
     const { $from } = editor.state.selection;
     const txt = $from.parent.textBetween(0, $from.parentOffset);
     const idx = txt.lastIndexOf('/');
     editor.chain().focus().deleteRange({ from: $from.pos - (txt.length - idx), to: $from.pos }).run();
     c.run(editor); setMenu(null);
-  }
-  const filtered = menu ? CMDS.filter(c => c.label.toLowerCase().replace(/[^a-z0-9]/g, '').includes(menu.q)) : [];
+  };
+  const filtered = menu ? CMDS.filter(c => norm(c.label).includes(menu.q)) : [];
+  menuRef.current = menu ? { items: filtered, sel: menu.sel } : null;
+
   if (!page) return <div className="doc muted">Loading…</div>;
   const me = pages.find(p => p.id === id);
   const children = pages.filter(p => p.parent_id === id && !p.trashed);
@@ -90,33 +110,57 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
       .replace(/<[^>]+>/g, '');
     await db.save(`${title || 'Untitled'}.md`, `# ${title}\n\n${h}`);
   };
+  const fmt = (label: string, active: string, run: () => void, node: React.ReactNode) => (
+    <button key={label} title={label} className={editor?.isActive(active) ? 'on' : ''} onMouseDown={e => { e.preventDefault(); run(); }}>{node}</button>);
 
   return (
-    <div className="doc">
-      <div className="crumbs muted">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} / </span>)}</div>
+    <div className="page">
       <div className="toolbar">
-        <button className="btn" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>{me?.favorite ? '★ Favorited' : '☆ Favorite'}</button>
-        <button className="btn" onClick={exportMd}>Export .md</button>
-        <button className="btn danger" onClick={async () => { await db.run('UPDATE pages SET trashed=1 WHERE id=?', [id]); await reload(); setView({ kind: 'home' }); }}>Move to trash</button>
+        <div className="crumbs muted grow">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} /</span>)}</div>
+        <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>
+          <Icon name="star" size={15} />{me?.favorite ? 'Favorited' : 'Favorite'}</button>
+        <button className="btn ghost" onClick={exportMd}><Icon name="download" size={15} />Export</button>
+        <button className="btn ghost danger" onClick={async () => { await db.run('UPDATE pages SET trashed=1 WHERE id=?', [id]); await reload(); setView({ kind: 'home' }); }}><Icon name="trash" size={15} />Trash</button>
       </div>
-      <input className="icon" value={icon} maxLength={2} placeholder="😀" onChange={e => { setIcon(e.target.value); iconRef.current = e.target.value; schedule(); }} />
+      <div className="icon-wrap">
+        <button className={'icon-btn' + (icon ? '' : ' empty')} title="Change icon" onClick={() => setPicker(p => !p)}>{icon || <span className="ph">☺ Add icon</span>}</button>
+        {picker && <>
+          <div className="emoji-back" onClick={() => setPicker(false)} />
+          <div className="emoji-pop">
+            <div className="emoji-grid">{EMOJIS.map(e => <button key={e} onClick={() => { setIconNow(e); setPicker(false); }}>{e}</button>)}</div>
+            <div className="emoji-foot">
+              <input placeholder="Type or paste an emoji (Win + .)" onKeyDown={e => {
+                if (e.key === 'Enter') { const v = (e.target as HTMLInputElement).value.trim(); if (v) { setIconNow(graphemes(v)[0]); setPicker(false); } }
+                if (e.key === 'Escape') setPicker(false); }} />
+              {icon && <button className="btn ghost danger" onClick={() => { setIconNow(''); setPicker(false); }}>Remove</button>}
+            </div>
+          </div>
+        </>}
+      </div>
       <input className="title" value={title} placeholder="Untitled" onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />
       <div className="editor-wrap">
-        {editor && <div className="fmt">
-          <button onClick={() => editor.chain().focus().toggleBold().run()}><b>B</b></button>
-          <button onClick={() => editor.chain().focus().toggleItalic().run()}><i>I</i></button>
-          <button onClick={() => editor.chain().focus().toggleStrike().run()}><s>S</s></button>
-          <button onClick={() => editor.chain().focus().toggleCode().run()}>{'</>'}</button>
-          <button onClick={() => editor.chain().focus().toggleHighlight().run()}>🖍</button>
-        </div>}
+        {editor && <BubbleMenu editor={editor}>
+          <div className="bubble">
+            {fmt('Bold', 'bold', () => editor.chain().focus().toggleBold().run(), <b>B</b>)}
+            {fmt('Italic', 'italic', () => editor.chain().focus().toggleItalic().run(), <i>I</i>)}
+            {fmt('Strikethrough', 'strike', () => editor.chain().focus().toggleStrike().run(), <s>S</s>)}
+            {fmt('Code', 'code', () => editor.chain().focus().toggleCode().run(), <span>{'</>'}</span>)}
+            {fmt('Highlight', 'highlight', () => editor.chain().focus().toggleHighlight().run(), <span>🖍</span>)}
+          </div>
+        </BubbleMenu>}
         <EditorContent editor={editor} />
         {menu && filtered.length > 0 && <div className="slash">
-          {filtered.map(c => <div key={c.label} className="item" onMouseDown={e => { e.preventDefault(); pick(c); }}>{c.label}</div>)}
+          {filtered.map((c, i) => (
+            <div key={c.label} className={'opt' + (i === menu.sel ? ' sel' : '')} onMouseEnter={() => setMenu({ ...menu, sel: i })}
+              onMouseDown={e => { e.preventDefault(); pickRef.current(c); }}>
+              <div className="g">{c.glyph}</div><div><div className="n">{c.label}</div><div className="d">{c.desc}</div></div>
+            </div>))}
         </div>}
       </div>
       <div className="subpages">
-        {children.map(c => <div key={c.id} className="row link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.icon || '📄'} {c.title || 'Untitled'}</div>)}
-        <button className="btn" onClick={() => newPage(id)}>+ Add subpage</button>
+        {children.map(c => <div key={c.id} className="row link" onClick={() => setView({ kind: 'page', id: c.id })}>
+          {c.icon ? <span className="emoji">{c.icon}</span> : <Icon name="file" />}{c.title || 'Untitled'}</div>)}
+        <button className="btn" onClick={() => newPage(id)}><Icon name="plus" size={15} />Add subpage</button>
       </div>
     </div>
   );
