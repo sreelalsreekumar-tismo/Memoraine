@@ -52,6 +52,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
         <span><span className="kbd">Ctrl Shift F</span></span><span>Focus mode (Esc to leave)</span>
         <span><span className="kbd">Drag</span></span><span>Drag the edge of the page list or Today panel to resize (double-click resets)</span>
         <span><span className="kbd">/</span></span><span>Insert blocks while writing</span>
+        <span><span className="kbd">&gt; Space</span></span><span>Start a toggle list (also Ctrl Alt 7, or the ▸ button on selected text)</span>
       </div>
     </div>
   );

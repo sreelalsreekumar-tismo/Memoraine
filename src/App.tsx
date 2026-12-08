@@ -176,7 +176,7 @@ function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView:
       </div>
       <div className="quick">
         <button className="btn primary" onClick={newPage}><Icon name="plus" size={15} />New page</button>
-        <button className="btn" onClick={newMeeting}><Icon name="clock" size={15} />Meeting notes</button>
+        <button className="btn" onClick={newMeeting}><Icon name="clock" size={15} />New meeting note</button>
         <button className="btn" onClick={() => setView({ kind: 'tasks' })}><Icon name="tasks" size={15} />Tasks</button>
         <button className="btn" onClick={() => setView({ kind: 'calendar' })}><Icon name="calendar" size={15} />Calendar</button>
       </div>

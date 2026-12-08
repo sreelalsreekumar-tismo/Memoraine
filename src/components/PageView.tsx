@@ -34,10 +34,10 @@ const CMDS: Cmd[] = [
   { label: 'Quote', desc: 'Capture a quote', glyph: '❝', run: e => e.chain().focus().toggleBlockquote().run() },
   { label: 'Code block', desc: 'Code with monospace font', glyph: '</>', run: e => e.chain().focus().toggleCodeBlock().run() },
   { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', run: () => document.getElementById('img-pick')?.click() },
-  { label: 'Meeting notes', desc: 'Attendees, agenda, notes and action items', glyph: '✎', run: e => e.chain().focus().insertContent(meetingBody()).run() },
+  { label: 'Meeting note', desc: 'Insert attendees, agenda, notes and action items here', glyph: '✎', run: e => e.chain().focus().insertContent(meetingBody()).run() },
   { label: 'Link to page', desc: 'Connect to another page (or type [[)', glyph: '↗', run: e => e.chain().focus().insertContent('[[').run() },
-  { label: 'Toggle list', desc: 'Collapsible heading with hidden content', glyph: '▸', run: e => e.chain().focus().insertContent({ type: 'toggle', attrs: { open: true }, content: [{ type: 'paragraph' }] }).run() },
-  ...[1, 2, 3].map(n => ({ label: `Toggle heading ${n}`, desc: 'Collapsible heading, fold sections away', glyph: 'H' + n + '▸', run: (e: any) => e.chain().focus().insertContent({ type: 'toggle', attrs: { open: true }, content: [{ type: 'heading', attrs: { level: n } }] }).run() })),
+  { label: 'Toggle list', desc: 'Collapsible heading with hidden content', glyph: '▸', run: e => e.chain().focus().wrapIn('toggle', { open: true }).run() },
+  ...[1, 2, 3].map(n => ({ label: `Toggle heading ${n}`, desc: 'Collapsible heading, fold sections away', glyph: 'H' + n + '▸', run: (e: any) => e.chain().focus().setNode('heading', { level: n }).wrapIn('toggle', { open: true }).run() })),
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
   { label: 'Database', desc: 'Table with typed columns (text, select, date…)', glyph: '▤', run: e => e.chain().focus().insertContent({ type: 'database', attrs: { data: JSON.stringify(newDb()) } }).run() },
   { label: 'Simple table', desc: 'Plain 3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
@@ -245,6 +245,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
             {fmt('Italic', 'italic', () => editor.chain().focus().toggleItalic().run(), <i>I</i>)}
             {fmt('Strikethrough', 'strike', () => editor.chain().focus().toggleStrike().run(), <s>S</s>)}
             {fmt('Code', 'code', () => editor.chain().focus().toggleCode().run(), <span>{'</>'}</span>)}
+            {fmt('Toggle', 'toggle', () => (editor.isActive('toggle') ? editor.chain().focus().lift('toggle').run() : editor.chain().focus().wrapIn('toggle', { open: true }).run()), <span>▸</span>)}
             {fmt('Highlight', 'highlight', () => editor.chain().focus().toggleHighlight().run(), <span>🖍</span>)}
           </div>
         </BubbleMenu>}
