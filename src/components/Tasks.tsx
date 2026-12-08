@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Task, iso, toggleTask } from '../api';
+import { db, Task, iso, toggleTask, onData } from '../api';
 import { Icon } from './Icons';
 
 const PRI = ['None', 'Low', 'Medium', 'High'];
@@ -13,7 +13,7 @@ export default function Tasks() {
   const [mode, setMode] = useState<'list' | 'board'>('list');
   const [over, setOver] = useState('');
   const load = useCallback(async () => setTasks(await db.all('SELECT * FROM tasks ORDER BY due IS NULL, due, priority DESC, id') as Task[]), []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return onData(load); }, [load]);
   const today = iso(new Date());
 
   async function add() {

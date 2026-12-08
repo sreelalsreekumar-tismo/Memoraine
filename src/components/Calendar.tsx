@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from "./Icons";
-import { db, Ev, Task, iso, addDays, occurs } from '../api';
+import { db, Ev, Task, iso, addDays, occurs, onData } from '../api';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLORS = ['#2383e2', '#e03e3e', '#0f7b6c', '#d9730d', '#9065b0', '#64473a'];
@@ -16,7 +16,7 @@ export default function Calendar() {
     setEvents(await db.all('SELECT * FROM events') as Ev[]);
     setTasks(await db.all("SELECT * FROM tasks WHERE due IS NOT NULL AND status!='done'") as Task[]);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return onData(load); }, [load]);
 
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   const startMonth = addDays(first, -((first.getDay() + 6) % 7));

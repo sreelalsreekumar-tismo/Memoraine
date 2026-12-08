@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Page, iso } from './api';
+import { db, Page, iso, onData } from './api';
 import Rail from './components/Rail';
 import PageTree from './components/PageTree';
 import PageView from './components/PageView';
@@ -12,7 +12,14 @@ import { Icon } from './components/Icons';
 
 export type View = { kind: 'page'; id: number } | { kind: 'tasks' } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
 
-const loadPrefs = (): Prefs => { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem('prefs') || '{}') }; } catch { return DEFAULT_PREFS; } };
+const loadPrefs = (): Prefs => {
+  try {
+    const saved = localStorage.getItem('prefs');
+    if (saved) return { ...DEFAULT_PREFS, ...JSON.parse(saved) };
+    const legacy = localStorage.getItem('theme'); // from the earlier design, keep the user's choice
+    return legacy === 'dark' || legacy === 'light' ? { ...DEFAULT_PREFS, theme: legacy } : DEFAULT_PREFS;
+  } catch { return DEFAULT_PREFS; }
+};
 const num = (k: string, d: number) => Number(localStorage.getItem(k)) || d;
 const flag = (k: string, d: boolean) => (localStorage.getItem(k) ?? String(d)) === 'true';
 
@@ -31,11 +38,19 @@ export default function App() {
 
   const reload = useCallback(async () => {
     setPages(await db.all('SELECT id,parent_id,title,icon,favorite,trashed,updated_at FROM pages ORDER BY id') as Page[]);
+  }, []);
+  const refreshOverdue = useCallback(async () => {
     const r = await db.all("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [iso(new Date())]);
     setOverdue(r[0].n > 0);
   }, []);
-  useEffect(() => { reload(); db.onNavigate(v => setView({ kind: v } as View)); const t = setInterval(() => setHour(new Date().getHours()), 60000); return () => clearInterval(t); }, [reload]);
-  useEffect(() => { reload(); }, [view, reload]);
+  useEffect(() => {
+    db.onNavigate(v => setView({ kind: v } as View));
+    refreshOverdue();
+    const off = onData(refreshOverdue); // any task change anywhere updates the badge
+    const t = setInterval(() => { setHour(new Date().getHours()); refreshOverdue(); }, 60000); // also covers midnight rollover
+    return () => { off(); clearInterval(t); };
+  }, [refreshOverdue]);
+  useEffect(() => { reload(); }, [view, reload]); // runs once on mount and on every navigation
 
   // theme, reading preferences
   const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && (hour >= 19 || hour < 6));
@@ -65,7 +80,7 @@ export default function App() {
       else if (mod && e.shiftKey && k === 'f') { e.preventDefault(); setFocus(f => !f); }
       else if (mod && k === 'n') { e.preventDefault(); newPage(null); }
       else if (mod && k === 'j') { e.preventDefault(); setDockOpen(d => !d); }
-      else if (k === 'escape' && focus) setFocus(false);
+      else if (k === 'escape' && focus && !e.defaultPrevented) setFocus(false); // editor consumed Esc (e.g. closing the / menu)
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
@@ -80,7 +95,7 @@ export default function App() {
       {!focus && <Rail view={view} setView={setView} treeOpen={treeOpen} toggleTree={() => setTreeOpen(o => !o)} dockOpen={dockOpen} toggleDock={() => setDockOpen(o => !o)}
         openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} overdue={overdue} />}
       {!focus && treeOpen && <><PageTree pages={pages} view={view} setView={setView} newPage={newPage} width={treeW} />
-        <Resizer onDrag={dx => setTreeW(w => clamp(w + dx, 160, 480))} onReset={() => setTreeW(240)} /></>}
+        <Resizer width={treeW} min={160} max={480} sign={1} onResize={setTreeW} onReset={() => setTreeW(240)} /></>}
       <main className="canvas">
         {focus && <button className="btn exit-focus" onClick={() => setFocus(false)}><Icon name="x" size={14} />Exit focus (Esc)</button>}
         {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} reload={reload} setView={setView} newPage={newPage} />}
@@ -90,7 +105,7 @@ export default function App() {
         {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed)} reload={reload} />}
         {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} />}
       </main>
-      {!focus && dockOpen && <><Resizer onDrag={dx => setDockW(w => clamp(w - dx, 220, 560))} onReset={() => setDockW(300)} /><TodayDock width={dockW} /></>}
+      {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} /></>}
       {searching && <Search close={() => setSearching(false)} open={v => { setView(v); setSearching(false); }} />}
     </div>
   );
@@ -98,13 +113,14 @@ export default function App() {
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-function Resizer({ onDrag, onReset }: { onDrag: (dx: number) => void; onReset: () => void }) {
+function Resizer({ width, min, max, sign, onResize, onReset }: { width: number; min: number; max: number; sign: 1 | -1; onResize: (w: number) => void; onReset: () => void }) {
   const [drag, setDrag] = useState(false);
   return (
     <div className={'resizer' + (drag ? ' drag' : '')} title="Drag to resize · double-click to reset" onDoubleClick={onReset}
       onMouseDown={e => {
-        e.preventDefault(); let x = e.clientX; setDrag(true); document.body.classList.add('resizing');
-        const move = (ev: MouseEvent) => { onDrag(ev.clientX - x); x = ev.clientX; };
+        e.preventDefault(); setDrag(true); document.body.classList.add('resizing');
+        const startX = e.clientX, startW = width; // width follows the total movement, so it never drifts from the cursor at a limit
+        const move = (ev: MouseEvent) => onResize(clamp(startW + sign * (ev.clientX - startX), min, max));
         const up = () => { setDrag(false); document.body.classList.remove('resizing'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
         window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
       }} />

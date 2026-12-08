@@ -7,7 +7,23 @@ declare global { interface Window { native: {
   setAutostart: (on: boolean) => Promise<boolean>;
   toast: (t: { title: string; sub: string; icon?: string; color?: string }) => Promise<void>;
 } } }
-export const db = window.native;
+const native = window.native;
+const DATA_EVENT = 'memoraine:data';
+/** Subscribe to task/event changes made anywhere in the app. Returns an unsubscribe function. */
+export function onData(cb: () => void) { window.addEventListener(DATA_EVENT, cb); return () => window.removeEventListener(DATA_EVENT, cb); }
+export const db = {
+  ...native,
+  run: async (sql: string, p?: any[]) => {
+    const r = await native.run(sql, p);
+    if (/^\s*(INSERT|UPDATE|DELETE)\b[^;]*\b(tasks|events)\b/i.test(sql)) window.dispatchEvent(new Event(DATA_EVENT));
+    return r;
+  },
+};
+
+/** Split text into user-perceived characters (keeps emoji with variation selectors, skin tones and ZWJ sequences whole). */
+export function graphemes(text: string): string[] {
+  return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), s => s.segment);
+}
 
 export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; updated_at: string };
 export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string };

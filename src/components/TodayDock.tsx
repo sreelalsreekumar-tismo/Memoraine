@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Ev, Task, iso, occurs, toggleTask } from '../api';
+import { db, Ev, Task, iso, occurs, toggleTask, onData } from '../api';
 
 const hhmm = (e: Ev) => (e.all_day ? 'All day' : e.start.slice(11, 16));
 
@@ -14,7 +14,7 @@ export default function TodayDock({ width }: { width?: number }) {
     setEvents(evs); setNow(d);
     setTasks(await db.all("SELECT * FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<=? ORDER BY due, priority DESC", [today]) as Task[]);
   }, []);
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const off = onData(load); const t = setInterval(load, 30000); return () => { off(); clearInterval(t); }; }, [load]);
 
   const mins = (e: Ev) => Math.round((new Date(iso(now) + 'T' + e.start.slice(11, 16) + ':00').getTime() - now.getTime()) / 60000);
   const timed = events.filter(e => !e.all_day);

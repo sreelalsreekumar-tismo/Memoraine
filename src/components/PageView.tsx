@@ -11,7 +11,7 @@ import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
-import { db, Page } from '../api';
+import { db, Page, graphemes } from '../api';
 import type { View } from '../App';
 import { Icon } from './Icons';
 
@@ -28,7 +28,7 @@ const CMDS: Cmd[] = [
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
   { label: 'Table', desc: '3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
 ];
-const EMOJIS = Array.from('😀😃😄😁😊🙂😉😍🤩🤔😎🥳😴🤯🧠💡📝📄📚📖📌📎📅🗓️⏰⏳✅☑️⭐🌟🔥🚀🎯🏆💼🗂️📁📊📈📉💻🖥️⌨️📱🔧🛠️⚙️🔒🔑📧📞🧾💰🏠🏢🌍🌱🌳☀️🌙☕🍎🍕🎵🎨🎬🧩❤️💙💚💛🟢🔵🟣🟠🔴⚠️❓❗🔖🏷️✏️🖊️📋🗒️👥🤝🙌👍');
+const EMOJIS = graphemes('😀😃😄😁😊🙂😉😍🤩🤔😎🥳😴🤯🧠💡📝📄📚📖📌📎📅🗓️⏰⏳✅☑️⭐🌟🔥🚀🎯🏆💼🗂️📁📊📈📉💻🖥️⌨️📱🔧🛠️⚙️🔒🔑📧📞🧾💰🏠🏢🌍🌱🌳☀️🌙☕🍎🍕🎵🎨🎬🧩❤️💙💚💛🟢🔵🟣🟠🔴⚠️❓❗🔖🏷️✏️🖊️📋🗒️👥🤝🙌👍');
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export default function PageView({ id, pages, reload, setView, newPage }: { id: number; pages: Page[]; reload: () => void; setView: (v: View) => void; newPage: (p: number | null) => void }) {
@@ -130,7 +130,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
             <div className="emoji-grid">{EMOJIS.map(e => <button key={e} onClick={() => { setIconNow(e); setPicker(false); }}>{e}</button>)}</div>
             <div className="emoji-foot">
               <input placeholder="Type or paste an emoji (Win + .)" onKeyDown={e => {
-                if (e.key === 'Enter') { const v = (e.target as HTMLInputElement).value.trim(); if (v) { setIconNow(Array.from(v)[0]); setPicker(false); } }
+                if (e.key === 'Enter') { const v = (e.target as HTMLInputElement).value.trim(); if (v) { setIconNow(graphemes(v)[0]); setPicker(false); } }
                 if (e.key === 'Escape') setPicker(false); }} />
               {icon && <button className="btn ghost danger" onClick={() => { setIconNow(''); setPicker(false); }}>Remove</button>}
             </div>
