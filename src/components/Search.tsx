@@ -1,36 +1,58 @@
 import { useEffect, useRef, useState } from 'react';
-import { db, Page } from '../api';
+import { db, Page, Task } from '../api';
 import type { View } from '../App';
 import { Icon } from './Icons';
 
+type Hit = { kind: 'page'; page: Page } | { kind: 'task'; task: Task };
+
 export default function Search({ close, open }: { close: () => void; open: (v: View) => void }) {
   const [q, setQ] = useState('');
-  const [res, setRes] = useState<Page[]>([]);
+  const [hits, setHits] = useState<Hit[]>([]);
   const [sel, setSel] = useState(0);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   useEffect(() => {
+    let live = true;
     const like = `%${q}%`;
-    db.all('SELECT id,title,icon,substr(text,1,100) AS text FROM pages WHERE trashed=0 AND (title LIKE ? OR text LIKE ?) ORDER BY updated_at DESC LIMIT 20', [like, like]).then(r => { setRes(r as Page[]); setSel(0); });
+    (async () => {
+      const pages = await db.all('SELECT id,title,icon,substr(text,1,100) AS text FROM pages WHERE trashed=0 AND (title LIKE ? OR text LIKE ?) ORDER BY updated_at DESC LIMIT 12', [like, like]) as Page[];
+      // tasks only show once you type something (an empty box lists recent pages)
+      const tasks = q.trim() ? await db.all("SELECT * FROM tasks WHERE title LIKE ? OR notes LIKE ? ORDER BY status='done', due IS NULL, due LIMIT 8", [like, like]) as Task[] : [];
+      if (!live) return;
+      setHits([...pages.map(page => ({ kind: 'page', page }) as Hit), ...tasks.map(task => ({ kind: 'task', task }) as Hit)]);
+      setSel(0);
+    })();
+    return () => { live = false; };
   }, [q]);
-  const go = (p?: Page) => p && open({ kind: 'page', id: p.id });
+
+  const go = (h?: Hit) => { if (!h) return; if (h.kind === 'page') open({ kind: 'page', id: h.page.id }); else open({ kind: 'tasks', q: q.trim() }); };
+  const firstTask = hits.findIndex(h => h.kind === 'task');
+  const firstPage = hits.findIndex(h => h.kind === 'page');
   return (
     <div className="overlay" onClick={close}>
       <div className="modal" onClick={e => e.stopPropagation()}>
-        <input className="q" ref={ref} value={q} placeholder="Search pages…" onChange={e => setQ(e.target.value)}
+        <input className="q" ref={ref} value={q} placeholder="Search pages and tasks…" onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Escape') close();
-            if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, res.length - 1)); }
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, hits.length - 1)); }
             if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(s - 1, 0)); }
-            if (e.key === 'Enter') go(res[sel]);
+            if (e.key === 'Enter') go(hits[sel]);
           }} />
-        {res.map((r, i) => (
-          <div key={r.id} className={'row link' + (i === sel ? ' sel' : '')} onMouseEnter={() => setSel(i)} onClick={() => go(r)}>
-            {r.icon ? <span className="emoji">{r.icon}</span> : <Icon name="file" />}
-            <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              <b>{r.title || 'Untitled'}</b> <span className="muted">{r.text}</span></span>
+        {hits.map((h, i) => (
+          <div key={h.kind + (h.kind === 'page' ? h.page.id : h.task.id)}>
+            {i === firstPage && <div className="search-sec">Pages</div>}
+            {i === firstTask && <div className="search-sec">Tasks</div>}
+            <div className={'row link' + (i === sel ? ' sel' : '')} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
+              {h.kind === 'page'
+                ? <>{h.page.icon ? <span className="emoji">{h.page.icon}</span> : <Icon name="file" />}
+                    <span className="grow ell"><b>{h.page.title || 'Untitled'}</b> <span className="muted">{h.page.text}</span></span></>
+                : <><Icon name="tasks" />
+                    <span className={'grow ell' + (h.task.status === 'done' ? ' done' : '')}><b>{h.task.title}</b></span>
+                    {h.task.due && <span className="tag">{h.task.due.slice(0, 10)}</span>}
+                    {h.task.status === 'done' && <span className="tag">Done</span>}</>}
+            </div>
           </div>))}
-        {res.length === 0 && <div className="muted pad">No results</div>}
+        {hits.length === 0 && <div className="muted pad">No results</div>}
       </div>
     </div>
   );

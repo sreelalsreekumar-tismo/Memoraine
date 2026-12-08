@@ -10,7 +10,7 @@ import TodayDock from './components/TodayDock';
 import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
 
-export type View = { kind: 'page'; id: number } | { kind: 'tasks' } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
+export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
 
 const loadPrefs = (): Prefs => {
   try {
@@ -99,7 +99,7 @@ export default function App() {
       <main className="canvas">
         {focus && <button className="btn exit-focus" onClick={() => setFocus(false)}><Icon name="x" size={14} />Exit focus (Esc)</button>}
         {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} reload={reload} setView={setView} newPage={newPage} />}
-        {view.kind === 'tasks' && <Tasks />}
+        {view.kind === 'tasks' && <Tasks key={view.q ?? ''} initialQuery={view.q} />}
         {view.kind === 'calendar' && <Calendar />}
         {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}
         {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed)} reload={reload} />}

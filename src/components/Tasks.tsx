@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, Task, iso, toggleTask, onData, nextRepeat } from '../api';
 import { Icon } from './Icons';
 import { DatePicker, Select, timeOptions } from './Pickers';
@@ -10,13 +10,25 @@ const PRI_OPTS = [{ value: 0, label: 'No priority' }, { value: 1, label: 'Low pr
 const REPEAT_OPTS = [{ value: '', label: 'No repeat' }, { value: 'daily', label: 'Every day' }, { value: 'weekly', label: 'Every week' }, { value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Every year' }];
 const STATUS_OPTS = COLS.map(([value, label]) => ({ value, label }));
 
-export default function Tasks() {
+/** Wrap the matching part of text in <mark>. */
+function hl(text: string, q: string) {
+  const i = q ? text.toLowerCase().indexOf(q) : -1;
+  return i < 0 ? text : <>{text.slice(0, i)}<mark>{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
+}
+
+export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState(''); const [due, setDue] = useState(''); const [pri, setPri] = useState(0); const [rep, setRep] = useState('');
   const [filter, setFilter] = useState<'all' | 'today' | 'upcoming' | 'done'>('all');
   const [mode, setMode] = useState<'list' | 'board'>('list');
   const [over, setOver] = useState('');
   const [editing, setEditing] = useState<Task | null>(null);
+  const [query, setQuery] = useState(initialQuery);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); } };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, []);
   const load = useCallback(async () => setTasks(await db.all('SELECT * FROM tasks ORDER BY due IS NULL, due, priority DESC, id') as Task[]), []);
   useEffect(() => { load(); return onData(load); }, [load]);
   const today = iso(new Date());
@@ -27,7 +39,10 @@ export default function Tasks() {
     setTitle(''); setDue(''); setPri(0); setRep('');
   }
   const toggle = (t: Task) => toggleTask(t);
-  const shown = tasks.filter(t =>
+  // a search looks through every task (open and done); without one the tabs filter as usual
+  const q = query.trim().toLowerCase();
+  const match = (t: Task) => !q || t.title.toLowerCase().includes(q) || (t.notes ?? '').toLowerCase().includes(q);
+  const shown = q ? tasks.filter(match) : tasks.filter(t =>
     filter === 'all' ? t.status !== 'done' : filter === 'done' ? t.status === 'done' :
     filter === 'today' ? t.status !== 'done' && !!t.due && t.due.slice(0, 10) <= today :
     t.status !== 'done' && !!t.due && t.due.slice(0, 10) > today);
@@ -40,8 +55,8 @@ export default function Tasks() {
       <div key={t.id} className="task clickable" onClick={() => setEditing(t)} title="Click to edit">
         <input type="checkbox" className="chk" checked={t.status === 'done'} onClick={e => e.stopPropagation()} onChange={() => toggle(t)} />
         <span className="grow">
-          <span className={t.status === 'done' ? 'done' : ''}>{t.title}</span>
-          {t.notes && <small className="tnotes">{t.notes.split('\n')[0]}</small>}
+          <span className={t.status === 'done' ? 'done' : ''}>{hl(t.title, q)}</span>
+          {t.notes && <small className="tnotes">{q && !t.title.toLowerCase().includes(q) && t.notes.toLowerCase().includes(q) ? hl(t.notes.split('\n').find(l => l.toLowerCase().includes(q)) ?? '', q) : t.notes.split('\n')[0]}</small>}
         </span>
         {t.repeat && <span className="tag"><Icon name="repeat" size={12} />{t.repeat}</span>}
         {t.priority > 0 && <span className={'tag p' + t.priority}>{PRI[t.priority]}</span>}
@@ -61,16 +76,24 @@ export default function Tasks() {
         <Select value={rep} options={REPEAT_OPTS} onChange={setRep} className="w140" />
         <button className="btn primary" onClick={add}><Icon name="plus" size={15} />Add</button>
       </div>
+      <div className="tabrow">
       <div className="seg">
-        {TABS.map(([f, label]) => <button key={f} className={filter === f && mode === 'list' ? 'on' : ''} onClick={() => { setFilter(f); setMode('list'); }}>{label}</button>)}
+        {TABS.map(([f, label]) => <button key={f} className={!q && filter === f && mode === 'list' ? 'on' : ''} onClick={() => { setFilter(f); setMode('list'); }}>{label}</button>)}
         <button className={mode === 'board' ? 'on' : ''} onClick={() => setMode('board')}>Board</button>
       </div>
-      {mode === 'list' ? <>{shown.map(card)}{shown.length === 0 && <div className="empty">Nothing here. Enjoy the calm ✨</div>}</> :
+      <div className="tsearch">
+        <Icon name="search" size={15} />
+        <input ref={searchRef} value={query} placeholder="Search tasks…  Ctrl+F" onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Escape' && setQuery('')} />
+        {query && <button className="x on" title="Clear search" onClick={() => setQuery('')}><Icon name="x" size={14} /></button>}
+      </div>
+      </div>
+      {q && <p className="muted" style={{ margin: '0 0 8px' }}>{shown.length} {shown.length === 1 ? 'result' : 'results'} for “{query.trim()}”</p>}
+      {mode === 'list' ? <>{shown.map(card)}{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'Nothing here. Enjoy the calm ✨'}</div>}</> :
         <div className="board">{COLS.map(([k, label]) => (
           <div key={k} className={'col' + (over === k ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(k); }} onDragLeave={() => setOver('')}
             onDrop={async e => { setOver(''); await db.run('UPDATE tasks SET status=? WHERE id=?', [k, +e.dataTransfer.getData('id')]); }}>
-            <h4>{label} <span>{tasks.filter(t => t.status === k).length}</span></h4>
-            {tasks.filter(t => t.status === k).map(t => <div key={t.id} draggable onDragStart={e => e.dataTransfer.setData('id', String(t.id))}>{card(t)}</div>)}
+            <h4>{label} <span>{tasks.filter(t => t.status === k && match(t)).length}</span></h4>
+            {tasks.filter(t => t.status === k && match(t)).map(t => <div key={t.id} draggable onDragStart={e => e.dataTransfer.setData('id', String(t.id))}>{card(t)}</div>)}
           </div>))}</div>}
       {editing && <TaskEditor task={editing} close={() => setEditing(null)} />}
     </div>
