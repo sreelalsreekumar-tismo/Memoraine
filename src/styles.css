@@ -380,3 +380,16 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .rowedit-cell{min-width:240px}.rowedit-cell input:not(.chk){width:100%}
 .rowedit-cell .choice{border:1px solid var(--line);border-radius:var(--r-sm);min-height:36px}
 .rowedit-cell .datecell .sel-btn{border:1px solid var(--line);border-radius:var(--r-sm)}
+
+/* toggle list */
+.toggle{display:flex;gap:2px;margin:2px 0}
+.toggle-btn{flex:none;width:24px;height:1.7em;display:flex;align-items:center;justify-content:center;border:0;background:none;color:var(--muted);border-radius:var(--r-sm);cursor:pointer;padding:0;transition:background .12s,color .12s}
+.toggle-btn:hover{background:var(--accent-soft);color:var(--accent)}
+.toggle-btn svg{transition:transform .15s}
+.toggle.open>.toggle-btn svg{transform:rotate(90deg)}
+.toggle-main{flex:1;min-width:0}
+.toggle-content>*{margin-top:0;margin-bottom:0}
+.toggle-content>:first-child{font-weight:600}
+.toggle-content>:not(:first-child){margin-left:2px;padding-left:12px;border-left:2px solid var(--line)}
+.toggle:not(.open)>.toggle-main>.toggle-content>:not(:first-child){display:none}
+.toggle-hint{margin:2px 0 2px 14px;font-size:13px;color:var(--muted);font-style:italic}
