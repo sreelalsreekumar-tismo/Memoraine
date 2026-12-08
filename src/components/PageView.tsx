@@ -18,6 +18,7 @@ import { imageToDataUrl } from '../images';
 import type { View } from '../App';
 import { Icon } from './Icons';
 import { PageLink } from './PageLink';
+import { Toggle } from './Toggle';
 import { meetingBody } from '../templates';
 import ActionItemsDialog, { ActionItem } from './ActionItems';
 import { DatabaseNode, newDb, parseDb, dbToMarkdown } from './Database';
@@ -35,6 +36,7 @@ const CMDS: Cmd[] = [
   { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', run: () => document.getElementById('img-pick')?.click() },
   { label: 'Meeting notes', desc: 'Attendees, agenda, notes and action items', glyph: '✎', run: e => e.chain().focus().insertContent(meetingBody()).run() },
   { label: 'Link to page', desc: 'Connect to another page (or type [[)', glyph: '↗', run: e => e.chain().focus().insertContent('[[').run() },
+  { label: 'Toggle list', desc: 'Collapsible heading with hidden content', glyph: '▸', run: e => e.chain().focus().insertContent({ type: 'toggle', attrs: { open: true }, content: [{ type: 'paragraph' }] }).run() },
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
   { label: 'Database', desc: 'Table with typed columns (text, select, date…)', glyph: '▤', run: e => e.chain().focus().insertContent({ type: 'database', attrs: { data: JSON.stringify(newDb()) } }).run() },
   { label: 'Simple table', desc: 'Plain 3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
@@ -78,7 +80,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
 
   const editor = useEditor({
     extensions: [StarterKit, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
-      Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, PageLink, Image.configure({ allowBase64: true }),
+      Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, PageLink, Toggle, Image.configure({ allowBase64: true }),
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
     editorProps: {
@@ -192,6 +194,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const exportMd = async () => {
     const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const h = editor!.getHTML()
+      .replace(/<div data-toggle[^>]*><p>(.*?)<\/p>/g, '**▸ $1**\n\n')
       .replace(/<span[^>]*data-page-link[^>]*>(.*?)<\/span>/g, '[[$1]]')
       .replace(/<img[^>]*>/g, '[image]\n\n')
       .replace(/<div[^>]*data-db="([^"]*)"[^>]*><\/div>/g, (_, j) => dbToMarkdown(parseDb(unesc(j))))
