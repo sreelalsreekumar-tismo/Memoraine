@@ -388,9 +388,9 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .toggle-btn svg{transition:transform .15s}
 .toggle.open>.toggle-btn svg{transform:rotate(90deg)}
 .toggle-main{flex:1;min-width:0}
-.toggle-content>*{margin-top:0;margin-bottom:0}
-.toggle-content>:not(:first-child){padding-left:24px}
-.toggle:not(.open)>.toggle-main>.toggle-content>:not(:first-child){display:none}
+.toggle-content>*,.toggle-content>[data-node-view-content-react]>*{margin-top:0;margin-bottom:0}
+.toggle-content>:not(:first-child):not([data-node-view-content-react]),.toggle-content>[data-node-view-content-react]>:not(:first-child){padding-left:24px}
+.toggle:not(.open)>.toggle-main>.toggle-content>:not(:first-child):not([data-node-view-content-react]),.toggle:not(.open)>.toggle-main>.toggle-content>[data-node-view-content-react]>:not(:first-child){display:none}
 .toggle-hint{margin:1px 0 1px 24px;font-size:14px;color:var(--muted);cursor:pointer;border-radius:var(--r-sm);padding:1px 4px;width:fit-content}
 .toggle-hint:hover{background:var(--surface-2);color:var(--fg-2)}
-.toggle-content>h1,.toggle-content>h2,.toggle-content>h3{margin-top:.2em;margin-bottom:.2em}
+.toggle-content h1,.toggle-content h2,.toggle-content h3{margin-top:.2em;margin-bottom:.2em}
