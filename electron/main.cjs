@@ -41,6 +41,8 @@ function initDb() {
       id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, start TEXT NOT NULL, end TEXT,
       all_day INTEGER DEFAULT 0, color TEXT DEFAULT '#2383e2', reminder INTEGER DEFAULT 10, repeat TEXT DEFAULT '');
   `);
+  // subpages of a trashed page used to stay visible: move them into the trash with it (2 = trashed with its parent)
+  for (let i = 0; i < 50; i++) if (!Number(db.prepare('UPDATE pages SET trashed=2 WHERE trashed=0 AND parent_id IN (SELECT id FROM pages WHERE trashed>0)').run().changes)) break;
   try { db.exec("ALTER TABLE events ADD COLUMN ext TEXT DEFAULT ''"); } catch { /* column already there */ }
 }
 
