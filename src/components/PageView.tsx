@@ -14,6 +14,7 @@ import { Focus } from '@tiptap/extensions';
 import { db, Page, graphemes } from '../api';
 import type { View } from '../App';
 import { Icon } from './Icons';
+import { DatabaseNode, newDb, parseDb, dbToMarkdown } from './Database';
 
 type Cmd = { label: string; desc: string; glyph: string; run: (e: any) => void };
 const CMDS: Cmd[] = [
@@ -26,7 +27,8 @@ const CMDS: Cmd[] = [
   { label: 'Quote', desc: 'Capture a quote', glyph: '❝', run: e => e.chain().focus().toggleBlockquote().run() },
   { label: 'Code block', desc: 'Code with monospace font', glyph: '</>', run: e => e.chain().focus().toggleCodeBlock().run() },
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
-  { label: 'Table', desc: '3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  { label: 'Database', desc: 'Table with typed columns (text, select, date…)', glyph: '▤', run: e => e.chain().focus().insertContent({ type: 'database', attrs: { data: JSON.stringify(newDb()) } }).run() },
+  { label: 'Simple table', desc: 'Plain 3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
 ];
 const EMOJIS = graphemes('😀😃😄😁😊🙂😉😍🤩🤔😎🥳😴🤯🧠💡📝📄📚📖📌📎📅🗓️⏰⏳✅☑️⭐🌟🔥🚀🎯🏆💼🗂️📁📊📈📉💻🖥️⌨️📱🔧🛠️⚙️🔒🔑📧📞🧾💰🏠🏢🌍🌱🌳☀️🌙☕🍎🍕🎵🎨🎬🧩❤️💙💚💛🟢🔵🟣🟠🔴⚠️❓❗🔖🏷️✏️🖊️📋🗒️👥🤝🙌👍');
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -37,6 +39,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const [icon, setIcon] = useState('');
   const [menu, setMenu] = useState<{ q: string; sel: number; x: number; top: number; bottom: number } | null>(null);
   const [picker, setPicker] = useState(false);
+  const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
   const timer = useRef<any>(null);
   const titleRef = useRef(''); const iconRef = useRef('');
   const menuRef = useRef<{ items: Cmd[]; sel: number } | null>(null);
@@ -44,7 +47,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
 
   const editor = useEditor({
     extensions: [StarterKit, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.configure({ nested: true }), Highlight,
-      Table.configure({ resizable: true }), TableRow, TableCell, TableHeader,
+      Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode,
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
     editorProps: {
@@ -57,6 +60,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
         return false;
       },
     },
+    onSelectionUpdate: () => tick(t => t + 1),
     onUpdate: ({ editor }) => {
       const { $from } = editor.state.selection;
       const m = /(?:^|\s)\/(\w*)$/.exec($from.parent.textBetween(0, $from.parentOffset, undefined, '￼'));
@@ -110,7 +114,9 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   while (cur && cur.parent_id) { cur = pages.find(p => p.id === cur!.parent_id); if (cur) crumbs.unshift(cur); }
 
   const exportMd = async () => {
+    const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const h = editor!.getHTML()
+      .replace(/<div[^>]*data-db="([^"]*)"[^>]*><\/div>/g, (_, j) => dbToMarkdown(parseDb(unesc(j))))
       .replace(/<h([1-3])>(.*?)<\/h\1>/g, (_, n, t) => '#'.repeat(+n) + ' ' + t + '\n\n')
       .replace(/<li data-checked="(true|false)"[^>]*>.*?<p>(.*?)<\/p>.*?<\/li>/g, (_, c, t) => `- [${c === 'true' ? 'x' : ' '}] ${t}\n`)
       .replace(/<li><p>(.*?)<\/p><\/li>/g, '- $1\n').replace(/<p>(.*?)<\/p>/g, '$1\n\n')
@@ -156,6 +162,20 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
             {fmt('Highlight', 'highlight', () => editor.chain().focus().toggleHighlight().run(), <span>🖍</span>)}
           </div>
         </BubbleMenu>}
+        {editor?.isActive('table') && (
+          <div className="tbl-bar" onMouseDown={e => e.preventDefault()}>
+            <span className="tb-label">Table</span>
+            <button onClick={() => editor.chain().focus().addRowBefore().run()}><Icon name="plus" size={13} />Row above</button>
+            <button onClick={() => editor.chain().focus().addRowAfter().run()}><Icon name="plus" size={13} />Row below</button>
+            <button onClick={() => editor.chain().focus().addColumnBefore().run()}><Icon name="plus" size={13} />Column left</button>
+            <button onClick={() => editor.chain().focus().addColumnAfter().run()}><Icon name="plus" size={13} />Column right</button>
+            <span className="tb-sep" />
+            <button onClick={() => editor.chain().focus().toggleHeaderRow().run()}>Header row</button>
+            <button className="del" onClick={() => editor.chain().focus().deleteRow().run()}>Delete row</button>
+            <button className="del" onClick={() => editor.chain().focus().deleteColumn().run()}>Delete column</button>
+            <button className="del" onClick={() => editor.chain().focus().deleteTable().run()}><Icon name="trash" size={13} />Delete table</button>
+          </div>
+        )}
         <EditorContent editor={editor} />
         {menu && filtered.length > 0 && <div className="slash" style={menuPos}>
           {filtered.map((c, i) => (

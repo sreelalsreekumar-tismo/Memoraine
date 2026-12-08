@@ -4,7 +4,7 @@ import { iso, addDays } from '../api';
 import { Icon } from './Icons';
 
 /** Floating panel anchored under a trigger. Rendered in a portal so modals never clip it. */
-function Popover({ anchor, onClose, children }: { anchor: HTMLElement | null; onClose: () => void; children: ReactNode }) {
+export function Popover({ anchor, onClose, children }: { anchor: HTMLElement | null; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; minWidth: number } | null>(null);
   useLayoutEffect(() => {
