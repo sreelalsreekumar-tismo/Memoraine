@@ -94,7 +94,6 @@ input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 
 .page{max-width:var(--page-max,832px);margin:0 auto;padding:44px 56px 160px}
 .toolbar{display:flex;gap:6px;justify-content:flex-end;margin-bottom:10px;opacity:.85}
 .crumbs{font-size:13px;min-height:20px}.crumbs .link{padding:2px 6px;border-radius:6px}
-input.icon{border:none;background:none;font-size:52px;width:90px;padding:0;box-shadow:none!important;line-height:1.2}
 input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-spacing:-.02em;width:100%;padding:0;box-shadow:none!important}
 .editor-wrap{position:relative;margin-top:16px}
 .bubble{display:flex;gap:2px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-3)}
@@ -219,3 +218,16 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .resizer{width:6px;margin:0 -8px;flex:none;cursor:col-resize;border-radius:3px;z-index:3;transition:background .12s}
 .resizer:hover,.resizer.drag{background:var(--accent);opacity:.45}
 body.resizing{cursor:col-resize;user-select:none}
+
+/* page icon picker */
+.icon-wrap{position:relative;display:inline-block;margin-bottom:2px}
+.icon-btn{border:none;background:none;font-size:54px;line-height:1.2;padding:2px 8px;margin-left:-8px;border-radius:12px;cursor:pointer;transition:background .12s}
+.icon-btn:hover{background:var(--hover)}
+.icon-btn.empty{font-size:13px;padding:4px 10px;color:var(--muted);opacity:0;transition:opacity .15s}
+.page:hover .icon-btn.empty,.icon-btn.empty:focus-visible{opacity:1}
+.emoji-back{position:fixed;inset:0;z-index:6}
+.emoji-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:7;width:340px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-3);padding:10px;animation:pop .14s ease-out}
+.emoji-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;max-height:230px;overflow:auto}
+.emoji-grid button{border:none;background:none;font-size:22px;padding:5px 0;border-radius:8px;cursor:pointer}
+.emoji-grid button:hover{background:var(--hover)}
+.emoji-foot{display:flex;gap:6px;margin-top:8px;align-items:center}.emoji-foot input{flex:1;font-size:13px}

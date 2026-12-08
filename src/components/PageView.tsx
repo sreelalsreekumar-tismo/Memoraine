@@ -28,6 +28,7 @@ const CMDS: Cmd[] = [
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
   { label: 'Table', desc: '3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
 ];
+const EMOJIS = Array.from('😀😃😄😁😊🙂😉😍🤩🤔😎🥳😴🤯🧠💡📝📄📚📖📌📎📅🗓️⏰⏳✅☑️⭐🌟🔥🚀🎯🏆💼🗂️📁📊📈📉💻🖥️⌨️📱🔧🛠️⚙️🔒🔑📧📞🧾💰🏠🏢🌍🌱🌳☀️🌙☕🍎🍕🎵🎨🎬🧩❤️💙💚💛🟢🔵🟣🟠🔴⚠️❓❗🔖🏷️✏️🖊️📋🗒️👥🤝🙌👍');
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export default function PageView({ id, pages, reload, setView, newPage }: { id: number; pages: Page[]; reload: () => void; setView: (v: View) => void; newPage: (p: number | null) => void }) {
@@ -35,6 +36,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState('');
   const [menu, setMenu] = useState<{ q: string; sel: number } | null>(null);
+  const [picker, setPicker] = useState(false);
   const timer = useRef<any>(null);
   const titleRef = useRef(''); const iconRef = useRef('');
   const menuRef = useRef<{ items: Cmd[]; sel: number } | null>(null);
@@ -72,6 +74,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     return () => { clearTimeout(timer.current); };
   }, [id, editor]);
 
+  function setIconNow(v: string) { setIcon(v); iconRef.current = v; schedule(); }
   function schedule() { clearTimeout(timer.current); timer.current = setTimeout(save, 500); }
   async function save() {
     if (!editor) return;
@@ -119,7 +122,21 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
         <button className="btn ghost" onClick={exportMd}><Icon name="download" size={15} />Export</button>
         <button className="btn ghost danger" onClick={async () => { await db.run('UPDATE pages SET trashed=1 WHERE id=?', [id]); await reload(); setView({ kind: 'home' }); }}><Icon name="trash" size={15} />Trash</button>
       </div>
-      <input className="icon" value={icon} maxLength={2} placeholder="😀" onChange={e => { setIcon(e.target.value); iconRef.current = e.target.value; schedule(); }} />
+      <div className="icon-wrap">
+        <button className={'icon-btn' + (icon ? '' : ' empty')} title="Change icon" onClick={() => setPicker(p => !p)}>{icon || <span className="ph">☺ Add icon</span>}</button>
+        {picker && <>
+          <div className="emoji-back" onClick={() => setPicker(false)} />
+          <div className="emoji-pop">
+            <div className="emoji-grid">{EMOJIS.map(e => <button key={e} onClick={() => { setIconNow(e); setPicker(false); }}>{e}</button>)}</div>
+            <div className="emoji-foot">
+              <input placeholder="Type or paste an emoji (Win + .)" onKeyDown={e => {
+                if (e.key === 'Enter') { const v = (e.target as HTMLInputElement).value.trim(); if (v) { setIconNow(Array.from(v)[0]); setPicker(false); } }
+                if (e.key === 'Escape') setPicker(false); }} />
+              {icon && <button className="btn ghost danger" onClick={() => { setIconNow(''); setPicker(false); }}>Remove</button>}
+            </div>
+          </div>
+        </>}
+      </div>
       <input className="title" value={title} placeholder="Untitled" onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />
       <div className="editor-wrap">
         {editor && <BubbleMenu editor={editor}>
