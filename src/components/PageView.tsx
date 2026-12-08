@@ -35,7 +35,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const [page, setPage] = useState<Page | null>(null);
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState('');
-  const [menu, setMenu] = useState<{ q: string; sel: number } | null>(null);
+  const [menu, setMenu] = useState<{ q: string; sel: number; x: number; top: number; bottom: number } | null>(null);
   const [picker, setPicker] = useState(false);
   const timer = useRef<any>(null);
   const titleRef = useRef(''); const iconRef = useRef('');
@@ -60,7 +60,8 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     onUpdate: ({ editor }) => {
       const { $from } = editor.state.selection;
       const m = /(?:^|\s)\/(\w*)$/.exec($from.parent.textBetween(0, $from.parentOffset, undefined, '￼'));
-      setMenu(m ? { q: norm(m[1]), sel: 0 } : null);
+      const c = m ? editor.view.coordsAtPos(editor.state.selection.from) : null; // caret position on screen
+      setMenu(m && c ? { q: norm(m[1]), sel: 0, x: c.left, top: c.top, bottom: c.bottom } : null);
       schedule();
     },
   });
@@ -94,6 +95,13 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   };
   const filtered = menu ? CMDS.filter(c => norm(c.label).includes(menu.q)) : [];
   menuRef.current = menu ? { items: filtered, sel: menu.sel } : null;
+  useEffect(() => { document.querySelector('.slash .opt.sel')?.scrollIntoView({ block: 'nearest' }); }, [menu?.sel]);
+  // open under the caret, or above it when there is no room below
+  const menuH = Math.min(320, filtered.length * 52 + 12);
+  const menuPos = menu ? {
+    left: Math.max(8, Math.min(menu.x, window.innerWidth - 290)),
+    top: menu.bottom + 6 + menuH <= window.innerHeight - 8 ? menu.bottom + 6 : Math.max(8, menu.top - 6 - menuH),
+  } : undefined;
 
   if (!page) return <div className="doc muted">Loading…</div>;
   const me = pages.find(p => p.id === id);
@@ -149,7 +157,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
           </div>
         </BubbleMenu>}
         <EditorContent editor={editor} />
-        {menu && filtered.length > 0 && <div className="slash">
+        {menu && filtered.length > 0 && <div className="slash" style={menuPos}>
           {filtered.map((c, i) => (
             <div key={c.label} className={'opt' + (i === menu.sel ? ' sel' : '')} onMouseEnter={() => setMenu({ ...menu, sel: i })}
               onMouseDown={e => { e.preventDefault(); pickRef.current(c); }}>
