@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from "./Icons";
+import { DatePicker, DateTimeField, Select } from "./Pickers";
 import { db, Ev, Task, iso, addDays, occurs, onData } from '../api';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -65,20 +66,20 @@ export default function Calendar() {
       </div>
       <p className="muted hint">Double-click a day to add an event. Tasks with due dates appear automatically.</p>
       {edit && (
-        <div className="overlay" onClick={() => setEdit(null)}>
-          <div className="modal form" onClick={e => e.stopPropagation()}>
+        <div className="overlay" onMouseDown={() => setEdit(null)}>
+          <div className="modal form" onMouseDown={e => e.stopPropagation()}>
             <h3>{edit.id ? 'Edit event' : 'New event'}</h3>
             <input autoFocus placeholder="Title" value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} />
-            <label><input type="checkbox" checked={!!edit.all_day} onChange={e => {
+            <label className="frow"><span>All day</span><input type="checkbox" className="switch" checked={!!edit.all_day} onChange={e => {
               const a = e.target.checked ? 1 : 0, d = (edit.start ?? today).slice(0, 10);
               setEdit({ ...edit, all_day: a, start: a ? d : d + 'T09:00', end: a ? null : d + 'T10:00' });
-            }} /> All day</label>
-            <label>Start <input type={edit.all_day ? 'date' : 'datetime-local'} value={edit.start} onChange={e => setEdit({ ...edit, start: e.target.value })} /></label>
-            {!edit.all_day && <label>End <input type="datetime-local" value={edit.end ?? ''} onChange={e => setEdit({ ...edit, end: e.target.value })} /></label>}
-            <label>Repeat <select value={edit.repeat} onChange={e => setEdit({ ...edit, repeat: e.target.value })}>
-              <option value="">Never</option>{['daily', 'weekly', 'monthly', 'yearly'].map(r => <option key={r}>{r}</option>)}</select></label>
-            <label>Remind <select value={edit.reminder} onChange={e => setEdit({ ...edit, reminder: +e.target.value })}>
-              {[0, 5, 10, 15, 30, 60].map(m => <option key={m} value={m}>{m ? m + ' min before' : 'At start'}</option>)}</select></label>
+            }} /></label>
+            <div className="frow"><span>Start</span><DateTimeField allDay={!!edit.all_day} value={edit.start ?? today} onChange={v => setEdit({ ...edit, start: v })} /></div>
+            {!edit.all_day && <div className="frow"><span>End</span><DateTimeField value={edit.end || edit.start || today} onChange={v => setEdit({ ...edit, end: v })} /></div>}
+            <div className="frow"><span>Repeat</span><Select value={edit.repeat ?? ''} onChange={v => setEdit({ ...edit, repeat: v })}
+              options={[{ value: '', label: 'Never' }, { value: 'daily', label: 'Every day' }, { value: 'weekly', label: 'Every week' }, { value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Every year' }]} /></div>
+            <div className="frow"><span>Remind</span><Select value={edit.reminder ?? 10} onChange={v => setEdit({ ...edit, reminder: v })}
+              options={[0, 5, 10, 15, 30, 60].map(m => ({ value: m, label: m ? m + ' min before' : 'At start' }))} /></div>
             <div className="colors">{COLORS.map(c => <span key={c} className={edit.color === c ? 'sel' : ''} style={{ background: c }} onClick={() => setEdit({ ...edit, color: c })} />)}</div>
             <div className="addrow">
               {edit.id && <button className="btn danger" onClick={async () => { await db.run('DELETE FROM events WHERE id=?', [edit.id]); setEdit(null); load(); }}>Delete</button>}
