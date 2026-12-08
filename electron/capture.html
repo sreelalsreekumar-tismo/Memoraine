@@ -1,0 +1,44 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+:root{--surface:#fbfaf7;--surface-2:#f0ece4;--ink:#2a2825;--muted:#7b766e;--line:#e4dfd6;--accent:#2f7f73;--accent-soft:#dcebe7;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--surface:#1e1d1a;--surface-2:#272622;--ink:#e6e1d8;--muted:#9a948a;--line:#34322d;--accent:#7cc4b4;--accent-soft:#25403a;--on:#12201d}}
+html,body{margin:0;background:transparent;overflow:hidden;font-family:Inter,"Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:var(--ink);-webkit-app-region:no-drag}
+.box{margin:10px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.28);padding:14px 16px 12px;animation:in .16s ease-out}
+@keyframes in{from{transform:translateY(-8px) scale(.98);opacity:0}to{transform:none;opacity:1}}
+.top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.logo{width:18px;height:18px;border-radius:5px;background:var(--accent);flex:none}
+.seg{display:flex;background:var(--surface-2);border-radius:8px;padding:2px}
+.seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:6px;cursor:pointer}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.sp{flex:1}.hint{font-size:11px;color:var(--muted)}
+input{width:100%;box-sizing:border-box;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:17px;padding:6px 0}
+input::placeholder{color:var(--muted)}
+.chips{display:flex;gap:6px;margin-top:8px;align-items:center;min-height:26px}
+.chips button{border:1px solid var(--line);background:none;color:var(--muted);font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;cursor:pointer}
+.chips button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.ok{color:var(--accent);font-weight:600;font-size:13px}
+</style></head><body>
+<div class="box">
+  <div class="top"><div class="logo"></div>
+    <div class="seg"><button id="bt" class="on">Task</button><button id="bn">Note</button></div>
+    <span class="sp"></span><span class="hint">Tab switch · Enter save · Esc close</span></div>
+  <input id="in" placeholder="What's on your mind?" autofocus autocomplete="off">
+  <div class="chips" id="chips"><span class="hint">Due</span>
+    <button data-d="" class="on">None</button><button data-d="0">Today</button><button data-d="1">Tomorrow</button><button data-d="7">Next week</button></div>
+</div>
+<script>
+let kind='task',due='';const $=id=>document.getElementById(id);
+function setKind(k){kind=k;$('bt').classList.toggle('on',k==='task');$('bn').classList.toggle('on',k==='note');$('chips').style.visibility=k==='task'?'visible':'hidden';$('in').placeholder=k==='task'?'Add a task…':'Jot a note — it goes to your Inbox page';$('in').focus()}
+$('bt').onclick=()=>setKind('task');$('bn').onclick=()=>setKind('note');
+$('chips').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b)return;due=b.dataset.d;[...$('chips').querySelectorAll('button')].forEach(x=>x.classList.toggle('on',x===b));$('in').focus()};
+const iso=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+addEventListener('keydown',async e=>{
+  if(e.key==='Escape'){capture.close();return}
+  if(e.key==='Tab'){e.preventDefault();setKind(kind==='task'?'note':'task');return}
+  if(e.key==='Enter'){const t=$('in').value.trim();if(!t)return;
+    await capture.save({kind,text:t,due:kind==='task'&&due!==''?iso(+due):null});
+    $('chips').style.visibility='visible';$('chips').innerHTML='<span class="ok">✓ Saved to '+(kind==='task'?'Tasks':'Inbox')+'</span>';$('in').value='';setTimeout(()=>capture.close(),550)}
+});
+addEventListener('blur',()=>setTimeout(()=>capture.close(),120));
+addEventListener('focus',()=>{$('in').focus()});
+</script></body></html>
