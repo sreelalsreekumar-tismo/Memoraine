@@ -3,6 +3,7 @@ declare global { interface Window { native: {
   run: (sql: string, p?: any[]) => Promise<{ changes: number; id: number }>;
   save: (name: string, data: string) => Promise<boolean>;
   onNavigate: (cb: (v: string) => void) => void;
+  setTheme: (t: 'light' | 'dark') => Promise<void>;
   getAutostart: () => Promise<boolean>;
   setAutostart: (on: boolean) => Promise<boolean>;
   toast: (t: { title: string; sub: string; icon?: string; color?: string }) => Promise<void>;

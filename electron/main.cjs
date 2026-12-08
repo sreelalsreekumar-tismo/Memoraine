@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { DatabaseSync } = require('node:sqlite');
@@ -48,6 +48,10 @@ ipcMain.handle('export:save', async (_e, name, data) => {
   return true;
 });
 
+ipcMain.handle('app:setTheme', (_e, t) => {
+  nativeTheme.themeSource = t === 'dark' ? 'dark' : 'light'; // native title bar, scrollbars and menus follow the app theme
+  if (win) win.setBackgroundColor(t === 'dark' ? '#161513' : '#f4f1ec');
+});
 ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings().openAtLogin);
 ipcMain.handle('app:setAutostart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return app.getLoginItemSettings().openAtLogin; });
 ipcMain.handle('toast:show', (_e, t) => { showToast({ color: '#2f7f73', icon: '🔔', ...t }); });
@@ -61,7 +65,7 @@ function showMain(view) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280, height: 820, title: 'Memoraine', icon: path.join(__dirname, 'icon.png'),
+    width: 1280, height: 820, title: 'Memoraine', backgroundColor: '#f4f1ec', icon: path.join(__dirname, 'icon.png'),
     show: !process.argv.includes('--hidden'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true },
   });

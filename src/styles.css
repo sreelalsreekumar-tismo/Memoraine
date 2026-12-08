@@ -18,6 +18,7 @@
   --sh-1:0 1px 2px rgba(0,0,0,.4);--sh-2:0 4px 14px rgba(0,0,0,.4);--sh-3:0 18px 50px rgba(0,0,0,.6);
 }
 *{box-sizing:border-box}
+:root{color-scheme:light}[data-theme=dark]{color-scheme:dark}
 html,body{height:100%}
 body{margin:0;font:15px/1.55 var(--sans);background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
@@ -106,7 +107,10 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .ProseMirror p.is-editor-empty:first-child::before{content:attr(data-placeholder);color:var(--muted);float:left;height:0;pointer-events:none}
 .ProseMirror ul[data-type=taskList]{list-style:none;padding:0}
 .ProseMirror ul[data-type=taskList] li{display:flex;gap:10px;align-items:flex-start}.ProseMirror ul[data-type=taskList] li>div{flex:1}
-.ProseMirror ul[data-type=taskList] input{accent-color:var(--accent);width:17px;height:17px;margin-top:.45em}
+.ProseMirror ul[data-type=taskList] input{appearance:none;width:19px;height:19px;margin-top:.5em;border:1.8px solid var(--muted);border-radius:50%;cursor:pointer;display:grid;place-items:center;flex:none;padding:0;transition:all .15s;background:none}
+.ProseMirror ul[data-type=taskList] input:hover{border-color:var(--accent)}
+.ProseMirror ul[data-type=taskList] input:checked{background:var(--accent);border-color:var(--accent)}
+.ProseMirror ul[data-type=taskList] input:checked::after{content:"";width:5px;height:9px;border:solid var(--on-accent);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
 .ProseMirror li[data-checked=true]>div{text-decoration:line-through;color:var(--muted)}
 .ProseMirror blockquote{border-left:3px solid var(--accent);margin:.8em 0;padding:2px 18px;color:var(--fg-2);font-style:italic}
 .ProseMirror pre{background:var(--surface-2);border:1px solid var(--line);padding:14px 16px;border-radius:var(--r-md);overflow:auto;font-size:13.5px;line-height:1.55}
@@ -271,3 +275,6 @@ textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(
 .task mark,.search-sec mark,.modal mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
 .search-sec{font:600 11px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:10px 12px 4px}
 .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.btn.danger.solid{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}.btn.danger.solid:hover{filter:brightness(.92);background:var(--danger)}
+.modal.form.confirm{width:400px}
