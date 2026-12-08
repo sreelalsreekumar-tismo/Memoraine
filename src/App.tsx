@@ -9,6 +9,7 @@ import Search from './components/Search';
 import TodayDock from './components/TodayDock';
 import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
+import Confirm from './components/Confirm';
 
 export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
 
@@ -62,6 +63,7 @@ export default function App() {
     r.style.setProperty('--page-max', { narrow: '712px', normal: '832px', wide: '1000px', full: 'none' }[prefs.width]);
     r.style.setProperty('--doc-max', { narrow: '860px', normal: '1100px', wide: '1400px', full: 'none' }[prefs.width]);
     localStorage.setItem('prefs', JSON.stringify(prefs));
+    db.setTheme(dark ? 'dark' : 'light'); // title bar and window background follow the app theme
   }, [prefs, dark]);
   useEffect(() => { localStorage.setItem('treeW', String(treeW)); localStorage.setItem('dockW', String(dockW)); }, [treeW, dockW]);
   useEffect(() => { localStorage.setItem('tree', String(treeOpen)); localStorage.setItem('dock', String(dockOpen)); }, [treeOpen, dockOpen]);
@@ -173,6 +175,7 @@ function Home({ pages, setView, newPage }: { pages: Page[]; setView: (v: View) =
 }
 
 function Trash({ pages, reload }: { pages: Page[]; reload: () => void }) {
+  const [pending, setPending] = useState<Page | null>(null);
   return (
     <div className="doc"><h1>Trash</h1>
       <p className="muted">Deleted pages rest here until you remove them for good.</p>
@@ -181,8 +184,10 @@ function Trash({ pages, reload }: { pages: Page[]; reload: () => void }) {
         <div key={p.id} className="task">
           <span className="emoji">{p.icon || '📄'}</span><span className="grow">{p.title || 'Untitled'}</span>
           <button className="btn" onClick={async () => { await db.run('UPDATE pages SET trashed=0 WHERE id=?', [p.id]); reload(); }}>Restore</button>
-          <button className="btn danger" onClick={async () => { if (confirm('Delete permanently?')) { await db.run('DELETE FROM pages WHERE id=?', [p.id]); reload(); } }}>Delete</button>
+          <button className="btn danger" onClick={() => setPending(p)}>Delete</button>
         </div>))}
+      {pending && <Confirm title="Delete permanently?" message={`“${pending.title || 'Untitled'}” will be removed for good. This can't be undone.`} confirmLabel="Delete"
+        onCancel={() => setPending(null)} onConfirm={async () => { await db.run('DELETE FROM pages WHERE id=?', [pending.id]); setPending(null); reload(); }} />}
     </div>
   );
 }
