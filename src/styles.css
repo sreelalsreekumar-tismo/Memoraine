@@ -261,3 +261,13 @@ textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(
 .task.clickable{cursor:pointer}
 .tnotes{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
 .addbar{flex-wrap:wrap;align-items:center}.addbar input.grow{min-width:220px}
+
+/* task search */
+.tabrow{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.tsearch{margin-left:auto;display:flex;align-items:center;gap:8px;padding:0 8px 0 11px;height:34px;background:var(--surface);border:1px solid var(--line);border-radius:10px;color:var(--muted);min-width:230px;transition:border-color .12s,box-shadow .12s}
+.tsearch:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.tsearch input{flex:1;border:none;background:none;padding:0;box-shadow:none!important;outline:none;min-width:0;font-size:14px}
+.tsearch .x.on{opacity:1}
+.task mark,.search-sec mark,.modal mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
+.search-sec{font:600 11px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:10px 12px 4px}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
