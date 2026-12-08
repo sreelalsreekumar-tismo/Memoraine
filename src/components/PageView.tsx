@@ -13,7 +13,7 @@ import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
-import { db, Page, graphemes, trashPage } from '../api';
+import { db, Page, graphemes, trashPage, onPageChanged } from '../api';
 import { imageToDataUrl } from '../images';
 import type { View } from '../App';
 import { Icon } from './Icons';
@@ -36,8 +36,8 @@ const CMDS: Cmd[] = [
   { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', run: () => document.getElementById('img-pick')?.click() },
   { label: 'Meeting note', desc: 'Insert attendees, agenda, notes and action items here', glyph: '✎', run: e => e.chain().focus().insertContent(meetingBody()).run() },
   { label: 'Link to page', desc: 'Connect to another page (or type [[)', glyph: '↗', run: e => e.chain().focus().insertContent('[[').run() },
-  { label: 'Toggle list', desc: 'Collapsible heading with hidden content', glyph: '▸', run: e => e.chain().focus().wrapIn('toggle', { open: true }).run() },
-  ...[1, 2, 3].map(n => ({ label: `Toggle heading ${n}`, desc: 'Collapsible heading, fold sections away', glyph: 'H' + n + '▸', run: (e: any) => e.chain().focus().setNode('heading', { level: n }).wrapIn('toggle', { open: true }).run() })),
+  { label: 'Toggle list', desc: 'Collapsible heading with hidden content', glyph: '▸', run: e => e.chain().focus().toggleToggle().run() },
+  ...[1, 2, 3].map((n): Cmd => ({ label: `Toggle heading ${n}`, desc: 'Collapsible heading, fold sections away', glyph: 'H' + n + '▸', run: e => e.chain().focus().setNode('heading', { level: n }).wrapIn('toggle', { open: true }).run() })),
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
   { label: 'Database', desc: 'Table with typed columns (text, select, date…)', glyph: '▤', run: e => e.chain().focus().insertContent({ type: 'database', attrs: { data: JSON.stringify(newDb()) } }).run() },
   { label: 'Simple table', desc: 'Plain 3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
@@ -115,12 +115,12 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     return () => clearTimeout(t);
   }, [id, pages]);
   useEffect(() => { // this page was changed outside the editor (quick capture): reload so autosave cannot overwrite it
-    const h = (e: Event) => {
-      if ((e as CustomEvent).detail !== id || !editor) return;
+    if (!editor) return;
+    return onPageChanged(changed => {
+      if (changed !== id) return;
       clearTimeout(timer.current); timer.current = null;
       db.all('SELECT content FROM pages WHERE id=?', [id]).then(r => { if (r[0]) editor.commands.setContent(r[0].content || '', { emitUpdate: false }); });
-    };
-    window.addEventListener('memoraine:page', h); return () => window.removeEventListener('memoraine:page', h);
+    });
   }, [id, editor]);
   useEffect(() => {
     db.all('SELECT * FROM pages WHERE id=?', [id]).then(r => {
@@ -186,7 +186,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     setShowActions(false);
     db.toast({ title: `${ids.length} ${ids.length === 1 ? 'task' : 'tasks'} created`, sub: 'Find them in Tasks', icon: '✅' });
   };
-  const words = editor ? editor.getText().trim().split(/\s+/).filter(Boolean).length : 0;
+  const words = editor ? (editor.getText().match(/\S+/g) ?? []).length : 0;
   const edited = me?.updated_at ? new Date(me.updated_at.replace(' ', 'T') + 'Z') : null;
   const children = pages.filter(p => p.parent_id === id && !p.trashed);
   const crumbs: Page[] = []; let cur = me;
@@ -245,7 +245,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
             {fmt('Italic', 'italic', () => editor.chain().focus().toggleItalic().run(), <i>I</i>)}
             {fmt('Strikethrough', 'strike', () => editor.chain().focus().toggleStrike().run(), <s>S</s>)}
             {fmt('Code', 'code', () => editor.chain().focus().toggleCode().run(), <span>{'</>'}</span>)}
-            {fmt('Toggle', 'toggle', () => (editor.isActive('toggle') ? editor.chain().focus().lift('toggle').run() : editor.chain().focus().wrapIn('toggle', { open: true }).run()), <span>▸</span>)}
+            {fmt('Toggle', 'toggle', () => editor.chain().focus().toggleToggle().run(), <span>▸</span>)}
             {fmt('Highlight', 'highlight', () => editor.chain().focus().toggleHighlight().run(), <span>🖍</span>)}
           </div>
         </BubbleMenu>}

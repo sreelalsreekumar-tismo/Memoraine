@@ -9,7 +9,8 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
   useEffect(() => { db.getAutostart().then(setAuto); }, []);
   const [ics, setIcs] = useState<IcsStatus | null>(null), [url, setUrl] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { db.ics.status().then(setIcs); }, []);
-  const run = async (p: Promise<IcsStatus>, clear = false) => { setBusy(true); try { setIcs(await p); if (clear) setUrl(''); } finally { setBusy(false); } };
+  const run = async (p: Promise<IcsStatus>) => { setBusy(true); try { setIcs(await p); } finally { setBusy(false); } };
+  const connect = () => run(db.ics.set(url)).then(() => setUrl(''));
   const seg = <K extends keyof Prefs>(key: K, opts: [Prefs[K], string][]) => (
     <div className="seg" style={{ margin: 0 }}>{opts.map(([v, label]) => <button key={String(v)} className={prefs[key] === v ? 'on' : ''} onClick={() => set({ [key]: v } as Partial<Prefs>)}>{label}</button>)}</div>);
   return (
@@ -27,7 +28,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <h3>Google Calendar</h3>
       {ics?.connected ? (
         <div className="setting"><div className="info"><b>Connected</b>
-          <span>{ics.error ? <span style={{ color: 'var(--danger)' }}>{ics.error}</span> : `${ics.count} events shown, read-only. Last updated ${ics.last ? new Date(ics.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'just now'}; refreshes every 15 minutes.`}</span></div>
+          <span>{ics.error ? <span className="err">{ics.error}</span> : `${ics.count} events shown, read-only. Last updated ${ics.last ? new Date(ics.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'just now'}; refreshes every 15 minutes.`}</span></div>
           <span style={{ display: 'flex', gap: 6 }}>
             <button className="btn" disabled={busy} onClick={() => run(db.ics.sync())}>{busy ? 'Updating…' : 'Update now'}</button>
             <button className="btn danger" disabled={busy} onClick={() => run(db.ics.remove())}>Disconnect</button></span></div>
@@ -36,9 +37,9 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
           <div className="info"><b>Show your Google Calendar events</b>
             <span>In Google Calendar open Settings → your calendar → Integrate calendar → copy the <i>Secret address in iCal format</i> and paste it here. No sign-in needed; anyone with that address can read your calendar, so keep it private.</span></div>
           <div style={{ display: 'flex', gap: 6 }}>
-            <input style={{ flex: 1 }} type="password" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => e.key === 'Enter' && url.trim() && run(db.ics.set(url), true)} />
-            <button className="btn primary" disabled={busy || !url.trim()} onClick={() => run(db.ics.set(url), true)}>{busy ? 'Connecting…' : 'Connect'}</button></div>
-          {ics?.error && <span className="small" style={{ color: 'var(--danger)' }}>{ics.error}</span>}
+            <input style={{ flex: 1 }} type="password" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => e.key === 'Enter' && url.trim() && connect()} />
+            <button className="btn primary" disabled={busy || !url.trim()} onClick={connect}>{busy ? 'Connecting…' : 'Connect'}</button></div>
+          {ics?.error && <span className="small err">{ics.error}</span>}
         </div>
       )}
       <h3>System</h3>

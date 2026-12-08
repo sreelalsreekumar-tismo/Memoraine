@@ -1,4 +1,5 @@
-import { Node, mergeAttributes, wrappingInputRule } from '@tiptap/core';
+import { Node, Editor, mergeAttributes, wrappingInputRule } from '@tiptap/core';
+import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, NodeViewProps } from '@tiptap/react';
 
 /** Collapsible "toggle list" block: the first paragraph is the heading, everything after it folds away. */
@@ -30,6 +31,18 @@ function ToggleView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   );
 }
 
+/** The innermost toggle around a position: its depth, node and start position. */
+function findToggle($from: ResolvedPos) {
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'toggle') return { d, node: $from.node(d), before: $from.before(d) };
+  return null;
+}
+const setOpen = (editor: Editor, at: { node: PMNode; before: number }, open: boolean) =>
+  editor.commands.command(({ tr }) => { tr.setNodeMarkup(at.before, undefined, { ...at.node.attrs, open }); return true; });
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> { toggle: { /** Wrap the current block in a toggle, or take it out of the toggle it is in. */ toggleToggle: () => ReturnType } }
+}
+
 export const Toggle = Node.create({
   name: 'toggle',
   group: 'block',
@@ -43,34 +56,30 @@ export const Toggle = Node.create({
   renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes({ 'data-toggle': '' }, HTMLAttributes), 0]; },
   addNodeView() { return ReactNodeViewRenderer(ToggleView); },
   addInputRules() { return [wrappingInputRule({ find: /^\s*>\s$/, type: this.type, getAttributes: () => ({ open: true }) })]; },
+  addCommands() {
+    return { toggleToggle: () => ({ editor, commands }) => (editor.isActive('toggle') ? commands.lift('toggle') : commands.wrapIn('toggle', { open: true })) };
+  },
   addKeyboardShortcuts() {
     return {
-      'Mod-Alt-7': ({ editor }) => (editor.isActive('toggle') ? editor.commands.lift('toggle') : editor.commands.wrapIn('toggle', { open: true })), // Notion's shortcut: wrap or unwrap
+      'Mod-Alt-7': ({ editor }) => editor.commands.toggleToggle(), // Notion's shortcut
       'Mod-Enter': ({ editor }) => { // Ctrl+Enter folds or unfolds the toggle you are in
-        const { $from } = editor.state.selection;
-        for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'toggle') {
-          const t = $from.node(d), before = $from.before(d);
-          return editor.commands.command(({ tr }) => { tr.setNodeMarkup(before, undefined, { ...t.attrs, open: !t.attrs.open }); return true; });
-        }
-        return false;
+        const t = findToggle(editor.state.selection.$from);
+        return t ? setOpen(editor, t, !t.node.attrs.open) : false;
       },
       Enter: ({ editor }) => {
-        const { $from, empty } = editor.state.selection; if (!empty) return false;
-        for (let d = $from.depth; d > 0; d--) {
-          if ($from.node(d).type.name !== 'toggle') continue;
-          const t = $from.node(d), inSummary = $from.index(d) === 0 && $from.depth === d + 1;
-          if (inSummary && !t.attrs.open) {
-            if ($from.parentOffset === $from.parent.content.size) { // end of a closed toggle: new line below it, like Notion
-              const after = $from.after(d);
-              return editor.chain().insertContentAt(after, { type: 'paragraph' }).focus(after + 1).run();
-            }
-            editor.commands.command(({ tr }) => { tr.setNodeMarkup($from.before(d), undefined, { ...t.attrs, open: true }); return true; }); // split mid-text: open so the rest stays visible
-            return false;
+        const { $from, empty } = editor.state.selection, t = findToggle($from);
+        if (!empty || !t) return false;
+        const inSummary = $from.index(t.d) === 0 && $from.depth === t.d + 1;
+        if (inSummary && !t.node.attrs.open) {
+          if ($from.parentOffset === $from.parent.content.size) { // end of a closed toggle: new line below it, like Notion
+            const after = $from.after(t.d);
+            return editor.chain().insertContentAt(after, { type: 'paragraph' }).focus(after + 1).run();
           }
-          // Enter on an empty last line inside the toggle leaves it, like in lists
-          if (!inSummary && $from.depth === d + 1 && $from.parent.content.size === 0 && $from.index(d) === t.childCount - 1) return editor.commands.liftEmptyBlock();
+          setOpen(editor, t, true); // split mid-text: open so the rest stays visible
           return false;
         }
+        // Enter on an empty last line inside the toggle leaves it, like in lists
+        if (!inSummary && $from.depth === t.d + 1 && $from.parent.content.size === 0 && $from.index(t.d) === t.node.childCount - 1) return editor.commands.liftEmptyBlock();
         return false;
       },
       Backspace: ({ editor }) => { // Backspace in an empty title: the toggle dissolves and its inside lines stay as plain lines
@@ -80,7 +89,6 @@ export const Toggle = Node.create({
         if (t?.type.name !== 'toggle') return false;
         if (t.childCount === 1) return editor.commands.lift('toggle');
         if ($from.index($from.depth - 1) === 0) {
-          // empty title with content inside: dissolve the toggle, the inside lines become plain lines in its place
           const at = $from.before($from.depth - 1), inner = t.content.cut($from.parent.nodeSize);
           return editor.chain().command(({ tr }) => { tr.replaceWith(at, at + t.nodeSize, inner); return true; }).setTextSelection(at + 1).run();
         }

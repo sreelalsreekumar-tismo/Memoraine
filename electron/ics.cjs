@@ -2,7 +2,7 @@
 // Events are expanded (repeats included) for a rolling window and stored in the events table with ext='ics',
 // so the calendar, the Today panel and the reminders work on them with no extra code.
 const fs = require('fs');
-const pad = n => String(n).padStart(2, '0');
+const { pad, isoMinute: localIso } = require('./dates.cjs');
 const COLOR = '#6f8fbf';
 const DAY = 86400000;
 
@@ -43,8 +43,10 @@ function parseIcs(text) {
 }
 
 /* ---------- time zones ---------- */
+const formatters = new Map(); // building an Intl.DateTimeFormat is slow and expansion asks for the same zone thousands of times
 function tzOffset(ms, tz) {
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+  let f = formatters.get(tz);
+  if (!f) formatters.set(tz, f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
   const p = Object.fromEntries(f.formatToParts(new Date(ms)).map(x => [x.type, x.value]));
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
 }
@@ -57,7 +59,6 @@ function instant(y, m, d, h, mi, utc, tz) {
   }
   return new Date(y, m - 1, d, h, mi).getTime();
 }
-const localIso = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const dateKey = o => `${o.y}-${pad(o.m)}-${pad(o.d)}`;
 const keyOf = dt => dt.date ? dateKey(dt) : String(instant(dt.y, dt.m, dt.d, dt.h, dt.mi, dt.utc, dt.tz));
 
@@ -65,13 +66,13 @@ const keyOf = dt => dt.date ? dateKey(dt) : String(instant(dt.y, dt.m, dt.d, dt.
 const DOW = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
 const dim = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 /** Candidate dates {y,m,d} of a recurring event, in order, until `stop` returns true. */
-function* dates(ev, until) {
+function* dates(ev, until, from) {
   const r = ev.rrule, s = ev.start, step = Math.max(1, parseInt(r.INTERVAL || '1', 10));
   const base = Date.UTC(s.y, s.m - 1, s.d), freq = r.FREQ;
   const byday = (r.BYDAY || '').split(',').filter(Boolean).map(x => { const m = /^([+-]?\d+)?([A-Z]{2})$/.exec(x); return m ? { n: m[1] ? +m[1] : 0, dow: DOW[m[2]] } : null; }).filter(Boolean);
   const bymd = (r.BYMONTHDAY || '').split(',').filter(Boolean).map(Number);
   const out = ms => { const d = new Date(ms); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }; };
-  if (freq === 'DAILY') for (let k = 0; k < 5000; k++) { const o = out(base + k * step * DAY); if (until(o)) return; yield o; }
+  if (freq === 'DAILY') for (let k = r.COUNT ? 0 : Math.max(0, Math.floor((from - base) / (step * DAY)) - 1); k < 100000; k++) { const o = out(base + k * step * DAY); if (until(o)) return; yield o; } // starts near the window: older occurrences are skipped
   else if (freq === 'WEEKLY') {
     const days = byday.length ? byday.map(b => b.dow) : [new Date(base).getUTCDay()];
     const wk = new Date(base).getUTCDay(); const start = base - ((wk + 6) % 7) * DAY; // week begins Monday
@@ -121,7 +122,7 @@ function expand(events, from, to) {
     const lim = ev.rrule.UNTIL ? parseDt(ev.rrule.UNTIL, {}) : null;
     const limMs = lim ? (lim.date ? Date.UTC(lim.y, lim.m - 1, lim.d, 23, 59) : instant(lim.y, lim.m, lim.d, lim.h, lim.mi, lim.utc, lim.tz)) : Infinity;
     const stop = o => (count && n >= count) || Date.UTC(o.y, o.m - 1, o.d) - DAY > to || (lim && instant(o.y, o.m, o.d, s.h ?? 0, s.mi ?? 0, s.utc, s.tz) > limMs);
-    for (const o of dates(ev, stop)) {
+    for (const o of dates(ev, stop, from)) {
       n++;
       const k = allDay ? dateKey(o) : String(instant(o.y, o.m, o.d, s.h, s.mi, s.utc, s.tz));
       if (ex.has(k) || (ev.uid && overrides.has(ev.uid + '|' + k))) continue;
@@ -133,7 +134,8 @@ function expand(events, from, to) {
 
 /* ---------- sync ---------- */
 function create({ file, getDb, onChange }) {
-  let state = { url: '', last: '', count: 0, error: '' }, timer = null, busy = false;
+  const EMPTY = { url: '', last: '', count: 0, error: '' };
+  let state = { ...EMPTY }, timer = null, busy = false, signature = '';
   try { state = { ...state, ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; } catch { /* first run */ }
   const save = () => fs.writeFileSync(file(), JSON.stringify(state));
   const status = () => ({ connected: !!state.url, last: state.last, count: state.count, error: state.error });
@@ -155,8 +157,9 @@ function create({ file, getDb, onChange }) {
         for (const r of rows) ins.run(r.title, r.start, r.end, r.all_day, COLOR, 10);
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
+      const changed = JSON.stringify(rows) !== signature; signature = JSON.stringify(rows);
       state.last = new Date().toISOString(); state.count = rows.length; state.error = ''; save();
-      onChange();
+      if (changed) onChange(); // do not make the app reload every 15 minutes for an identical calendar
     } catch (e) {
       state.error = (e && e.name === 'TimeoutError') ? 'The calendar did not answer in time' : String((e && e.message) || e); save();
     } finally { busy = false; }
@@ -167,16 +170,16 @@ function create({ file, getDb, onChange }) {
     async set(url) {
       url = String(url || '').trim();
       if (!/^(https?|webcal):\/\//i.test(url)) return { ...status(), error: 'Paste the full address, starting with https://' };
-      const prev = { ...state }; state = { url, last: '', count: 0, error: '' };
+      const prev = { ...state }; state = { ...EMPTY, url }; signature = '';
       const s = await sync();
       if (s.error) { state = prev; save(); return { ...status(), error: s.error }; } // keep the previous setup if the new one fails
       return s;
     },
     remove() {
-      state = { url: '', last: '', count: 0, error: '' }; save();
+      state = { ...EMPTY }; signature = ''; save();
       getDb().prepare("DELETE FROM events WHERE ext='ics'").run(); onChange(); return status();
     },
-    start() { if (!timer) { sync(); timer = setInterval(sync, 15 * 60000); } },
+    start() { if (!timer) { setTimeout(sync, 5000); timer = setInterval(sync, 15 * 60000); } }, // first sync after startup has settled
   };
 }
 module.exports = { create, parseIcs, expand };

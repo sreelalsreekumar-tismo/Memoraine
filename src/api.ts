@@ -15,6 +15,14 @@ const native = window.native;
 const DATA_EVENT = 'memoraine:data';
 /** Subscribe to task/event changes made anywhere in the app. Returns an unsubscribe function. */
 export function onData(cb: () => void) { window.addEventListener(DATA_EVENT, cb); return () => window.removeEventListener(DATA_EVENT, cb); }
+export const emitData = () => window.dispatchEvent(new Event(DATA_EVENT));
+const PAGE_EVENT = 'memoraine:page';
+/** A page was changed outside its editor (quick capture): an open editor must reload it. */
+export const emitPageChanged = (id: number) => window.dispatchEvent(new CustomEvent(PAGE_EVENT, { detail: id }));
+export function onPageChanged(cb: (id: number) => void) {
+  const h = (e: Event) => cb((e as CustomEvent<number>).detail);
+  window.addEventListener(PAGE_EVENT, h); return () => window.removeEventListener(PAGE_EVENT, h);
+}
 export const db = {
   ...native,
   run: async (sql: string, p?: any[]) => {
@@ -29,20 +37,11 @@ export function graphemes(text: string): string[] {
   return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), s => s.segment);
 }
 
-/** Trash helpers. trashed: 0 = live, 1 = deleted by the user, 2 = deleted along with its parent page. */
-const SUBPAGES = "WITH RECURSIVE d(id) AS (SELECT id FROM pages WHERE parent_id=? UNION ALL SELECT p.id FROM pages p JOIN d ON p.parent_id=d.id) ";
-export async function trashPage(id: number) {
-  await db.run('UPDATE pages SET trashed=1 WHERE id=?', [id]);
-  await db.run(SUBPAGES + 'UPDATE pages SET trashed=2 WHERE trashed=0 AND id IN (SELECT id FROM d)', [id]);
-}
-export async function restorePage(id: number) {
-  await db.run('UPDATE pages SET trashed=0 WHERE id=?', [id]);
-  await db.run(SUBPAGES + 'UPDATE pages SET trashed=0 WHERE trashed=2 AND id IN (SELECT id FROM d)', [id]);
-}
-export async function deletePageForever(id: number) {
-  await db.run(SUBPAGES + 'DELETE FROM pages WHERE id IN (SELECT id FROM d)', [id]);
-  await db.run('DELETE FROM pages WHERE id=?', [id]);
-}
+/** Trash helpers. trashed: 0 = live, 1 = deleted by the user, 2 = deleted along with its parent page. One statement each. */
+const TREE = 'WITH RECURSIVE d(id) AS (SELECT ? UNION ALL SELECT p.id FROM pages p JOIN d ON p.parent_id=d.id) ';
+export const trashPage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=CASE WHEN id=? THEN 1 ELSE 2 END WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=0)', [id, id, id]);
+export const restorePage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=0 WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=2)', [id, id]);
+export const deletePageForever = (id: number) => db.run(TREE + 'DELETE FROM pages WHERE id IN (SELECT id FROM d)', [id]);
 export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; updated_at: string };
 export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string };
 export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; ext?: string };

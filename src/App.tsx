@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Page, iso, onData, restorePage, deletePageForever } from './api';
+import { db, Page, iso, onData, emitData, emitPageChanged, restorePage, deletePageForever } from './api';
 import Rail from './components/Rail';
 import PageTree from './components/PageTree';
 import PageView from './components/PageView';
@@ -50,8 +50,8 @@ export default function App() {
   useEffect(() => {
     db.onNavigate(v => setView({ kind: v } as View));
     const offCapture = db.onDataChanged(pageId => { // quick capture saved something
-      window.dispatchEvent(new Event('memoraine:data'));
-      if (pageId) window.dispatchEvent(new CustomEvent('memoraine:page', { detail: pageId }));
+      emitData();
+      if (pageId) emitPageChanged(pageId);
       reload();
     });
     refreshOverdue();
@@ -194,6 +194,7 @@ function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView:
 
 function Trash({ pages, all, reload }: { pages: Page[]; all: Page[]; reload: () => void }) {
   const subCount = (id: number): number => all.filter(x => x.parent_id === id && x.trashed).reduce((n, x) => n + 1 + subCount(x.id), 0);
+  const subLabel = (id: number) => { const n = subCount(id); return n ? `${n} ${n === 1 ? 'subpage' : 'subpages'}` : ''; };
   const [pending, setPending] = useState<Page | null>(null);
   return (
     <div className="doc"><h1>Trash</h1>
@@ -201,11 +202,11 @@ function Trash({ pages, all, reload }: { pages: Page[]; all: Page[]; reload: () 
       {pages.length === 0 && <div className="empty">Trash is empty.</div>}
       {pages.map(p => (
         <div key={p.id} className="task">
-          <span className="emoji">{p.icon || '📄'}</span><span className="grow">{p.title || 'Untitled'}{subCount(p.id) > 0 && <span className="muted"> · +{subCount(p.id)} {subCount(p.id) === 1 ? 'subpage' : 'subpages'}</span>}</span>
+          <span className="emoji">{p.icon || '📄'}</span><span className="grow">{p.title || 'Untitled'}{subLabel(p.id) && <span className="muted"> · +{subLabel(p.id)}</span>}</span>
           <button className="btn" onClick={async () => { await restorePage(p.id); reload(); }}>Restore</button>
           <button className="btn danger" onClick={() => setPending(p)}>Delete</button>
         </div>))}
-      {pending && <Confirm title="Delete permanently?" message={`“${pending.title || 'Untitled'}”${subCount(pending.id) ? ` and its ${subCount(pending.id)} ${subCount(pending.id) === 1 ? 'subpage' : 'subpages'}` : ''} will be removed for good. This can't be undone.`} confirmLabel="Delete"
+      {pending && <Confirm title="Delete permanently?" message={`“${pending.title || 'Untitled'}”${subLabel(pending.id) ? ` and its ${subLabel(pending.id)}` : ''} will be removed for good. This can't be undone.`} confirmLabel="Delete"
         onCancel={() => setPending(null)} onConfirm={async () => { await deletePageForever(pending.id); setPending(null); reload(); }} />}
     </div>
   );
