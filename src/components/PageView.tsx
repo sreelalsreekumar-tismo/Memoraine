@@ -18,6 +18,8 @@ import { imageToDataUrl } from '../images';
 import type { View } from '../App';
 import { Icon } from './Icons';
 import { PageLink } from './PageLink';
+import { meetingBody } from '../templates';
+import ActionItemsDialog, { ActionItem } from './ActionItems';
 import { DatabaseNode, newDb, parseDb, dbToMarkdown } from './Database';
 
 type Cmd = { label: string; desc: string; glyph: string; run: (e: any) => void };
@@ -31,12 +33,22 @@ const CMDS: Cmd[] = [
   { label: 'Quote', desc: 'Capture a quote', glyph: '❝', run: e => e.chain().focus().toggleBlockquote().run() },
   { label: 'Code block', desc: 'Code with monospace font', glyph: '</>', run: e => e.chain().focus().toggleCodeBlock().run() },
   { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', run: () => document.getElementById('img-pick')?.click() },
+  { label: 'Meeting notes', desc: 'Attendees, agenda, notes and action items', glyph: '✎', run: e => e.chain().focus().insertContent(meetingBody()).run() },
   { label: 'Link to page', desc: 'Connect to another page (or type [[)', glyph: '↗', run: e => e.chain().focus().insertContent('[[').run() },
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
   { label: 'Database', desc: 'Table with typed columns (text, select, date…)', glyph: '▤', run: e => e.chain().focus().insertContent({ type: 'database', attrs: { data: JSON.stringify(newDb()) } }).run() },
   { label: 'Simple table', desc: 'Plain 3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
 ];
 const EMOJIS = graphemes('😀😃😄😁😊🙂😉😍🤩🤔😎🥳😴🤯🧠💡📝📄📚📖📌📎📅🗓️⏰⏳✅☑️⭐🌟🔥🚀🎯🏆💼🗂️📁📊📈📉💻🖥️⌨️📱🔧🛠️⚙️🔒🔑📧📞🧾💰🏠🏢🌍🌱🌳☀️🌙☕🍎🍕🎵🎨🎬🧩❤️💙💚💛🟢🔵🟣🟠🔴⚠️❓❗🔖🏷️✏️🖊️📋🗒️👥🤝🙌👍');
+/** Open (unticked, not yet turned into a task) checklist items under an "Action items" heading. */
+function findActionItems(ed: any): ActionItem[] {
+  const out: ActionItem[] = []; let heading = '';
+  ed.state.doc.descendants((node: any, pos: number) => {
+    if (node.type.name === 'heading') heading = node.textContent;
+    else if (node.type.name === 'taskItem' && /actions*items?/i.test(heading) && !node.attrs.taskId && !node.attrs.checked && node.textContent.trim()) out.push({ pos, text: node.textContent.trim() });
+  });
+  return out;
+}
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export default function PageView({ id, pages, reload, setView, newPage }: { id: number; pages: Page[]; reload: () => void; setView: (v: View) => void; newPage: (p: number | null) => void }) {
@@ -45,6 +57,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const [icon, setIcon] = useState('');
   const [menu, setMenu] = useState<{ kind: 'slash' | 'link'; q: string; raw: string; sel: number; x: number; top: number; bottom: number } | null>(null);
   const [backlinks, setBacklinks] = useState<Page[]>([]);
+  const [showActions, setShowActions] = useState(false);
   const [picker, setPicker] = useState(false);
   const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
   const timer = useRef<any>(null);
@@ -64,7 +77,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const imagesIn = (list?: FileList | null) => Array.from(list ?? []).filter(f => f.type.startsWith('image/'));
 
   const editor = useEditor({
-    extensions: [StarterKit, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.configure({ nested: true }), Highlight,
+    extensions: [StarterKit, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
       Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, PageLink, Image.configure({ allowBase64: true }),
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
@@ -82,6 +95,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     },
     onSelectionUpdate: () => tick(t => t + 1),
     onUpdate: ({ editor }) => {
+      tick(t => t + 1); // keeps the action-items button in step with the text
       const { $from } = editor.state.selection;
       const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼');
       const sl = /(?:^|\s)\/(\w*)$/.exec(before), ln = /\[\[([^\[\]]*)$/.exec(before); // '/' commands, or '[[' page links
@@ -145,6 +159,17 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
 
   if (!page) return <div className="doc muted">Loading…</div>;
   const me = pages.find(p => p.id === id);
+  const actionItems = editor ? findActionItems(editor) : [];
+  const createTasks = async (picked: { pos: number; text: string; due: string }[]) => {
+    const ed = editorRef.current; if (!ed) return;
+    const ids: number[] = [];
+    for (const it of picked) ids.push((await db.run('INSERT INTO tasks(title,notes,due) VALUES(?,?,?)', [it.text, `From: ${titleRef.current || 'Untitled'}`, it.due || null])).id);
+    const tr = ed.state.tr; // remember the link on each item so it is not offered twice
+    picked.forEach((it, i) => { const n = ed.state.doc.nodeAt(it.pos); if (n?.type.name === 'taskItem') tr.setNodeMarkup(it.pos, undefined, { ...n.attrs, taskId: String(ids[i]) }); });
+    ed.view.dispatch(tr);
+    setShowActions(false);
+    db.toast({ title: `${ids.length} ${ids.length === 1 ? 'task' : 'tasks'} created`, sub: 'Find them in Tasks', icon: '✅' });
+  };
   const words = editor ? editor.getText().trim().split(/s+/).filter(Boolean).length : 0;
   const edited = me?.updated_at ? new Date(me.updated_at.replace(' ', 'T') + 'Z') : null;
   const children = pages.filter(p => p.parent_id === id && !p.trashed);
@@ -173,6 +198,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
         <div className="crumbs muted grow">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} /</span>)}</div>
         <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>
           <Icon name="star" size={15} />{me?.favorite ? 'Favorited' : 'Favorite'}</button>
+        {actionItems.length > 0 && <button className="btn ghost accent" onClick={() => setShowActions(true)}><Icon name="tasks" size={15} />Action items to Tasks ({actionItems.length})</button>}
         <button className="btn ghost" onClick={exportMd}><Icon name="download" size={15} />Export</button>
         <button className="btn ghost danger" onClick={async () => { await db.run('UPDATE pages SET trashed=1 WHERE id=?', [id]); await reload(); setView({ kind: 'home' }); }}><Icon name="trash" size={15} />Trash</button>
       </div>
@@ -232,6 +258,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
         {backlinks.map(b => <div key={b.id} className="row link" onClick={() => setView({ kind: 'page', id: b.id })}>
           {b.icon ? <span className="emoji">{b.icon}</span> : <Icon name="file" />}{b.title || 'Untitled'}</div>)}
       </div>}
+      {showActions && <ActionItemsDialog items={actionItems} onClose={() => setShowActions(false)} onCreate={createTasks} />}
       <div className="subpages">
         {children.map(c => <div key={c.id} className="row link" onClick={() => setView({ kind: 'page', id: c.id })}>
           {c.icon ? <span className="emoji">{c.icon}</span> : <Icon name="file" />}{c.title || 'Untitled'}</div>)}

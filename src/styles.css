@@ -346,3 +346,15 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .plink.gone{background:var(--surface-2);color:var(--muted);text-decoration:line-through;cursor:default}
 .backlinks{margin-top:36px;border-top:1px solid var(--line);padding-top:6px}.backlinks h3{margin:14px 0 6px}
 .backlinks+.subpages{margin-top:14px}
+
+/* meeting notes: action items to tasks */
+.btn.ghost.accent{color:var(--accent-strong);background:var(--accent-soft)}.btn.ghost.accent:hover{filter:brightness(.96)}
+[data-theme=dark] .btn.ghost.accent{color:var(--accent)}
+.modal.form.actions{width:560px}
+.chips{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:13px}
+.ai-list{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-md)}
+.ai-row{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid var(--line)}.ai-row:last-child{border-bottom:none}
+.ai-row .sel-btn{min-width:170px}
+.ProseMirror ul[data-type=taskList] li{position:relative}
+.ProseMirror ul[data-type=taskList] li[data-task-id]::after{content:"In Tasks";position:absolute;right:0;top:.45em;font:500 11px var(--sans);padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong)}
+[data-theme=dark] .ProseMirror ul[data-type=taskList] li[data-task-id]::after{color:var(--accent)}

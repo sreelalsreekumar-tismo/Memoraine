@@ -12,6 +12,7 @@ import { Icon } from './components/Icons';
 import Confirm from './components/Confirm';
 import Tooltip from './components/Tooltip';
 import { PagesContext } from './pagesContext';
+import { meetingBody, meetingTitle } from './templates';
 
 export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
 
@@ -89,6 +90,12 @@ export default function App() {
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
 
+  async function newMeeting() {
+    const d = new Date(), body = meetingBody(d);
+    const r = await db.run('INSERT INTO pages(parent_id,title,icon,content,text) VALUES(NULL,?,?,?,?)', [meetingTitle(d), '🗓️', body, body.replace(/<[^>]+>/g, ' ')]);
+    await reload(); setView({ kind: 'page', id: r.id });
+  }
+
   async function newPage(parent: number | null) {
     const r = await db.run("INSERT INTO pages(parent_id,title) VALUES(?, '')", [parent]);
     await reload(); setView({ kind: 'page', id: r.id });
@@ -108,7 +115,7 @@ export default function App() {
         {view.kind === 'calendar' && <Calendar />}
         {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}
         {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed)} reload={reload} />}
-        {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} />}
+        {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} newMeeting={newMeeting} />}
       </main>
       {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} /></>}
       <Tooltip />
@@ -134,7 +141,7 @@ function Resizer({ width, min, max, sign, onResize, onReset }: { width: number; 
   );
 }
 
-function Home({ pages, setView, newPage }: { pages: Page[]; setView: (v: View) => void; newPage: () => void }) {
+function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView: (v: View) => void; newPage: () => void; newMeeting: () => void }) {
   const [stats, setStats] = useState({ due: 0, late: 0, open: 0 });
   useEffect(() => {
     const today = iso(new Date());
@@ -164,6 +171,7 @@ function Home({ pages, setView, newPage }: { pages: Page[]; setView: (v: View) =
       </div>
       <div className="quick">
         <button className="btn primary" onClick={newPage}><Icon name="plus" size={15} />New page</button>
+        <button className="btn" onClick={newMeeting}><Icon name="clock" size={15} />Meeting notes</button>
         <button className="btn" onClick={() => setView({ kind: 'tasks' })}><Icon name="tasks" size={15} />Tasks</button>
         <button className="btn" onClick={() => setView({ kind: 'calendar' })}><Icon name="calendar" size={15} />Calendar</button>
       </div>
