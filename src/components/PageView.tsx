@@ -170,7 +170,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     setShowActions(false);
     db.toast({ title: `${ids.length} ${ids.length === 1 ? 'task' : 'tasks'} created`, sub: 'Find them in Tasks', icon: '✅' });
   };
-  const words = editor ? editor.getText().trim().split(/s+/).filter(Boolean).length : 0;
+  const words = editor ? editor.getText().trim().split(/\s+/).filter(Boolean).length : 0;
   const edited = me?.updated_at ? new Date(me.updated_at.replace(' ', 'T') + 'Z') : null;
   const children = pages.filter(p => p.parent_id === id && !p.trashed);
   const crumbs: Page[] = []; let cur = me;
