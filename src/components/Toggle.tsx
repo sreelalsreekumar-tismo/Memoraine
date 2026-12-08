@@ -73,16 +73,16 @@ export const Toggle = Node.create({
         }
         return false;
       },
-      Backspace: ({ editor }) => { // Backspace in an empty title: promote the next line, or (nothing inside) turn the toggle back into a plain line
+      Backspace: ({ editor }) => { // Backspace in an empty title: the toggle dissolves and its inside lines stay as plain lines
         const { $from, empty } = editor.state.selection;
         if (!empty || $from.parentOffset !== 0 || $from.parent.content.size !== 0) return false;
         const t = $from.depth >= 1 ? $from.node($from.depth - 1) : null;
         if (t?.type.name !== 'toggle') return false;
         if (t.childCount === 1) return editor.commands.lift('toggle');
-        if ($from.index($from.depth - 1) === 0 && ['paragraph', 'heading'].includes(t.child(1).type.name)) {
-          // empty title but there is content inside: the next line becomes the title, the toggle stays a toggle
-          const start = $from.before();
-          return editor.chain().command(({ tr }) => { tr.delete(start, start + $from.parent.nodeSize); return true; }).setTextSelection(start + 1).run();
+        if ($from.index($from.depth - 1) === 0) {
+          // empty title with content inside: dissolve the toggle, the inside lines become plain lines in its place
+          const at = $from.before($from.depth - 1), inner = t.content.cut($from.parent.nodeSize);
+          return editor.chain().command(({ tr }) => { tr.replaceWith(at, at + t.nodeSize, inner); return true; }).setTextSelection(at + 1).run();
         }
         return false;
       },
