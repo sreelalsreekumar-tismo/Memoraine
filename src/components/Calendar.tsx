@@ -65,7 +65,16 @@ export default function Calendar() {
         })}
       </div>
       <p className="muted hint">Double-click a day to add an event. Tasks with due dates appear automatically.</p>
-      {edit && (
+      {edit?.ext && (
+        <div className="overlay" onMouseDown={() => setEdit(null)}>
+          <div className="modal form" onMouseDown={e => e.stopPropagation()}>
+            <h3>{edit.title}</h3>
+            <p className="muted" style={{ margin: 0 }}>{edit.all_day ? (edit.start ?? '').slice(0, 10) + ' · all day' : (edit.start ?? '').replace('T', ' · ') + (edit.end ? ' – ' + edit.end.slice(11, 16) : '')}</p>
+            <p className="muted small" style={{ margin: 0 }}>From your Google Calendar. It is read-only here; change it in Google Calendar.</p>
+            <div className="addrow"><span className="spacer" /><button className="btn primary" autoFocus onClick={() => setEdit(null)}>Close</button></div>
+          </div>
+        </div>)}
+      {edit && !edit.ext && (
         <div className="overlay" onMouseDown={() => setEdit(null)}>
           <div className="modal form" onMouseDown={e => e.stopPropagation()}>
             <h3>{edit.id ? 'Edit event' : 'New event'}</h3>
