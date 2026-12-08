@@ -25,7 +25,7 @@ function start(db, notify) {
         const time = e.all_day ? '09:00' : (e.start.slice(11, 16) || '09:00');
         const at = new Date(`${today}T${time}:00`);
         const trigger = at.getTime() - (e.all_day ? 0 : e.reminder) * 60000;
-        const key = `e${e.id}|${today}`;
+        const key = `${e.ext ? 'x' + e.title + e.start : 'e' + e.id}|${today}`; // synced events get new ids on every sync
         if (!fired.has(key) && now.getTime() >= trigger && now.getTime() < at.getTime() + WINDOW) {
           fired.add(key);
           const mins = Math.round((at.getTime() - now.getTime()) / 60000);

@@ -3,8 +3,14 @@ const path = require('path');
 const fs = require('fs');
 const { DatabaseSync } = require('node:sqlite');
 const reminders = require('./reminders.cjs');
+const icsLib = require('./ics.cjs');
 
 let db, win, tray, capWin, quitting = false;
+const ics = icsLib.create({
+  file: () => path.join(app.getPath('userData'), 'ics.json'),
+  getDb: () => db,
+  onChange: () => { if (win && !win.isDestroyed()) win.webContents.send('data-changed'); },
+});
 const CAPTURE_KEY = 'Control+Alt+N';
 const toasts = [];
 
@@ -35,8 +41,13 @@ function initDb() {
       id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, start TEXT NOT NULL, end TEXT,
       all_day INTEGER DEFAULT 0, color TEXT DEFAULT '#2383e2', reminder INTEGER DEFAULT 10, repeat TEXT DEFAULT '');
   `);
+  try { db.exec("ALTER TABLE events ADD COLUMN ext TEXT DEFAULT ''"); } catch { /* column already there */ }
 }
 
+ipcMain.handle('ics:status', () => ics.status());
+ipcMain.handle('ics:set', (_e, url) => ics.set(url));
+ipcMain.handle('ics:sync', () => ics.sync());
+ipcMain.handle('ics:remove', () => ics.remove());
 ipcMain.handle('db:all', (_e, sql, params = []) => db.prepare(sql).all(...params));
 ipcMain.handle('db:run', (_e, sql, params = []) => {
   const r = db.prepare(sql).run(...params);
@@ -168,6 +179,7 @@ else {
     createWindow(); createTray();
     if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');
     reminders.start(() => db, showToast);
+    ics.start();
   });
   app.on('before-quit', () => { quitting = true; });
   app.on('will-quit', () => globalShortcut.unregisterAll());

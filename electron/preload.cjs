@@ -8,5 +8,11 @@ contextBridge.exposeInMainWorld('native', {
   setAutostart: on => ipcRenderer.invoke('app:setAutostart', on),
   toast: t => ipcRenderer.invoke('toast:show', t),
   onDataChanged: cb => { const h = (_e, pageId) => cb(pageId); ipcRenderer.on('data-changed', h); return () => ipcRenderer.removeListener('data-changed', h); },
+  ics: {
+    status: () => ipcRenderer.invoke('ics:status'),
+    set: url => ipcRenderer.invoke('ics:set', url),
+    sync: () => ipcRenderer.invoke('ics:sync'),
+    remove: () => ipcRenderer.invoke('ics:remove'),
+  },
   onNavigate: cb => ipcRenderer.on('navigate', (_e, v) => cb(v)),
 });
