@@ -162,6 +162,11 @@ function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView:
   const h = new Date().getHours();
   const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   const recent = [...pages].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 8);
+  const parentPath = (p: Page) => { // "Parent / Child" chain above a subpage, so it is clear which page it belongs to
+    const names: string[] = []; let cur = pages.find(x => x.id === p.parent_id);
+    while (cur && names.length < 5) { names.unshift(cur.title || 'Untitled'); cur = pages.find(x => x.id === cur!.parent_id); }
+    return names.join(' / ');
+  };
   return (
     <div className="doc">
       <div className="hero">
@@ -185,7 +190,7 @@ function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView:
         recent.map(p => (
           <div key={p.id} className="list-row" onClick={() => setView({ kind: 'page', id: p.id })}>
             {p.icon ? <span className="emoji">{p.icon}</span> : <Icon name="file" size={16} />}
-            <span className="grow">{p.title || 'Untitled'}</span>
+            <span className="grow">{p.title || 'Untitled'}{parentPath(p) && <span className="path">in {parentPath(p)}</span>}</span>
             <span className="when">{new Date(p.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
           </div>))}
     </div>
