@@ -1,33 +1,66 @@
 import { useCallback, useEffect, useState } from 'react';
 import { db, Page, iso } from './api';
-import Sidebar from './components/Sidebar';
+import Rail from './components/Rail';
+import PageTree from './components/PageTree';
 import PageView from './components/PageView';
 import Tasks from './components/Tasks';
 import Calendar from './components/Calendar';
 import Search from './components/Search';
+import TodayDock from './components/TodayDock';
+import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
 
-export type View = { kind: 'page'; id: number } | { kind: 'tasks' } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' };
+export type View = { kind: 'page'; id: number } | { kind: 'tasks' } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
+
+const loadPrefs = (): Prefs => { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem('prefs') || '{}') }; } catch { return DEFAULT_PREFS; } };
+const flag = (k: string, d: boolean) => (localStorage.getItem(k) ?? String(d)) === 'true';
 
 export default function App() {
   const [pages, setPages] = useState<Page[]>([]);
   const [view, setView] = useState<View>({ kind: 'home' });
   const [searching, setSearching] = useState(false);
-  const [dark, setDark] = useState(localStorage.getItem('theme') === 'dark');
-  const [collapsed, setCollapsed] = useState(localStorage.getItem('sidebar') === 'closed');
+  const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+  const [treeOpen, setTreeOpen] = useState(flag('tree', true));
+  const [dockOpen, setDockOpen] = useState(flag('dock', true));
+  const [focus, setFocus] = useState(false);
+  const [hour, setHour] = useState(new Date().getHours());
+  const [overdue, setOverdue] = useState(false);
 
   const reload = useCallback(async () => {
     setPages(await db.all('SELECT id,parent_id,title,icon,favorite,trashed,updated_at FROM pages ORDER BY id') as Page[]);
+    const r = await db.all("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [iso(new Date())]);
+    setOverdue(r[0].n > 0);
   }, []);
+  useEffect(() => { reload(); db.onNavigate(v => setView({ kind: v } as View)); const t = setInterval(() => setHour(new Date().getHours()), 60000); return () => clearInterval(t); }, [reload]);
+  useEffect(() => { reload(); }, [view, reload]);
 
-  useEffect(() => { reload(); db.onNavigate(v => setView({ kind: v } as View)); }, [reload]);
-  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; localStorage.setItem('theme', dark ? 'dark' : 'light'); }, [dark]);
-  useEffect(() => { localStorage.setItem('sidebar', collapsed ? 'closed' : 'open'); }, [collapsed]);
+  // theme, reading preferences
+  const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && (hour >= 19 || hour < 6));
+  useEffect(() => {
+    const r = document.documentElement;
+    r.dataset.theme = dark ? 'dark' : 'light';
+    r.style.setProperty('--editor-size', { S: '15.5px', M: '17px', L: '19px' }[prefs.size]);
+    r.style.setProperty('--editor-font', prefs.font === 'serif' ? 'var(--serif)' : 'var(--sans)');
+    r.style.setProperty('--page-width', { narrow: '600px', normal: '720px', wide: '880px' }[prefs.width]);
+    localStorage.setItem('prefs', JSON.stringify(prefs));
+  }, [prefs, dark]);
+  useEffect(() => { localStorage.setItem('tree', String(treeOpen)); localStorage.setItem('dock', String(dockOpen)); }, [treeOpen, dockOpen]);
+
+  // eye-rest nudge (20-20-20)
+  useEffect(() => {
+    if (!prefs.eyeRest) return;
+    const t = setInterval(() => db.toast({ title: 'Time for an eye break', sub: 'Look at something 20 feet away for 20 seconds', icon: '👀' }), 20 * 60000);
+    return () => clearInterval(t);
+  }, [prefs.eyeRest]);
+
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearching(s => !s); }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); newPage(null); }
-      if ((e.ctrlKey || e.metaKey) && e.key === '\\') { e.preventDefault(); setCollapsed(c => !c); }
+      const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+      if (mod && k === 'k') { e.preventDefault(); setSearching(s => !s); }
+      else if (mod && e.shiftKey && k === 'f') { e.preventDefault(); setFocus(f => !f); }
+      else if (mod && k === 'n') { e.preventDefault(); newPage(null); }
+      else if (mod && k === 'j') { e.preventDefault(); setDockOpen(d => !d); }
+      else if (k === 'escape' && focus) setFocus(false);
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
@@ -38,32 +71,36 @@ export default function App() {
   }
 
   return (
-    <div className="app">
-      <Sidebar pages={pages} view={view} setView={setView} newPage={newPage} reload={reload}
-        openSearch={() => setSearching(true)} dark={dark} toggleDark={() => setDark(!dark)}
-        collapsed={collapsed} toggleSidebar={() => setCollapsed(c => !c)} />
-      <main>
-        {collapsed && <button className="iconbtn open-side" title="Show sidebar (Ctrl+\)" onClick={() => setCollapsed(false)}><Icon name="sidebar" /></button>}
+    <div className={'app' + (focus ? ' focus' : '')}>
+      {!focus && <Rail view={view} setView={setView} treeOpen={treeOpen} toggleTree={() => setTreeOpen(o => !o)} dockOpen={dockOpen} toggleDock={() => setDockOpen(o => !o)}
+        openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} overdue={overdue} />}
+      {!focus && treeOpen && <PageTree pages={pages} view={view} setView={setView} newPage={newPage} />}
+      <main className="canvas">
+        {focus && <button className="btn exit-focus" onClick={() => setFocus(false)}><Icon name="x" size={14} />Exit focus (Esc)</button>}
         {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} reload={reload} setView={setView} newPage={newPage} />}
         {view.kind === 'tasks' && <Tasks />}
         {view.kind === 'calendar' && <Calendar />}
+        {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}
         {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed)} reload={reload} />}
         {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} />}
       </main>
+      {!focus && dockOpen && <TodayDock />}
       {searching && <Search close={() => setSearching(false)} open={v => { setView(v); setSearching(false); }} />}
     </div>
   );
 }
 
 function Home({ pages, setView, newPage }: { pages: Page[]; setView: (v: View) => void; newPage: () => void }) {
-  const [stats, setStats] = useState({ due: 0, late: 0, events: 0 });
+  const [stats, setStats] = useState({ due: 0, late: 0, open: 0 });
   useEffect(() => {
     const today = iso(new Date());
     (async () => {
-      const due = await db.all("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND substr(due,1,10)=?", [today]);
-      const late = await db.all("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [today]);
-      const ev = await db.all("SELECT COUNT(*) AS n FROM events WHERE substr(start,1,10)=? OR (repeat='daily' AND substr(start,1,10)<=?)", [today, today]);
-      setStats({ due: due[0].n, late: late[0].n, events: ev[0].n });
+      const q = async (sql: string, p: any[] = []) => (await db.all(sql, p))[0].n as number;
+      setStats({
+        due: await q("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND substr(due,1,10)=?", [today]),
+        late: await q("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [today]),
+        open: await q("SELECT COUNT(*) AS n FROM tasks WHERE status!='done'"),
+      });
     })();
   }, []);
   const h = new Date().getHours();
@@ -72,29 +109,28 @@ function Home({ pages, setView, newPage }: { pages: Page[]; setView: (v: View) =
   return (
     <div className="doc">
       <div className="hero">
-        <div className="date">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-        <h1>{greet} 👋</h1>
-        <p>Your private workspace. Everything stays on this PC.</p>
+        <div className="date">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div>
+        <h1>{greet}.</h1>
+        <p>One calm place for your notes, tasks and time.</p>
       </div>
-      <div className="stats">
-        <div className="stat"><b>{stats.due}</b><span>Tasks due today</span></div>
-        <div className={'stat' + (stats.late ? ' alert' : '')}><b>{stats.late}</b><span>Overdue</span></div>
-        <div className="stat"><b>{stats.events}</b><span>Events today</span></div>
+      <div className="today-card">
+        <div><b>{stats.due}</b><span>due today</span></div>
+        <div className={stats.late ? 'alert' : ''}><b>{stats.late}</b><span>overdue</span></div>
+        <div><b>{stats.open}</b><span>open tasks</span></div>
       </div>
-      <h3>Quick actions</h3>
-      <div className="cards">
-        <div className="card" onClick={newPage}><div className="ic"><Icon name="file" /></div><div className="t">New page</div><div className="s">Ctrl N</div></div>
-        <div className="card" onClick={() => setView({ kind: 'tasks' })}><div className="ic"><Icon name="tasks" /></div><div className="t">Add a task</div><div className="s">Go to Tasks</div></div>
-        <div className="card" onClick={() => setView({ kind: 'calendar' })}><div className="ic"><Icon name="calendar" /></div><div className="t">Schedule event</div><div className="s">Open Calendar</div></div>
+      <div className="quick">
+        <button className="btn primary" onClick={newPage}><Icon name="plus" size={15} />New page</button>
+        <button className="btn" onClick={() => setView({ kind: 'tasks' })}><Icon name="tasks" size={15} />Tasks</button>
+        <button className="btn" onClick={() => setView({ kind: 'calendar' })}><Icon name="calendar" size={15} />Calendar</button>
       </div>
       <h3>Recent pages</h3>
-      {recent.length === 0 ? <div className="empty">No pages yet. Create your first one.</div> :
-        <div className="cards">{recent.map(p => (
-          <div key={p.id} className="card" onClick={() => setView({ kind: 'page', id: p.id })}>
-            <div className="ic">{p.icon || <Icon name="file" />}</div>
-            <div className="t">{p.title || 'Untitled'}</div>
-            <div className="s">{new Date(p.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString()}</div>
-          </div>))}</div>}
+      {recent.length === 0 ? <div className="empty">A blank page is a good place to begin.</div> :
+        recent.map(p => (
+          <div key={p.id} className="list-row" onClick={() => setView({ kind: 'page', id: p.id })}>
+            {p.icon ? <span className="emoji">{p.icon}</span> : <Icon name="file" size={16} />}
+            <span className="grow">{p.title || 'Untitled'}</span>
+            <span className="when">{new Date(p.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+          </div>))}
     </div>
   );
 }
@@ -102,7 +138,7 @@ function Home({ pages, setView, newPage }: { pages: Page[]; setView: (v: View) =
 function Trash({ pages, reload }: { pages: Page[]; reload: () => void }) {
   return (
     <div className="doc"><h1>Trash</h1>
-      <p className="muted">Pages you delete land here until you remove them for good.</p>
+      <p className="muted">Deleted pages rest here until you remove them for good.</p>
       {pages.length === 0 && <div className="empty">Trash is empty.</div>}
       {pages.map(p => (
         <div key={p.id} className="task">

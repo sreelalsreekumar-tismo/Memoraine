@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Task, iso, nextRepeat } from '../api';
+import { db, Task, iso, toggleTask } from '../api';
 import { Icon } from './Icons';
 
 const PRI = ['None', 'Low', 'Medium', 'High'];
@@ -21,13 +21,7 @@ export default function Tasks() {
     await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [title.trim(), due || null, pri, rep]);
     setTitle(''); setDue(''); setPri(0); setRep(''); load();
   }
-  async function toggle(t: Task) {
-    if (t.status !== 'done') {
-      await db.run("UPDATE tasks SET status='done' WHERE id=?", [t.id]);
-      if (t.repeat && t.due) await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [t.title, nextRepeat(t.due, t.repeat), t.priority, t.repeat]);
-    } else await db.run("UPDATE tasks SET status='todo' WHERE id=?", [t.id]);
-    load();
-  }
+  const toggle = async (t: Task) => { await toggleTask(t); load(); };
   const shown = tasks.filter(t =>
     filter === 'all' ? t.status !== 'done' : filter === 'done' ? t.status === 'done' :
     filter === 'today' ? t.status !== 'done' && !!t.due && t.due.slice(0, 10) <= today :

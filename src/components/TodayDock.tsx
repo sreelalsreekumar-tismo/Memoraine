@@ -1,0 +1,51 @@
+import { useCallback, useEffect, useState } from 'react';
+import { db, Ev, Task, iso, occurs, toggleTask } from '../api';
+
+const hhmm = (e: Ev) => (e.all_day ? 'All day' : e.start.slice(11, 16));
+
+export default function TodayDock() {
+  const [events, setEvents] = useState<Ev[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [now, setNow] = useState(new Date());
+  const load = useCallback(async () => {
+    const d = new Date(), today = iso(d);
+    const evs = (await db.all('SELECT * FROM events') as Ev[]).filter(e => occurs(e, d))
+      .sort((a, b) => (a.all_day ? '' : a.start.slice(11)).localeCompare(b.all_day ? '' : b.start.slice(11)));
+    setEvents(evs); setNow(d);
+    setTasks(await db.all("SELECT * FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<=? ORDER BY due, priority DESC", [today]) as Task[]);
+  }, []);
+  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
+
+  const mins = (e: Ev) => Math.round((new Date(iso(now) + 'T' + e.start.slice(11, 16) + ':00').getTime() - now.getTime()) / 60000);
+  const timed = events.filter(e => !e.all_day);
+  const upcoming = timed.find(e => mins(e) >= 0);
+  const today = iso(now);
+  return (
+    <aside className="dock">
+      <div className="panel">
+        <h2>Today</h2>
+        <div className="sub">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+        {upcoming ? (
+          <div className="next"><small>Next up</small><b>{upcoming.title}</b>
+            <span>{mins(upcoming) === 0 ? 'Starting now' : mins(upcoming) < 60 ? `in ${mins(upcoming)} min` : `in ${Math.floor(mins(upcoming) / 60)} h ${mins(upcoming) % 60} min`} · {hhmm(upcoming)}</span></div>
+        ) : <div className="next"><small>Next up</small><b>Nothing scheduled</b><span>Enjoy the open time</span></div>}
+        <h4>Schedule</h4>
+        <div className="tl">
+          {events.length === 0 && <div className="none">No events today.</div>}
+          {events.map(e => (
+            <div key={e.id} className={'ev' + (!e.all_day && mins(e) < -30 ? ' past' : '')}>
+              <div className="tm">{hhmm(e)}</div><div className="bar" style={{ ['--c' as any]: e.color }} /><div className="nm">{e.title}</div>
+            </div>))}
+        </div>
+        <h4>Tasks</h4>
+        {tasks.length === 0 && <div className="none">All clear.</div>}
+        {tasks.map(t => (
+          <div key={t.id} className="dt">
+            <input type="checkbox" className="chk" onChange={async () => { await toggleTask(t); load(); }} />
+            <span className="grow">{t.title}</span>
+            {t.due!.slice(0, 10) < today && <span className="tag late">Overdue</span>}
+          </div>))}
+      </div>
+    </aside>
+  );
+}

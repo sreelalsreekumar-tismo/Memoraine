@@ -10,6 +10,7 @@ import { Table } from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
+import { Focus } from '@tiptap/extensions';
 import { db, Page } from '../api';
 import type { View } from '../App';
 import { Icon } from './Icons';
@@ -40,7 +41,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const pickRef = useRef<(c: Cmd) => void>(() => {});
 
   const editor = useEditor({
-    extensions: [StarterKit, TaskList, TaskItem.configure({ nested: true }), Highlight,
+    extensions: [StarterKit, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.configure({ nested: true }), Highlight,
       Table.configure({ resizable: true }), TableRow, TableCell, TableHeader,
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
@@ -110,7 +111,7 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     <button key={label} title={label} className={editor?.isActive(active) ? 'on' : ''} onMouseDown={e => { e.preventDefault(); run(); }}>{node}</button>);
 
   return (
-    <div className="doc">
+    <div className="page">
       <div className="toolbar">
         <div className="crumbs muted grow">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} /</span>)}</div>
         <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>

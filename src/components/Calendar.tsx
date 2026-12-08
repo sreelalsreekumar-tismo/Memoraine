@@ -1,21 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from "./Icons";
-import { db, Ev, Task, iso, addDays } from '../api';
+import { db, Ev, Task, iso, addDays, occurs } from '../api';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLORS = ['#2383e2', '#e03e3e', '#0f7b6c', '#d9730d', '#9065b0', '#64473a'];
-
-// does a repeating event occur on date d?
-function occurs(e: Ev, d: Date): boolean {
-  const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
-  if (e.start.slice(0, 10) === k) return true;
-  if (!e.repeat || d < s) return false;
-  if (e.repeat === 'daily') return true;
-  if (e.repeat === 'weekly') return d.getDay() === s.getDay();
-  if (e.repeat === 'monthly') return d.getDate() === s.getDate();
-  if (e.repeat === 'yearly') return d.getDate() === s.getDate() && d.getMonth() === s.getMonth();
-  return false;
-}
 
 export default function Calendar() {
   const [anchor, setAnchor] = useState(new Date());
