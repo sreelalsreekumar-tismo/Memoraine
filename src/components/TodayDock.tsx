@@ -3,7 +3,7 @@ import { db, Ev, Task, iso, occurs, toggleTask } from '../api';
 
 const hhmm = (e: Ev) => (e.all_day ? 'All day' : e.start.slice(11, 16));
 
-export default function TodayDock() {
+export default function TodayDock({ width }: { width?: number }) {
   const [events, setEvents] = useState<Ev[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [now, setNow] = useState(new Date());
@@ -21,7 +21,7 @@ export default function TodayDock() {
   const upcoming = timed.find(e => mins(e) >= 0);
   const today = iso(now);
   return (
-    <aside className="dock">
+    <aside className="dock" style={{ width }}>
       <div className="panel">
         <h2>Today</h2>
         <div className="sub">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>

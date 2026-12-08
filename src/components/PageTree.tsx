@@ -3,14 +3,14 @@ import { Page } from '../api';
 import type { View } from '../App';
 import { Icon } from './Icons';
 
-type Props = { pages: Page[]; view: View; setView: (v: View) => void; newPage: (p: number | null) => void };
+type Props = { pages: Page[]; view: View; setView: (v: View) => void; newPage: (p: number | null) => void; width?: number };
 
 export default function PageTree(p: Props) {
   const live = p.pages.filter(x => !x.trashed);
   const favs = live.filter(x => x.favorite);
   const roots = live.filter(x => x.parent_id === null || !live.some(y => y.id === x.parent_id));
   return (
-    <aside className="tree">
+    <aside className="tree" style={{ width: p.width }}>
       {favs.length > 0 && <>
         <h2>Favorites</h2>
         {favs.map(f => (

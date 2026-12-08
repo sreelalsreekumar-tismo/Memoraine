@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db } from '../api';
 
-export type Prefs = { theme: 'light' | 'dark' | 'auto'; font: 'serif' | 'sans'; size: 'S' | 'M' | 'L'; width: 'narrow' | 'normal' | 'wide'; eyeRest: boolean };
+export type Prefs = { theme: 'light' | 'dark' | 'auto'; font: 'serif' | 'sans'; size: 'S' | 'M' | 'L'; width: 'narrow' | 'normal' | 'wide' | 'full'; eyeRest: boolean };
 export const DEFAULT_PREFS: Prefs = { theme: 'auto', font: 'serif', size: 'M', width: 'normal', eyeRest: false };
 
 export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) {
@@ -17,7 +17,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <div className="setting"><div className="info"><b>Theme</b><span>Auto uses the warm Evening theme after 7 PM.</span></div>{seg('theme', [['light', 'Light'], ['dark', 'Evening'], ['auto', 'Auto']])}</div>
       <div className="setting"><div className="info"><b>Editor font</b><span>Serif reads like a book; Sans is more compact.</span></div>{seg('font', [['serif', 'Serif'], ['sans', 'Sans']])}</div>
       <div className="setting"><div className="info"><b>Text size</b></div>{seg('size', [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']])}</div>
-      <div className="setting"><div className="info"><b>Page width</b><span>Narrower lines are easier to read.</span></div>{seg('width', [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']])}</div>
+      <div className="setting"><div className="info"><b>Page width</b><span>Applies to every screen. Full uses all the space; narrower lines are easier to read.</span></div>{seg('width', [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide'], ['full', 'Full']])}</div>
       <h3>Wellbeing</h3>
       <div className="setting"><div className="info"><b>Eye-rest reminder</b><span>Every 20 minutes, a gentle nudge to look away for 20 seconds.</span></div>
         <input type="checkbox" className="switch" checked={prefs.eyeRest} onChange={e => set({ eyeRest: e.target.checked })} /></div>
@@ -30,6 +30,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
         <span><span className="kbd">Ctrl K</span></span><span>Search</span>
         <span><span className="kbd">Ctrl J</span></span><span>Show or hide the Today panel</span>
         <span><span className="kbd">Ctrl Shift F</span></span><span>Focus mode (Esc to leave)</span>
+        <span><span className="kbd">Drag</span></span><span>Drag the edge of the page list or Today panel to resize (double-click resets)</span>
         <span><span className="kbd">/</span></span><span>Insert blocks while writing</span>
       </div>
     </div>

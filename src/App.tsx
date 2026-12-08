@@ -13,6 +13,7 @@ import { Icon } from './components/Icons';
 export type View = { kind: 'page'; id: number } | { kind: 'tasks' } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
 
 const loadPrefs = (): Prefs => { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem('prefs') || '{}') }; } catch { return DEFAULT_PREFS; } };
+const num = (k: string, d: number) => Number(localStorage.getItem(k)) || d;
 const flag = (k: string, d: boolean) => (localStorage.getItem(k) ?? String(d)) === 'true';
 
 export default function App() {
@@ -22,6 +23,8 @@ export default function App() {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [treeOpen, setTreeOpen] = useState(flag('tree', true));
   const [dockOpen, setDockOpen] = useState(flag('dock', true));
+  const [treeW, setTreeW] = useState(num('treeW', 240));
+  const [dockW, setDockW] = useState(num('dockW', 300));
   const [focus, setFocus] = useState(false);
   const [hour, setHour] = useState(new Date().getHours());
   const [overdue, setOverdue] = useState(false);
@@ -41,9 +44,11 @@ export default function App() {
     r.dataset.theme = dark ? 'dark' : 'light';
     r.style.setProperty('--editor-size', { S: '15.5px', M: '17px', L: '19px' }[prefs.size]);
     r.style.setProperty('--editor-font', prefs.font === 'serif' ? 'var(--serif)' : 'var(--sans)');
-    r.style.setProperty('--page-width', { narrow: '600px', normal: '720px', wide: '880px' }[prefs.width]);
+    r.style.setProperty('--page-max', { narrow: '712px', normal: '832px', wide: '1000px', full: 'none' }[prefs.width]);
+    r.style.setProperty('--doc-max', { narrow: '860px', normal: '1100px', wide: '1400px', full: 'none' }[prefs.width]);
     localStorage.setItem('prefs', JSON.stringify(prefs));
   }, [prefs, dark]);
+  useEffect(() => { localStorage.setItem('treeW', String(treeW)); localStorage.setItem('dockW', String(dockW)); }, [treeW, dockW]);
   useEffect(() => { localStorage.setItem('tree', String(treeOpen)); localStorage.setItem('dock', String(dockOpen)); }, [treeOpen, dockOpen]);
 
   // eye-rest nudge (20-20-20)
@@ -74,7 +79,8 @@ export default function App() {
     <div className={'app' + (focus ? ' focus' : '')}>
       {!focus && <Rail view={view} setView={setView} treeOpen={treeOpen} toggleTree={() => setTreeOpen(o => !o)} dockOpen={dockOpen} toggleDock={() => setDockOpen(o => !o)}
         openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} overdue={overdue} />}
-      {!focus && treeOpen && <PageTree pages={pages} view={view} setView={setView} newPage={newPage} />}
+      {!focus && treeOpen && <><PageTree pages={pages} view={view} setView={setView} newPage={newPage} width={treeW} />
+        <Resizer onDrag={dx => setTreeW(w => clamp(w + dx, 160, 480))} onReset={() => setTreeW(240)} /></>}
       <main className="canvas">
         {focus && <button className="btn exit-focus" onClick={() => setFocus(false)}><Icon name="x" size={14} />Exit focus (Esc)</button>}
         {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} reload={reload} setView={setView} newPage={newPage} />}
@@ -84,9 +90,24 @@ export default function App() {
         {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed)} reload={reload} />}
         {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} />}
       </main>
-      {!focus && dockOpen && <TodayDock />}
+      {!focus && dockOpen && <><Resizer onDrag={dx => setDockW(w => clamp(w - dx, 220, 560))} onReset={() => setDockW(300)} /><TodayDock width={dockW} /></>}
       {searching && <Search close={() => setSearching(false)} open={v => { setView(v); setSearching(false); }} />}
     </div>
+  );
+}
+
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+
+function Resizer({ onDrag, onReset }: { onDrag: (dx: number) => void; onReset: () => void }) {
+  const [drag, setDrag] = useState(false);
+  return (
+    <div className={'resizer' + (drag ? ' drag' : '')} title="Drag to resize · double-click to reset" onDoubleClick={onReset}
+      onMouseDown={e => {
+        e.preventDefault(); let x = e.clientX; setDrag(true); document.body.classList.add('resizing');
+        const move = (ev: MouseEvent) => { onDrag(ev.clientX - x); x = ev.clientX; };
+        const up = () => { setDrag(false); document.body.classList.remove('resizing'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+        window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+      }} />
   );
 }
 
