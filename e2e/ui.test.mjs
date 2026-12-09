@@ -42,7 +42,7 @@ test('Tasks: an empty title adds nothing, and the time picker waits for a date',
 });
 
 test('Tasks: ticking a task finishes it, ticking again reopens it, and the counts follow', async () => {
-  await reset(); await a.run("INSERT INTO tasks(title) VALUES('Write report')"); await refresh(); await go('Tasks');
+  await reset(); await a.run("INSERT INTO tasks(title) VALUES('Write report')"); await refresh(); await go('Tasks'); await tab('All');
   assert.ok(await hasText('1 open'));
   await tick('Write report'); await a.sleep(300);
   assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'done');
@@ -266,4 +266,14 @@ test('Settings: Start with Windows switches on and off, and the app and the sett
   assert.equal(await a.ev(SW + '.checked'), true);
   await a.ev(SW + '.click()'); await a.sleep(700);
   assert.equal(await a.ev(SW + '.checked'), false); assert.equal(await a.ev('window.native.getAutostart()'), false);
+});
+
+test('Tasks: the page opens on the Today tab, and a task added from another tab moves you to where it shows', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title,due) VALUES('Due now',?),('Later on',?)", [day(), day(3)]); await refresh();
+  await go('Home'); await go('Tasks');
+  assert.equal(await a.ev(`document.querySelector('.seg button.on').textContent`), 'Today');
+  const d = await doc(); assert.ok(d.includes('Due now') && !d.includes('Later on'));
+  await a.type('input.grow', 'Loose end'); await a.click('.btn.primary', 'Add'); await a.sleep(300); // no date: Today would hide it
+  assert.equal(await a.ev(`document.querySelector('.seg button.on').textContent`), 'All');
+  assert.ok((await doc()).includes('Loose end'));
 });

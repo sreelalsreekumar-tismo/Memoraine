@@ -19,7 +19,7 @@ function hl(text: string, q: string) {
 export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState(''); const [due, setDue] = useState(''); const [time, setTime] = useState(''); const [pri, setPri] = useState(0); const [rep, setRep] = useState('');
-  const [filter, setFilter] = useState<'all' | 'today' | 'upcoming' | 'done'>('all');
+  const [filter, setFilter] = useState<'all' | 'today' | 'upcoming' | 'done'>('today'); // the page opens on Today
   const [mode, setModeState] = useState<'list' | 'board'>(() => { try { return localStorage.getItem('memoraine.tasksView') === 'board' ? 'board' : 'list'; } catch { return 'list'; } });
   const setMode = (m: 'list' | 'board') => { setModeState(m); try { localStorage.setItem('memoraine.tasksView', m); } catch { /* storage unavailable: just do not remember */ } };
   const [over, setOver] = useState('');
@@ -38,6 +38,9 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
   async function add() {
     if (!title.trim()) return;
     await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [title.trim(), due ? due + (time ? 'T' + time : '') : null, pri, rep]);
+    // show the new task: if the tab you are on would hide it, move to the one that lists it
+    const where = !due ? 'all' : due <= today ? 'today' : 'upcoming';
+    if (filter !== 'all' && filter !== where) setFilter(where);
     setTitle(''); setDue(''); setTime(''); setPri(0); setRep('');
   }
   const toggle = (t: Task) => toggleTask(t);
