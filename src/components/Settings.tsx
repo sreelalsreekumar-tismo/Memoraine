@@ -16,7 +16,9 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
   // the installed app runs the server itself (Electron as Node), so no separate Node or project folder is needed
   const mcpCmd = !mcp ? '' : mcp.packaged ? `claude mcp add memoraine --scope user -e ELECTRON_RUN_AS_NODE=1 -- "${mcp.exe}" "${mcp.script}"` : `claude mcp add memoraine -- node "${mcp.script}"`;
   const [popups, setPopups] = useState(true);
-  useEffect(() => { db.settings.get().then(s => setPopups(s.popups)); }, []);
+  const [taskLead, setTaskLead] = useState(10);
+  const [dayTime, setDayTime] = useState('09:00');
+  useEffect(() => { db.settings.get().then(s => { setPopups(s.popups); setTaskLead(s.taskLead); setDayTime(s.taskDayTime); }); }, []);
   const run = async (p: Promise<IcsStatus>) => { setBusy(true); try { setIcs(await p); } finally { setBusy(false); } };
   const connect = () => run(db.ics.set(url)).then(() => setUrl(''));
   const seg = <K extends keyof Prefs>(key: K, opts: [Prefs[K], string][]) => (
@@ -38,6 +40,12 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <h3>Reminders</h3>
       <div className="setting"><div className="info"><b>Pop-up reminders</b><span>Event and task reminders drop in at the top of the screen, even when Memoraine is closed to the tray and another app is in front. Turn off to stop them all.</span></div>
         <input type="checkbox" className="switch" checked={popups} onChange={async e => setPopups((await db.settings.set({ popups: e.target.checked })).popups)} /></div>
+      <div className="setting"><div className="info"><b>Pop-up before a task is due</b><span>For tasks that have a time, like Google Calendar.</span></div>
+        <Select value={taskLead} className="w150" onChange={async v => setTaskLead((await db.settings.set({ taskLead: v })).taskLead)}
+          options={[0, 5, 10, 15, 30].map(m => ({ value: m, label: m ? m + ' min before' : 'At the time' }))} /></div>
+      <div className="setting"><div className="info"><b>Reminder time for tasks without a time</b><span>A task that only has a date reminds you at this time that day.</span></div>
+        <Select value={dayTime} className="w150" onChange={async v => setDayTime((await db.settings.set({ taskDayTime: v })).taskDayTime)}
+          options={['06:00', '07:00', '08:00', '09:00', '10:00', '12:00'].map(t => ({ value: t, label: t }))} /></div>
       <h3>Google Calendar</h3>
       {ics?.connected ? (<>
         <div className="setting"><div className="info"><b>Connected</b>
