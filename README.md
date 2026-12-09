@@ -64,7 +64,7 @@ Tasks have due dates, priorities and repeats, and can be viewed as a **list** or
 - **Start with Windows** keeps reminders running in the background.
 
 ### Bring in Google Calendar (optional)
-Paste your calendar's secret iCal address in *Settings, Google Calendar*. Your events appear in Memoraine (read-only), refresh every 15 minutes, and can pop up a reminder before they start. Repeating events, moved occurrences and time zones are handled.
+Your Google events appear in Memoraine next to your own, read-only, and can pop up a reminder before they start. Memoraine reads a private calendar address, so there is no Google sign-in and no password is stored. See [Connect Google Calendar](#connect-google-calendar) below.
 
 ### Find anything, do anything
 Press `Ctrl K` to search pages and tasks. Start with `>` to run an action such as *New page*, *Go to Calendar* or *Switch theme*.
@@ -92,6 +92,47 @@ The installer is not code-signed, so Windows SmartScreen may warn you the first 
 Closing the window hides Memoraine in the tray so reminders keep working. Use **Quit** in the tray menu to exit completely.
 
 Where your data lives: `%APPDATA%\memoraine\memoraine.db` (notes, tasks, events), with daily backups in the `backups` folder next to it.
+
+## Settings
+
+Open **Settings** from the side bar (or `Ctrl ,`). Changes apply at once.
+
+| Section | What you can set |
+| --- | --- |
+| **Appearance** | Theme (Light, Evening, or Auto, which switches to Evening after 7 PM), editor font (Serif or Sans), text size (Small, Medium, Large), page width (Narrow, Normal, Wide, Full) and labels under the side bar icons |
+| **Wellbeing** | An eye-rest reminder every 20 minutes (look at something 20 feet away for 20 seconds) |
+| **Reminders** | Pop-up reminders on or off. Also available from the tray menu |
+| **Google Calendar** | Connect, update now, disconnect, and how early Google events remind you |
+| **Claude Code** | The command that lets Claude work with your notes (see [Use it from Claude](#use-it-from-claude)) |
+| **System** | Start with Windows, so reminders run in the background |
+| **Shortcuts** | The full list of keyboard shortcuts |
+
+## Connect Google Calendar
+
+This is optional and read-only: Memoraine can show your Google events but never changes them.
+
+**1. Copy your private calendar address**
+
+1. Open [Google Calendar](https://calendar.google.com) in a browser on a computer.
+2. Under *My calendars* on the left, hover over the calendar you want, click the three dots, and choose **Settings and sharing**.
+3. Scroll to **Integrate calendar** and copy **Secret address in iCal format**. It is a long link ending in `basic.ics`.
+
+> Treat this link like a password. Anyone who has it can read your calendar. If it leaks, press *Reset* next to it in Google Calendar to make a new one.
+
+**2. Connect it in Memoraine**
+
+1. Open **Settings**, then **Google Calendar**.
+2. Paste the link and press **Connect**.
+3. Your events appear in the Calendar, in the Today panel and in *Next up*.
+
+**What to expect**
+
+- Events refresh automatically every 15 minutes and once when the app starts. Press **Update now** to refresh straight away.
+- Repeating events, single changed occurrences, cancelled events and time zones are handled. Events from about a month ago to about a year ahead are shown.
+- Google events open in a read-only window. To change one, edit it in Google Calendar.
+- **Pop-up before Google events** lets you choose Off, At start, or 5, 10 (the default), 15 or 30 minutes before. The setting applies to events already synced and to new ones.
+- If the link is wrong or the network is down, Settings shows the problem and keeps your last good calendar.
+- **Disconnect** removes the link and all Google events from Memoraine. Your Google calendar is not touched.
 
 ## Keyboard shortcuts
 
