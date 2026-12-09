@@ -78,3 +78,10 @@ test('Tasks opens on the Today tab, and adding a task jumps to the tab that show
   assert.match(t, /useState<'all' \| 'today' \| 'upcoming' \| 'done'>\('today'\)/);
   assert.match(t, /const where = !due \? 'all' : due <= today \? 'today' : 'upcoming';/);
 });
+
+test('spell-check is off everywhere (no red underlines in notes, titles or quick capture)', () => {
+  const main = readFileSync('electron/main.cjs', 'utf8');
+  assert.match(main, /preload\.cjs'\), contextIsolation: true, spellcheck: false/);
+  assert.match(main, /capture-preload\.cjs'\), contextIsolation: true, spellcheck: false/);
+  assert.match(readFileSync('src/components/PageView.tsx', 'utf8'), /attributes: \{ spellcheck: 'false' \}/);
+});

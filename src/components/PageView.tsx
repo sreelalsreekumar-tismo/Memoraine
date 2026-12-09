@@ -92,6 +92,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
     editorProps: {
+      attributes: { spellcheck: 'false' }, // no red squiggles under names, code and mixed-language notes
       handlePaste: (_v, e) => { const f = imagesIn(e.clipboardData?.files); if (!f.length) return false; e.preventDefault(); addImages(f); return true; },
       handleDrop: (_v, e) => { const f = imagesIn((e as DragEvent).dataTransfer?.files); if (!f.length) return false; e.preventDefault(); addImages(f); return true; },
       handleKeyDown: (_v, e) => {

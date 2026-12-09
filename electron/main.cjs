@@ -90,7 +90,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 820, title: 'Memoraine', backgroundColor: '#f4f1ec', icon: path.join(__dirname, 'icon.png'),
     show: !process.argv.includes('--hidden'),
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, spellcheck: false },
   });
   if (process.env.VITE_DEV) win.loadURL('http://localhost:5173');
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
@@ -158,7 +158,7 @@ function openCapture() {
   capWin = new BrowserWindow({
     width: W, height: H, x: Math.round(workArea.x + (workArea.width - W) / 2), y: Math.round(workArea.y + workArea.height * 0.22),
     frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false,
-    webPreferences: { preload: path.join(__dirname, 'capture-preload.cjs'), contextIsolation: true },
+    webPreferences: { preload: path.join(__dirname, 'capture-preload.cjs'), contextIsolation: true, spellcheck: false },
   });
   capWin.setAlwaysOnTop(true, 'screen-saver');
   capWin.loadFile(path.join(__dirname, 'capture.html'));
