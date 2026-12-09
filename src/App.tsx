@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Section, Page, iso, onData, emitData, emitPageChanged, restorePage, deletePageForever, openDailyNote } from './api';
+import { db, daysLeft, emptyTrash, TRASH_DAYS, Section, Page, iso, onData, emitData, emitPageChanged, restorePage, deletePageForever, openDailyNote } from './api';
 import Rail from './components/Rail';
 import PageTree from './components/PageTree';
 import PageView from './components/PageView';
@@ -57,7 +57,7 @@ export default function App() {
   const [sections, setSections] = useState<Section[]>([]);
   const reload = useCallback(async () => {
     setSections(await db.all('SELECT id,name,open FROM sections ORDER BY id') as Section[]);
-    setPages(await db.all("SELECT id,parent_id,title,icon,favorite,trashed,updated_at,section_id FROM pages WHERE COALESCE(kind,'')='' ORDER BY id") as Page[]);
+    setPages(await db.all("SELECT id,parent_id,title,icon,favorite,trashed,trashed_at,updated_at,section_id FROM pages WHERE COALESCE(kind,'')='' ORDER BY id") as Page[]);
   }, []);
   const refreshOverdue = useCallback(async () => {
     const r = await db.all("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [iso(new Date())]);
@@ -262,16 +262,23 @@ function Trash({ pages, all, reload }: { pages: Page[]; all: Page[]; reload: () 
   const subCount = (id: number): number => all.filter(x => x.parent_id === id && x.trashed).reduce((n, x) => n + 1 + subCount(x.id), 0);
   const subLabel = (id: number) => { const n = subCount(id); return n ? `${n} ${n === 1 ? 'subpage' : 'subpages'}` : ''; };
   const [pending, setPending] = useState<Page | null>(null);
+  const [emptying, setEmptying] = useState(false);
+  const total = all.filter(p => p.trashed > 0).length; // pages and their subpages
   return (
-    <div className="doc"><h1>Trash</h1>
-      <p className="muted">Deleted pages rest here until you remove them for good.</p>
+    <div className="doc">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><h1 style={{ margin: 0 }} className="grow">Trash</h1>
+        {pages.length > 0 && <button className="btn danger" onClick={() => setEmptying(true)}><Icon name="trash" size={15} />Empty Trash</button>}</div>
+      <p className="muted">{`Deleted pages rest here for ${TRASH_DAYS} days, then they are removed for good.`}</p>
       {pages.length === 0 && <div className="empty">Trash is empty.</div>}
       {pages.map(p => (
         <div key={p.id} className="task">
           <span className="emoji">{p.icon || '📄'}</span><span className="grow">{p.title || 'Untitled'}{subLabel(p.id) && <span className="muted"> · +{subLabel(p.id)}</span>}</span>
+          <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{daysLeft(p.trashed_at) === 0 ? 'Removed soon' : `${daysLeft(p.trashed_at)} ${daysLeft(p.trashed_at) === 1 ? 'day' : 'days'} left`}</span>
           <button className="btn" onClick={async () => { await restorePage(p.id); reload(); }}>Restore</button>
           <button className="btn danger" onClick={() => setPending(p)}>Delete</button>
         </div>))}
+      {emptying && <Confirm title="Empty Trash?" message={`All ${total} ${total === 1 ? 'page' : 'pages'} in the Trash will be removed for good. This can't be undone.`} confirmLabel="Empty Trash"
+        onCancel={() => setEmptying(false)} onConfirm={async () => { await emptyTrash(); setEmptying(false); reload(); }} />}
       {pending && <Confirm title="Delete permanently?" message={`“${pending.title || 'Untitled'}”${subLabel(pending.id) ? ` and its ${subLabel(pending.id)}` : ''} will be removed for good. This can't be undone.`} confirmLabel="Delete"
         onCancel={() => setPending(null)} onConfirm={async () => { await deletePageForever(pending.id); setPending(null); reload(); }} />}
     </div>

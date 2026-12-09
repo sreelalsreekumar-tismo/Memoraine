@@ -27,5 +27,17 @@ function migrate(db) {
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS pages_daily ON pages(day) WHERE kind='daily'");
   // sections group top-level pages in the sidebar (Study, Work...)
   addColumn('pages', 'section_id INTEGER');
+  // when a page was moved to the Trash, so it can be removed after 30 days. Pages already there start their 30 days now.
+  addColumn('pages', 'trashed_at TEXT');
+  db.exec('UPDATE pages SET trashed_at=CURRENT_TIMESTAMP WHERE trashed>0 AND trashed_at IS NULL');
 }
-module.exports = { migrate };
+
+/** Permanently remove pages that have been in the Trash for more than `days` days, with their subpages. Returns how many pages were removed. */
+function purgeTrash(db, days = 30) {
+  const r = db.prepare(`WITH RECURSIVE gone(id) AS (
+      SELECT id FROM pages WHERE trashed=1 AND trashed_at IS NOT NULL AND trashed_at <= datetime('now', ?)
+      UNION ALL SELECT p.id FROM pages p JOIN gone g ON p.parent_id=g.id WHERE p.trashed>0)
+    DELETE FROM pages WHERE id IN (SELECT id FROM gone)`).run(`-${days} days`);
+  return Number(r.changes);
+}
+module.exports = { migrate, purgeTrash };

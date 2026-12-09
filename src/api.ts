@@ -49,10 +49,15 @@ export const movePageToSection = (id: number, section: number | null) => db.run(
 
 /** Trash helpers. trashed: 0 = live, 1 = deleted by the user, 2 = deleted along with its parent page. One statement each. */
 const TREE = 'WITH RECURSIVE d(id) AS (SELECT ? UNION ALL SELECT p.id FROM pages p JOIN d ON p.parent_id=d.id) ';
-export const trashPage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=CASE WHEN id=? THEN 1 ELSE 2 END WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=0)', [id, id, id]);
-export const restorePage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=0 WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=2)', [id, id]);
+export const TRASH_DAYS = 30;
+/** Whole days left before a trashed page is removed for good (never negative). */
+export const daysLeft = (trashedAt: string | null | undefined, now = Date.now()) =>
+  trashedAt ? Math.max(0, TRASH_DAYS - Math.floor((now - new Date(trashedAt.replace(' ', 'T') + 'Z').getTime()) / 864e5)) : TRASH_DAYS;
+export const emptyTrash = () => db.run('DELETE FROM pages WHERE trashed>0');
+export const trashPage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed_at=CURRENT_TIMESTAMP, trashed=CASE WHEN id=? THEN 1 ELSE 2 END WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=0)', [id, id, id]);
+export const restorePage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=0, trashed_at=NULL WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=2)', [id, id]);
 export const deletePageForever = (id: number) => db.run(TREE + 'DELETE FROM pages WHERE id IN (SELECT id FROM d)', [id]);
-export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; updated_at: string; kind?: string; day?: string | null; section_id?: number | null };
+export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; trashed_at?: string | null; updated_at: string; kind?: string; day?: string | null; section_id?: number | null };
 export type Section = { id: number; name: string; open: number };
 /** "Wednesday, December 9" (or "Wed, Dec 9") for a YYYY-MM-DD day. */
 export const dayLabel = (day: string, long = true) =>
