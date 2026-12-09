@@ -58,6 +58,8 @@ export type Section = { id: number; name: string; open: number };
 export const dayLabel = (day: string, long = true) =>
   new Date(day + 'T00:00:00').toLocaleDateString(undefined, long ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' });
 /** Id of the daily note for a day, creating the (empty) note the first time. */
+/** SQL condition: the page has something written (text, or an image). A cleared editor leaves blank lines in `text`, and SQLite's trim() only strips spaces, so newlines and tabs are listed too. */
+export const WRITTEN = "(length(trim(text, ' ' || char(9) || char(10) || char(13)))>0 OR content LIKE '%<img%')";
 export async function openDailyNote(day: string): Promise<number> {
   const find = async () => (await db.all("SELECT id FROM pages WHERE kind='daily' AND day=?", [day]))[0]?.id as number | undefined;
   const found = await find(); if (found) return found;

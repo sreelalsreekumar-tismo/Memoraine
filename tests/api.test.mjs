@@ -43,10 +43,12 @@ test('daily note: a blank note is not counted as written, text and images are', 
   const { api, db, q } = await freshApp();
   const a = await api.openDailyNote('2026-02-01'), b = await api.openDailyNote('2026-02-02'), c = await api.openDailyNote('2026-02-03'), d = await api.openDailyNote('2026-02-04');
   db.prepare('UPDATE pages SET text=? WHERE id=?').run('   ', a);
+  const blanks = ['\n\n', ' \t\r\n \n']; // what a cleared editor leaves behind
+  const extra = await Promise.all(blanks.map((b, i) => api.openDailyNote('2026-03-0' + (i + 1)).then(id => { db.prepare('UPDATE pages SET text=? WHERE id=?').run(b, id); return id; })));
   db.prepare('UPDATE pages SET text=? WHERE id=?').run('hello', b);
   db.prepare('UPDATE pages SET content=? WHERE id=?').run('<p><img src="x"></p>', c);
-  const written = q("SELECT day FROM pages WHERE kind='daily' AND trashed=0 AND (length(trim(text))>0 OR content LIKE '%<img%') ORDER BY day").map(r => r.day);
-  assert.deepEqual(written, ['2026-02-02', '2026-02-03']); assert.ok(d);
+  const written = q("SELECT day FROM pages WHERE kind='daily' AND trashed=0 AND " + api.WRITTEN + " ORDER BY day").map(r => r.day);
+  assert.deepEqual(written, ['2026-02-02', '2026-02-03']); assert.ok(d && extra.length === 2); // blank lines alone do not count
 });
 
 test('dates: iso and addDays handle month and year ends', () => {
