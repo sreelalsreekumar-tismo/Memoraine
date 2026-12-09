@@ -417,3 +417,12 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .daystrip{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .dchip{font-size:12px;border-radius:999px;padding:3px 10px;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--surface));color:var(--fg)}
 .dchip.task{--c:var(--muted);background:var(--surface-2);color:var(--fg-2)}.dchip.done{text-decoration:line-through;opacity:.7}
+
+/* sidebar sections */
+.section{margin-bottom:2px;border-radius:var(--r-sm)}.section.drop,.tree h2.drop{background:var(--accent-soft);outline:1.5px dashed var(--accent)}
+.shead{display:flex;align-items:center;gap:6px;padding:5px 6px;font-size:13px;font-weight:600;cursor:pointer;border-radius:var(--r-sm);color:var(--fg)}
+.shead:hover{background:var(--hover,var(--surface-2))}.shead .plus{opacity:0}.shead:hover .plus,.shead:focus-within .plus{opacity:1}
+.shead .count{font-size:11px;font-weight:500;color:var(--muted)}.shead:hover .count{display:none}
+.sname{flex:1;min-width:0;font:inherit;font-size:13px;padding:2px 6px;border:1px solid var(--accent);border-radius:6px;background:var(--surface);color:var(--fg);outline:none}
+.sempty{font-size:12px;padding:4px 10px 6px 30px}
+.secsel{min-width:130px}

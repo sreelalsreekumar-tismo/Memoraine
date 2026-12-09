@@ -13,8 +13,9 @@ import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
-import { db, Page, Ev, Task, graphemes, trashPage, onPageChanged, openDailyNote, dayLabel, iso, addDays, occurs } from '../api';
+import { db, Page, Section, movePageToSection, Ev, Task, graphemes, trashPage, onPageChanged, openDailyNote, dayLabel, iso, addDays, occurs } from '../api';
 import Confirm from './Confirm';
+import { Select } from './Pickers';
 import { imageToDataUrl } from '../images';
 import type { View } from '../App';
 import { Icon } from './Icons';
@@ -55,7 +56,7 @@ function findActionItems(ed: any): ActionItem[] {
 }
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-export default function PageView({ id, pages, reload, setView, newPage }: { id: number; pages: Page[]; reload: () => void; setView: (v: View) => void; newPage: (p: number | null) => void }) {
+export default function PageView({ id, pages, sections, reload, setView, newPage }: { id: number; pages: Page[]; sections: Section[]; reload: () => void; setView: (v: View) => void; newPage: (p: number | null) => void }) {
   const [page, setPage] = useState<Page | null>(null);
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState('');
@@ -231,6 +232,9 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
           <button className="btn" onClick={() => goDay('today')}>Today</button>
           <button className="iconbtn" title="Next day" onClick={() => goDay(1)}><Icon name="right" /></button>
         </div> : <div className="crumbs muted grow">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} /</span>)}</div>}
+        {!day && sections.length > 0 && <Select className="secsel" value={me?.parent_id == null ? me?.section_id ?? 0 : -1} placeholder="Section"
+          options={[...(me?.parent_id == null ? [] : [{ value: -1, label: 'Subpage' }]), { value: 0, label: 'No section' }, ...sections.map(s => ({ value: s.id, label: s.name }))]}
+          onChange={async v => { if (v < 0) return; await movePageToSection(id, v || null); reload(); }} />}
         {!day && <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>
           <Icon name="star" size={15} />{me?.favorite ? 'Favorited' : 'Favorite'}</button>}
         {actionItems.length > 0 && <button className="btn ghost accent" onClick={() => setShowActions(true)}><Icon name="tasks" size={15} />Action items to Tasks ({actionItems.length})</button>}
