@@ -182,6 +182,8 @@ function createTray() {
   tray.on('right-click', () => tray.setContextMenu(menu())); // refresh checkbox state
 }
 
+// Must match build.appId in package.json: Windows uses it to group the running window with the pinned taskbar icon and Start tile.
+app.setAppUserModelId('local.memoraine.app');
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => showMain());
