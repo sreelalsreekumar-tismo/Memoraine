@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from "./Icons";
 import { DatePicker, DateTimeField, Popover, Select } from "./Pickers";
-import { db, Ev, Task, iso, addDays, occurs, onData, dayLabel } from '../api';
+import { db, WRITTEN, Ev, Task, iso, addDays, occurs, onData, dayLabel } from '../api';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLORS = ['#2383e2', '#e03e3e', '#0f7b6c', '#d9730d', '#9065b0', '#64473a'];
@@ -18,7 +18,7 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
   const load = useCallback(async () => {
     setEvents(await db.all('SELECT * FROM events') as Ev[]);
     setTasks(await db.all("SELECT * FROM tasks WHERE due IS NOT NULL AND status!='done'") as Task[]);
-    setNotes(new Set((await db.all("SELECT day FROM pages WHERE kind='daily' AND trashed=0 AND (length(trim(text))>0 OR content LIKE '%<img%')")).map(r => r.day as string)));
+    setNotes(new Set((await db.all("SELECT day FROM pages WHERE kind='daily' AND trashed=0 AND " + WRITTEN)).map(r => r.day as string)));
   }, []);
   useEffect(() => { load(); return onData(load); }, [load]);
 
