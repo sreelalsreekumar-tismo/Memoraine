@@ -15,3 +15,12 @@ test('the installer closes a running Memoraine.exe (tray copy and the Claude hel
   assert.match(nsh, /!macro customInit/);
   assert.match(nsh, /taskkill \/F \/T \/IM Memoraine\.exe/);
 });
+
+test('the README exists, shows its screenshots, and every image it links is in the repo', async () => {
+  const { existsSync } = await import('node:fs');
+  const readme = readFileSync('README.md', 'utf8');
+  const images = [...readme.matchAll(/src="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(images.length >= 5, 'expected the launch screenshots');
+  for (const img of images) assert.ok(existsSync(img), `README links ${img} but it does not exist`);
+  for (const script of [...readme.matchAll(/npm run ([\w:-]+)/g)].map(m => m[1])) assert.ok(JSON.parse(readFileSync('package.json', 'utf8')).scripts[script], `README mentions npm run ${script}`);
+});
