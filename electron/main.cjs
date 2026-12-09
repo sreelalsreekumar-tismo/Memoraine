@@ -17,10 +17,12 @@ const ics = icsLib.create({
 const CAPTURE_KEY = 'Control+Alt+N';
 const toasts = [];
 
+let firstRun = false; // true only on the very first start after installing (no database yet)
 function initDb() {
   const dir = app.getPath('userData');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'memoraine.db');
+  firstRun = !fs.existsSync(file);
   if (fs.existsSync(file)) { // daily backup, keep last 14
     const bdir = path.join(dir, 'backups');
     fs.mkdirSync(bdir, { recursive: true });
@@ -216,6 +218,8 @@ else {
   app.whenReady().then(() => {
     if (dropLegacyAutostart()) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); // upgrade from the old start-up entry without losing the choice
     initDb(); Menu.setApplicationMenu(null);
+    // a new install starts with Start with Windows ON so reminders work from day one; it can be turned off in Settings and is never forced back on
+    if (firstRun && app.isPackaged) { try { setAutostart(true); } catch { /* the registry may be locked down: leave it off */ } }
     createWindow(); createTray();
     if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');
     reminders.start(() => db, t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast(t); }, () => loadSettings().taskLead, () => loadSettings().taskDayTime);
