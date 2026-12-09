@@ -62,3 +62,13 @@ test('the Tasks "Today" tab also lists tasks already finished that were due toda
   const tasks = readFileSync('src/components/Tasks.tsx', 'utf8');
   assert.match(tasks, /filter === 'today' \? !!t\.due && \(t\.status === 'done' \? t\.due\.slice\(0, 10\) === today/);
 });
+
+test('the "Moved to Trash" toast follows the theme (surface, text, border) instead of being inverted, and its Undo is readable in both themes', () => {
+  const rule = css.slice(css.indexOf('.toast{'), css.indexOf('}', css.indexOf('.toast{')));
+  assert.match(rule, /background:var\(--surface\)/); assert.match(rule, /color:var\(--fg\)/); assert.match(rule, /border:1px solid var\(--line\)/);
+  assert.doesNotMatch(rule, /background:var\(--fg\)/);
+  const light = tokens(':root{\n  --bg'), dark = tokens('[data-theme=dark]{');
+  assert.ok(ratio(light.fg, light.surface) >= 7 && ratio(dark.fg, dark.surface) >= 7, 'toast text');
+  assert.ok(ratio(light['accent-strong'], light['accent-soft']) >= 4.5, 'Undo in the light theme');
+  assert.ok(ratio(dark.accent, dark['accent-soft']) >= 4.5, 'Undo in the dark theme');
+});
