@@ -10,6 +10,9 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
   useEffect(() => { db.getAutostart().then(setAuto); }, []);
   const [ics, setIcs] = useState<IcsStatus | null>(null), [url, setUrl] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { db.ics.status().then(setIcs); }, []);
+  const [mcp, setMcp] = useState<{ script: string; packaged: boolean } | null>(null), [copied, setCopied] = useState(false);
+  useEffect(() => { db.mcpInfo().then(setMcp); }, []);
+  const mcpCmd = mcp ? `claude mcp add memoraine -- node "${mcp.script}"` : '';
   const [popups, setPopups] = useState(true);
   useEffect(() => { db.settings.get().then(s => setPopups(s.popups)); }, []);
   const run = async (p: Promise<IcsStatus>) => { setBusy(true); try { setIcs(await p); } finally { setBusy(false); } };
@@ -50,6 +53,12 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
           {ics?.error && <span className="small err">{ics.error}</span>}
         </div>
       )}
+      <h3>Claude Code</h3>
+      <div className="setting"><div className="info"><b>Let Claude Code use your notes</b>
+        <span>Run this once in a terminal. Claude can then search and read your notes, and add notes, tasks and events. It cannot delete anything.</span></div></div>
+      <div className="mcpcmd"><code>{mcpCmd}</code>
+        <button className="btn" onClick={() => navigator.clipboard.writeText(mcpCmd).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? 'Copied' : 'Copy'}</button></div>
+      {mcp?.packaged && <span className="small muted">This needs the project folder (it runs with Node). It does not run from the installed copy.</span>}
       <h3>System</h3>
       <div className="setting"><div className="info"><b>Start with Windows</b><span>Runs quietly in the tray so reminders always fire.</span></div>
         <input type="checkbox" className="switch" checked={auto} onChange={async e => setAuto(await db.setAutostart(e.target.checked))} /></div>

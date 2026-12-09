@@ -62,6 +62,10 @@ export default function App() {
     return () => { off(); offCapture(); clearInterval(t); };
   }, [refreshOverdue, reload]);
   useEffect(() => { reload(); }, [view, reload]); // runs once on mount and on every navigation
+  useEffect(() => { // something else (Claude Code, quick capture) may have changed the notes while the window was in the background
+    const h = () => { reload(); emitData(); };
+    window.addEventListener('focus', h); return () => window.removeEventListener('focus', h);
+  }, [reload]);
 
   // theme, reading preferences
   const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && (hour >= 19 || hour < 6));
