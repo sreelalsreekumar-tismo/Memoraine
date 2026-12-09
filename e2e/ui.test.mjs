@@ -255,3 +255,15 @@ test('Moving a page to the Trash shows a toast in the app colours, with a workin
   }
   await a.click('.seg button', 'Light').catch(() => {});
 });
+
+test('Settings: Start with Windows switches on and off, and the app and the setting agree (left off afterwards)', async () => {
+  await go('Settings');
+  const SW = `[...document.querySelectorAll('.setting')].find(r => r.textContent.includes('Start with Windows')).querySelector('input.switch')`;
+  assert.equal(await a.ev(SW + '.checked'), false);
+  await a.ev(SW + '.click()'); await a.sleep(700);
+  assert.equal(await a.ev(SW + '.checked'), true); assert.equal(await a.ev('window.native.getAutostart()'), true);
+  await go('Tasks'); await go('Settings'); // still on after leaving and coming back
+  assert.equal(await a.ev(SW + '.checked'), true);
+  await a.ev(SW + '.click()'); await a.sleep(700);
+  assert.equal(await a.ev(SW + '.checked'), false); assert.equal(await a.ev('window.native.getAutostart()'), false);
+});
