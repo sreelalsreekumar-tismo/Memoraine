@@ -14,15 +14,15 @@ export default function Search({ close, open, actions }: { close: () => void; op
   useEffect(() => { ref.current?.focus(); }, []);
   useEffect(() => {
     let live = true;
-    const like = `%${q}%`;
+    const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`; // typed % and _ are plain characters, not wildcards
     const cmd = q.startsWith('>'), needle = (cmd ? q.slice(1) : q).trim().toLowerCase();
     // a leading > lists only actions; otherwise an action shows up below the results when what you typed matches its name
     const acts = actions.filter(a => cmd ? a.label.toLowerCase().includes(needle) : needle.length >= 2 && a.label.toLowerCase().includes(needle)).map(action => ({ kind: 'action', action }) as Hit);
     if (cmd) { setHits(acts); setSel(0); return; }
     (async () => {
-      const pages = await db.all("SELECT id,title,icon,kind,day,substr(text,1,100) AS text FROM pages WHERE trashed=0 AND (title LIKE ? OR text LIKE ?) AND (COALESCE(kind,'')!='daily' OR " + WRITTEN + ") ORDER BY updated_at DESC LIMIT 12", [like, like]) as Page[];
+      const pages = await db.all("SELECT id,title,icon,kind,day,substr(text,1,100) AS text FROM pages WHERE trashed=0 AND (title LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\') AND (COALESCE(kind,'')!='daily' OR " + WRITTEN + ") ORDER BY updated_at DESC LIMIT 12", [like, like]) as Page[];
       // tasks only show once you type something (an empty box lists recent pages)
-      const tasks = q.trim() ? await db.all("SELECT * FROM tasks WHERE title LIKE ? OR notes LIKE ? ORDER BY status='done', due IS NULL, due LIMIT 8", [like, like]) as Task[] : [];
+      const tasks = q.trim() ? await db.all("SELECT * FROM tasks WHERE title LIKE ? ESCAPE '\\' OR notes LIKE ? ESCAPE '\\' ORDER BY status='done', due IS NULL, due LIMIT 8", [like, like]) as Task[] : [];
       if (!live) return;
       setHits([...pages.map(page => ({ kind: 'page', page }) as Hit), ...tasks.map(task => ({ kind: 'task', task }) as Hit), ...acts]);
       setSel(0);
@@ -35,8 +35,8 @@ export default function Search({ close, open, actions }: { close: () => void; op
   const firstPage = hits.findIndex(h => h.kind === 'page');
   const firstAction = hits.findIndex(h => h.kind === 'action');
   return (
-    <div className="overlay" onClick={close}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
+    <div className="overlay" onMouseDown={close}>
+      <div className="modal" onMouseDown={e => e.stopPropagation()}>
         <input className="q" ref={ref} value={q} placeholder="Search pages and tasks… (type > for actions)" aria-label="Search" onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Escape') close();

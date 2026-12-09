@@ -53,10 +53,13 @@ const TREE = 'WITH RECURSIVE d(id) AS (SELECT ? UNION ALL SELECT p.id FROM pages
 export const TRASH_DAYS = 30;
 /** Whole days left before a trashed page is removed for good (never negative). */
 export const daysLeft = (trashedAt: string | null | undefined, now = Date.now()) =>
-  trashedAt ? Math.max(0, TRASH_DAYS - Math.floor((now - new Date(trashedAt.replace(' ', 'T') + 'Z').getTime()) / 864e5)) : TRASH_DAYS;
+  { const t = trashedAt ? new Date(trashedAt.replace(' ', 'T') + 'Z').getTime() : NaN; return Number.isNaN(t) ? TRASH_DAYS : Math.min(TRASH_DAYS, Math.max(0, TRASH_DAYS - Math.floor((now - t) / 864e5))); };
 export const emptyTrash = () => db.run('DELETE FROM pages WHERE trashed>0');
 export const trashPage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed_at=CURRENT_TIMESTAMP, trashed=CASE WHEN id=? THEN 1 ELSE 2 END WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=0)', [id, id, id]);
-export const restorePage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=0, trashed_at=NULL WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=2)', [id, id]);
+export const restorePage = async (id: number) => {
+  await db.run('UPDATE pages SET parent_id=NULL WHERE id=? AND parent_id IN (SELECT id FROM pages WHERE trashed>0)', [id]); // its parent is still in the Trash: bring it back at the top level
+  return db.run(TREE + 'UPDATE pages SET trashed=0, trashed_at=NULL WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=2)', [id, id]);
+};
 export const deletePageForever = (id: number) => db.run(TREE + 'DELETE FROM pages WHERE id IN (SELECT id FROM d)', [id]);
 export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; trashed_at?: string | null; updated_at: string; kind?: string; day?: string | null; section_id?: number | null };
 export type Section = { id: number; name: string; open: number };
@@ -78,12 +81,16 @@ export type Ev = { id: number; title: string; start: string; end: string | null;
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
+function addMonths(d: Date, n: number) { // month-end safe: Jan 31 + 1 month is Feb 28, not Mar 3
+  const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+}
 export function nextRepeat(date: string, repeat: string): string {
   const d = new Date(date.slice(0, 10) + 'T00:00:00');
   if (repeat === 'daily') d.setDate(d.getDate() + 1);
   else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
-  else if (repeat === 'monthly') d.setMonth(d.getMonth() + 1);
-  else if (repeat === 'yearly') d.setFullYear(d.getFullYear() + 1);
+  else if (repeat === 'monthly') addMonths(d, 1);
+  else if (repeat === 'yearly') addMonths(d, 12);
   return iso(d) + date.slice(10);
 }
 
@@ -91,6 +98,7 @@ export function nextRepeat(date: string, repeat: string): string {
 export function occurs(e: Ev, d: Date): boolean {
   const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
   if (e.start.slice(0, 10) === k) return true;
+  if (!e.repeat && e.end && !e.all_day && e.end.length >= 10 && k > e.start.slice(0, 10) && k <= e.end.slice(0, 10)) return true; // multi-day event
   if (!e.repeat || d < s) return false;
   if (e.repeat === 'daily') return true;
   if (e.repeat === 'weekly') return d.getDay() === s.getDay();
@@ -99,10 +107,16 @@ export function occurs(e: Ev, d: Date): boolean {
   return false;
 }
 
+/** Create the next copy of a repeating task (keeps notes), unless an identical open one is already waiting. */
+export async function queueNext(t: Task) {
+  const due = nextRepeat(t.due ?? '', t.repeat);
+  const dup = await db.all("SELECT id FROM tasks WHERE title=? AND due=? AND repeat=? AND status!='done'", [t.title, due, t.repeat]);
+  if (!dup.length) await db.run('INSERT INTO tasks(title,notes,due,priority,repeat) VALUES(?,?,?,?,?)', [t.title, t.notes ?? '', due, t.priority, t.repeat]);
+}
 // tick/untick a task; completing a repeating task creates the next one
 export async function toggleTask(t: Task) {
   if (t.status !== 'done') {
     await db.run("UPDATE tasks SET status='done' WHERE id=?", [t.id]);
-    if (t.repeat && t.due) await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [t.title, nextRepeat(t.due, t.repeat), t.priority, t.repeat]);
+    if (t.repeat && t.due) await queueNext(t);
   } else await db.run("UPDATE tasks SET status='todo' WHERE id=?", [t.id]);
 }

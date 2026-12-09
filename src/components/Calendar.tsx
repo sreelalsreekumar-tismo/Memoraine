@@ -85,8 +85,8 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
               const a = e.target.checked ? 1 : 0, d = (edit.start ?? today).slice(0, 10);
               setEdit({ ...edit, all_day: a, start: a ? d : d + 'T09:00', end: a ? null : d + 'T10:00' });
             }} /></label>
-            <div className="frow"><span>Start</span><DateTimeField allDay={!!edit.all_day} value={edit.start ?? today} onChange={v => setEdit({ ...edit, start: v })} /></div>
-            {!edit.all_day && <div className="frow"><span>End</span><DateTimeField value={edit.end || edit.start || today} onChange={v => setEdit({ ...edit, end: v })} /></div>}
+            <div className="frow"><span>Start</span><DateTimeField allDay={!!edit.all_day} value={edit.start ?? today} onChange={v => setEdit({ ...edit, start: v, end: edit.end && edit.end < v ? v : edit.end })} /></div>
+            {!edit.all_day && <div className="frow"><span>End</span><DateTimeField value={edit.end || edit.start || today} onChange={v => setEdit({ ...edit, end: v < (edit.start ?? '') ? edit.start! : v })} /></div>}
             <div className="frow"><span>Repeat</span><Select value={edit.repeat ?? ''} onChange={v => setEdit({ ...edit, repeat: v })}
               options={[{ value: '', label: 'Never' }, { value: 'daily', label: 'Every day' }, { value: 'weekly', label: 'Every week' }, { value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Every year' }]} /></div>
             <div className="frow"><span>Remind</span><Select value={edit.reminder ?? 10} onChange={v => setEdit({ ...edit, reminder: v })}

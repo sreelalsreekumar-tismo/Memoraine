@@ -19,17 +19,22 @@ function toHtml(md) {
   return out.join('');
 }
 
+function addMonths(d, n) { // month-end safe: Jan 31 + 1 month is Feb 28, not Mar 3
+  const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+}
 const nextRepeat = (date, repeat) => {
   const d = new Date(date.slice(0, 10) + 'T00:00:00');
   if (repeat === 'daily') d.setDate(d.getDate() + 1);
   else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
-  else if (repeat === 'monthly') d.setMonth(d.getMonth() + 1);
-  else if (repeat === 'yearly') d.setFullYear(d.getFullYear() + 1);
+  else if (repeat === 'monthly') addMonths(d, 1);
+  else if (repeat === 'yearly') addMonths(d, 12);
   return iso(d) + date.slice(10);
 };
 const occurs = (e, d) => {
   const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
   if (e.start.slice(0, 10) === k) return true;
+  if (!e.repeat && e.end && !e.all_day && e.end.length >= 10 && k > e.start.slice(0, 10) && k <= e.end.slice(0, 10)) return true; // multi-day event
   if (!e.repeat || d < s) return false;
   if (e.repeat === 'daily') return true;
   if (e.repeat === 'weekly') return d.getDay() === s.getDay();
@@ -37,7 +42,8 @@ const occurs = (e, d) => {
   if (e.repeat === 'yearly') return d.getDate() === s.getDate() && d.getMonth() === s.getMonth();
   return false;
 };
-const checkDay = d => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw new Error(`Date must be YYYY-MM-DD, got "${d}"`); return d; };
+const realDay = d => { const [y, m, dd] = d.split('-').map(Number), t = new Date(Date.UTC(y, m - 1, dd)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === dd; };
+const checkDay = d => { if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !realDay(d)) throw new Error(`Date must be YYYY-MM-DD, got "${d}"`); return d; };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, DT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 /** A real calendar date and, when given, a real time of day. Accepts YYYY-MM-DD or YYYY-MM-DDTHH:MM (time required when asked). */
 function checkWhen(v, name, { time = 'optional' } = {}) {
@@ -132,7 +138,11 @@ function create(db) {
       if (t.status === 'done') return { id, already: true };
       run("UPDATE tasks SET status='done' WHERE id=?", [id]);
       let next = null;
-      if (t.repeat && t.due) next = run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [t.title, nextRepeat(t.due, t.repeat), t.priority, t.repeat]).id;
+      if (t.repeat && t.due) {
+        const due = nextRepeat(t.due, t.repeat);
+        const dup = one("SELECT id FROM tasks WHERE title=? AND due=? AND repeat=? AND status!='done'", [t.title, due, t.repeat]);
+        next = dup ? dup.id : run('INSERT INTO tasks(title,notes,due,priority,repeat) VALUES(?,?,?,?,?)', [t.title, t.notes ?? '', due, t.priority, t.repeat]).id;
+      }
       return { id, done: true, next_task_id: next };
     },
 

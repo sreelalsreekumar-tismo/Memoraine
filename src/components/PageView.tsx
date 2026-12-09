@@ -68,7 +68,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const [confirmDel, setConfirmDel] = useState(false);
   const day = page?.kind === 'daily' ? page.day ?? null : null; // set when this page is a daily note
   const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
-  const timer = useRef<any>(null);
+  const timer = useRef<any>(null), dirty = useRef(false); // dirty: typed but not saved yet (timer stays set after it fires, so it cannot tell)
   const known = useRef(''); // the content stored in the database as this editor last saw it, to notice changes made elsewhere (quick capture, Claude Code)
   const titleRef = useRef(''); const iconRef = useRef('');
   const menuRef = useRef<{ items: Cmd[]; sel: number } | null>(null);
@@ -130,8 +130,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
     if (!editor) return;
     return onPageChanged(changed => {
       if (changed !== id) return;
-      clearTimeout(timer.current); timer.current = null;
-      db.all('SELECT content FROM pages WHERE id=?', [id]).then(r => { if (r[0]) { known.current = r[0].content || ''; editor.commands.setContent(known.current, { emitUpdate: false }); } });
+      absorb(); // merges text added elsewhere with what is being typed, instead of dropping the unsaved typing
     });
   }, [id, editor]);
   /** If the stored page changed behind the editor's back, take that change in. Text added at the end is merged with what is being typed; anything else replaces the editor's copy. */
@@ -141,10 +140,10 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
     const now: string = r[0]?.content ?? '';
     if (!r[0] || now === known.current) return;
     const added = now.startsWith(known.current) ? now.slice(known.current.length) : null;
-    const pending = !!timer.current;
+    const pending = dirty.current;
     known.current = now;
     if (added !== null && pending) editor.commands.insertContentAt(editor.state.doc.content.size, added);
-    else { clearTimeout(timer.current); timer.current = null; editor.commands.setContent(now, { emitUpdate: false }); }
+    else { clearTimeout(timer.current); timer.current = null; dirty.current = false; editor.commands.setContent(now, { emitUpdate: false }); }
   }
   useEffect(() => { window.addEventListener('focus', absorb); return () => window.removeEventListener('focus', absorb); }); // runs again each render so it uses the current editor
   useEffect(() => {
@@ -157,17 +156,18 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   }, [id, editor]);
 
   function setIconNow(v: string) { setIcon(v); iconRef.current = v; schedule(); }
-  function schedule() { clearTimeout(timer.current); timer.current = setTimeout(save, 500); }
+  function schedule() { dirty.current = true; clearTimeout(timer.current); timer.current = setTimeout(save, 500); }
   async function save() {
     if (!editor) return;
     await absorb(); // never write over a change made elsewhere
+    dirty.current = false;
     const html = editor.getHTML();
     await db.run('UPDATE pages SET title=?, icon=?, content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?',
       [titleRef.current, iconRef.current, html, editor.getText(), id]);
     known.current = html;
     reload();
   }
-  useEffect(() => () => { if (timer.current) { clearTimeout(timer.current); save(); } }, [editor]); // flush on leave
+  useEffect(() => () => { if (dirty.current) { clearTimeout(timer.current); save(); } }, [editor]); // flush on leave
 
   pickRef.current = (c: Cmd) => {
     if (!editor) return;
@@ -224,7 +224,8 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
 
   const exportMd = async () => {
     const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-    const h = editor!.getHTML()
+    let h = editor!.getHTML()
+      .replace(/<ol[^>]*>(.*?)<\/ol>/gs, (_, items: string) => { let n = 0; return items.replace(/<li><p>(.*?)<\/p><\/li>/g, (_m: string, t: string) => `${++n}. ${t}\n`) + '\n'; })
       .replace(/<div data-toggle[^>]*><p>(.*?)<\/p>/g, '**▸ $1**\n\n')
       .replace(/<span[^>]*data-page-link[^>]*>(.*?)<\/span>/g, '[[$1]]')
       .replace(/<img[^>]*>/g, '[image]\n\n')
@@ -234,6 +235,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
       .replace(/<li><p>(.*?)<\/p><\/li>/g, '- $1\n').replace(/<p>(.*?)<\/p>/g, '$1\n\n')
       .replace(/<strong>(.*?)<\/strong>/g, '**$1**').replace(/<em>(.*?)<\/em>/g, '*$1*').replace(/<code>(.*?)<\/code>/g, '`$1`')
       .replace(/<[^>]+>/g, '');
+    h = unesc(h); // text had &amp; &lt; &gt; from the HTML
     await db.save(`${title || 'Untitled'}.md`, `# ${title}\n\n${h}`);
   };
   const fmt = (label: string, active: string, run: () => void, node: React.ReactNode) => (

@@ -14,7 +14,7 @@ function splitProp(line) {
   parts.slice(1).forEach(p => { const k = p.indexOf('='); if (k > 0) params[p.slice(0, k).toUpperCase()] = p.slice(k + 1).replace(/"/g, ''); });
   return { name: parts[0].toUpperCase(), params, value };
 }
-const unesc = s => s.replace(/\\[nN]/g, ' ').replace(/\\([,;\\])/g, '$1');
+const unesc = s => s.replace(/\\([nN,;\\])/g, (_, c) => /[nN]/.test(c) ? ' ' : c); // one pass, so an escaped backslash followed by n stays literal
 function parseDt(value, params) {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(value.trim());
   if (!m) return null;
@@ -24,11 +24,14 @@ function parseDt(value, params) {
 }
 function parseIcs(text) {
   const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
-  const events = []; let cur = null;
+  const events = []; let cur = null, alarm = false; // properties inside a VALARM belong to the alarm, not the event
   for (const line of lines) {
     if (line === 'BEGIN:VEVENT') { cur = { exdates: [] }; continue; }
     if (line === 'END:VEVENT') { if (cur && cur.start) events.push(cur); cur = null; continue; }
     if (!cur) continue;
+    if (line === 'BEGIN:VALARM') { alarm = true; continue; }
+    if (line === 'END:VALARM') { alarm = false; continue; }
+    if (alarm) continue;
     const { name, params, value } = splitProp(line);
     if (name === 'SUMMARY') cur.title = unesc(value);
     else if (name === 'UID') cur.uid = value;
@@ -121,7 +124,8 @@ function expand(events, from, to) {
     let count = parseInt(ev.rrule.COUNT || '0', 10), n = 0;
     const lim = ev.rrule.UNTIL ? parseDt(ev.rrule.UNTIL, {}) : null;
     const limMs = lim ? (lim.date ? Date.UTC(lim.y, lim.m - 1, lim.d, 23, 59) : instant(lim.y, lim.m, lim.d, lim.h, lim.mi, lim.utc, lim.tz)) : Infinity;
-    const stop = o => (count && n >= count) || Date.UTC(o.y, o.m - 1, o.d) - DAY > to || (lim && instant(o.y, o.m, o.d, s.h ?? 0, s.mi ?? 0, s.utc, s.tz) > limMs);
+    const stop = o => (count && n >= count) || Date.UTC(o.y, o.m - 1, o.d) - DAY > to || (lim && (lim.date ? dateKey(o) > dateKey(lim) : instant(o.y, o.m, o.d, s.h ?? 0, s.mi ?? 0, s.utc, s.tz) > limMs));
+    if (!['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(ev.rrule.FREQ)) { emit({ y: s.y, m: s.m, d: s.d }); continue; } // a repeat we cannot expand (e.g. hourly): at least show the first one
     for (const o of dates(ev, stop, from)) {
       n++;
       const k = allDay ? dateKey(o) : String(instant(o.y, o.m, o.d, s.h, s.mi, s.utc, s.tz));
@@ -152,7 +156,7 @@ function create({ file, getDb, onChange }) {
       const text = await res.text();
       if (!text.includes('BEGIN:VCALENDAR')) throw new Error('That address is not an iCal calendar feed');
       if (mine !== gen) return status(); // the feed was replaced or removed while we were fetching: drop this result
-      const now = Date.now(), rows = expand(parseIcs(text), now - 31 * DAY, now + 400 * DAY).slice(0, 5000);
+      const now = Date.now(), rows = expand(parseIcs(text), now - 31 * DAY, now + 400 * DAY).sort((a, b) => Math.abs(Date.parse(a.start) - now) - Math.abs(Date.parse(b.start) - now)).slice(0, 5000); // if the feed is huge, keep what is nearest to today
       const db = getDb();
       db.exec('BEGIN');
       try {
