@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen, na
 const path = require('path');
 const fs = require('fs');
 const { DatabaseSync } = require('node:sqlite');
-const { migrate } = require('./schema.cjs');
+const { migrate, purgeTrash } = require('./schema.cjs');
 const reminders = require('./reminders.cjs');
 const icsLib = require('./ics.cjs');
 
@@ -30,6 +30,7 @@ function initDb() {
   }
   db = new DatabaseSync(file);
   migrate(db);
+  purgeTrash(db); // pages that sat in the Trash for 30 days go for good
 }
 
 ipcMain.handle('ics:status', () => ics.status());
@@ -193,6 +194,8 @@ else {
     if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');
     reminders.start(() => db, t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast(t); });
     ics.start();
+    // the app can stay open in the tray for days: look for pages past their 30 days every 6 hours
+    setInterval(() => { try { if (purgeTrash(db)) sendToWin('data-changed'); } catch { /* database busy, try again next time */ } }, 6 * 3600 * 1000);
   });
   app.on('before-quit', () => { quitting = true; });
   app.on('will-quit', () => globalShortcut.unregisterAll());
