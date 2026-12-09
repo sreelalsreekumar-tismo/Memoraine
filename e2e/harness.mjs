@@ -1,0 +1,53 @@
+// Starts the real app (Electron) with a throwaway data folder and drives it over the Chrome DevTools protocol.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const electron = createRequire(import.meta.url)('electron');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+export async function launch() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'memoraine-e2e-')), port = 9300 + Math.floor(Math.random() * 500);
+  const child = spawn(electron, ['.', `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`], { cwd: path.resolve(import.meta.dirname, '..'), stdio: 'ignore', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ELECTRON_RUN_AS_NODE')) });
+  let target = null;
+  for (let i = 0; i < 80 && !target; i++) {
+    await sleep(250);
+    try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page' && /index\.html/.test(t.url)); } catch { /* not up yet */ }
+  }
+  if (!target) { child.kill(); throw new Error('the app did not start'); }
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let id = 0; const waiting = new Map();
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); } };
+  const send = (method, params = {}) => new Promise(res => { const n = ++id; waiting.set(n, res); ws.send(JSON.stringify({ id: n, method, params })); });
+  /** Run JS in the page and return its value (promises are awaited). */
+  const ev = async expr => {
+    const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
+    return r.result?.result?.value;
+  };
+  const until = async (expr, what = expr, ms = 6000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { if (await ev(`!!(${expr})`)) return true; await sleep(60); }
+    throw new Error('timed out waiting for: ' + what);
+  };
+  await until('document.querySelector("#root") && document.querySelector("#root").children.length', 'the app to draw');
+  await ev(`(() => { window.__q = (sel, text) => [...document.querySelectorAll(sel)].find(e => !text || e.textContent.trim() === text || e.getAttribute('aria-label') === text || e.title === text); })()`);
+  const api = {
+    ev, until, sleep, dir,
+    q: (sel, text) => `window.__q(${JSON.stringify(sel)}, ${text === undefined ? 'undefined' : JSON.stringify(text)})`,
+    click: async (sel, text) => { await until(api.q(sel, text), `${sel} "${text ?? ''}"`); await ev(`${api.q(sel, text)}.click()`); },
+    type: async (sel, value, text) => {
+      await until(api.q(sel, text), `${sel} "${text ?? ''}"`);
+      await ev(`(() => { const e = ${api.q(sel, text)}; const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set; set.call(e, ${JSON.stringify(value)}); e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    },
+    key: (key, mods = {}) => ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ctrlKey: ${!!mods.ctrl}, shiftKey: ${!!mods.shift} }))`),
+    sql: (s, p = []) => ev(`window.native.all(${JSON.stringify(s)}, ${JSON.stringify(p)})`),
+    run: (s, p = []) => ev(`window.native.run(${JSON.stringify(s)}, ${JSON.stringify(p)})`),
+    text: () => ev('document.body.innerText'),
+    shot: async file => { const r = await send('Page.captureScreenshot', { format: 'png' }); (await import('node:fs')).writeFileSync(file, Buffer.from(r.result.data, 'base64')); },
+    async close() { try { ws.close(); } catch { /* already closed */ } child.kill(); await sleep(400); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked: the OS temp cleaner takes it */ } },
+  };
+  return api;
+}

@@ -13,6 +13,7 @@ import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
+import { listsToMarkdown } from '../markdown';
 import { db, restorePage, Page, Section, movePageToSection, Ev, Task, graphemes, trashPage, onPageChanged, openDailyNote, dayLabel, iso, addDays, occurs } from '../api';
 import Confirm from './Confirm';
 import { Select } from './Pickers';
@@ -133,7 +134,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
       absorb(); // merges text added elsewhere with what is being typed, instead of dropping the unsaved typing
     });
   }, [id, editor]);
-  /** If the stored page changed behind the editor's back, take that change in. Text added at the end is merged with what is being typed; anything else replaces the editor's copy. */
+  /** If the stored page changed behind the editor's back, take that change in. Text added at the end is merged with what is being typed; any other change replaces the editor's copy, unless you have unsaved typing, which always wins. */
   async function absorb() {
     if (!editor) return;
     const r = await db.all('SELECT content FROM pages WHERE id=?', [id]);
@@ -143,7 +144,8 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
     const pending = dirty.current;
     known.current = now;
     if (added !== null && pending) editor.commands.insertContentAt(editor.state.doc.content.size, added);
-    else { clearTimeout(timer.current); timer.current = null; dirty.current = false; editor.commands.setContent(now, { emitUpdate: false }); }
+    else if (pending) { /* changed in another way while you are typing: keep what you are typing (it is saved next), never throw it away */ }
+    else { clearTimeout(timer.current); timer.current = null; editor.commands.setContent(now, { emitUpdate: false }); }
   }
   useEffect(() => { window.addEventListener('focus', absorb); return () => window.removeEventListener('focus', absorb); }); // runs again each render so it uses the current editor
   useEffect(() => {
@@ -225,16 +227,13 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const exportMd = async () => {
     const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     let h = editor!.getHTML()
-      .replace(/<ol[^>]*>(.*?)<\/ol>/gs, (_, items: string) => { let n = 0; return items.replace(/<li><p>(.*?)<\/p><\/li>/g, (_m: string, t: string) => `${++n}. ${t}\n`) + '\n'; })
       .replace(/<div data-toggle[^>]*><p>(.*?)<\/p>/g, '**▸ $1**\n\n')
       .replace(/<span[^>]*data-page-link[^>]*>(.*?)<\/span>/g, '[[$1]]')
       .replace(/<img[^>]*>/g, '[image]\n\n')
       .replace(/<div[^>]*data-db="([^"]*)"[^>]*><\/div>/g, (_, j) => dbToMarkdown(parseDb(unesc(j))))
       .replace(/<h([1-3])>(.*?)<\/h\1>/g, (_, n, t) => '#'.repeat(+n) + ' ' + t + '\n\n')
-      .replace(/<li data-checked="(true|false)"[^>]*>.*?<p>(.*?)<\/p>.*?<\/li>/g, (_, c, t) => `- [${c === 'true' ? 'x' : ' '}] ${t}\n`)
-      .replace(/<li><p>(.*?)<\/p><\/li>/g, '- $1\n').replace(/<p>(.*?)<\/p>/g, '$1\n\n')
-      .replace(/<strong>(.*?)<\/strong>/g, '**$1**').replace(/<em>(.*?)<\/em>/g, '*$1*').replace(/<code>(.*?)<\/code>/g, '`$1`')
-      .replace(/<[^>]+>/g, '');
+      .replace(/<strong>(.*?)<\/strong>/g, '**$1**').replace(/<em>(.*?)<\/em>/g, '*$1*').replace(/<code>(.*?)<\/code>/g, '`$1`'); // before the lists, so bold stays bold inside list items
+    h = listsToMarkdown(h).replace(/<p>(.*?)<\/p>/g, '$1\n\n').replace(/<[^>]+>/g, '');
     h = unesc(h); // text had &amp; &lt; &gt; from the HTML
     await db.save(`${title || 'Untitled'}.md`, `# ${title}\n\n${h}`);
   };

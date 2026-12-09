@@ -180,7 +180,8 @@ You need [Node.js](https://nodejs.org) 22.5 or newer (the app uses its built-in 
 npm install
 npm start            # build and run the app
 npm run electron:dev # run against the Vite dev server (start "npm run dev" first)
-npm test             # run the tests
+npm test             # run the tests (fast, no window)
+npm run test:e2e     # build, then drive the real app: buttons, tabs, pickers, pages
 npm run dist         # build the Windows installer into release/
 ```
 

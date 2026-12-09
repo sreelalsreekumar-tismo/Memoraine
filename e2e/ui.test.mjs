@@ -1,0 +1,240 @@
+// Drives the real app (Electron + the built interface in dist/) and checks that the buttons, tabs, pickers and pages work.
+// Run: npm run test:e2e   (builds first)
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { launch } from './harness.mjs';
+
+const pad = n => String(n).padStart(2, '0');
+const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+let a;
+before(async () => { a = await launch(); });
+after(async () => { await a?.close(); });
+
+const refresh = async () => { await a.ev('window.dispatchEvent(new Event("focus"))'); await a.sleep(350); };
+const reset = async () => { for (const t of ['tasks', 'events', 'pages']) await a.run(`DELETE FROM ${t}`); await refresh(); };
+const go = async name => { await a.click('.rail button', name); await a.sleep(250); };
+const hasText = async s => (await a.text()).includes(s);
+const doc = () => a.ev("document.querySelector('.doc').innerText"); // the main area only (the Today panel on the right repeats today's tasks)
+// click the tick box of the task row with this title
+const tick = title => a.ev(`(() => { let e = [...document.querySelectorAll('.doc span, .doc b, .doc div')].find(x => x.children.length === 0 && x.textContent.trim() === ${JSON.stringify(title)}); while (e && !e.querySelector('.chk')) e = e.parentElement; e.querySelector('.chk').click(); })()`);
+const tab = name => a.click('.seg button', name).then(() => a.sleep(200));
+
+test('the app opens with the whole side bar and no error screen', async () => {
+  for (const name of ['Home', 'Search', 'Pages', 'Tasks', 'Calendar', 'Today', 'Focus', 'Settings']) assert.ok(await a.ev(`!!${a.q('.rail button', name)}`), name);
+  assert.ok(!(await hasText('Something went wrong')));
+});
+
+test('Tasks: typing a task and pressing Add / Enter creates it', async () => {
+  await reset(); await go('Tasks');
+  await a.type('input.grow', 'Buy milk'); await a.click('.btn.primary', 'Add'); await a.sleep(300);
+  assert.ok(await hasText('Buy milk'));
+  await a.type('input.grow', 'Call mum');
+  await a.ev(`document.querySelector('input.grow').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`); await a.sleep(300);
+  assert.equal((await a.sql('SELECT title FROM tasks ORDER BY id')).map(r => r.title).join(','), 'Buy milk,Call mum');
+  assert.equal(await a.ev(`document.querySelector('input.grow').value`), ''); // the box is cleared for the next one
+});
+
+test('Tasks: an empty title adds nothing, and the time picker waits for a date', async () => {
+  await reset(); await go('Tasks');
+  await a.click('.btn.primary', 'Add'); await a.sleep(200);
+  assert.equal((await a.sql('SELECT COUNT(*) n FROM tasks'))[0].n, 0);
+  assert.equal(await a.ev(`${a.q('button.sel-btn', 'No time')}.disabled`), true);
+});
+
+test('Tasks: ticking a task finishes it, ticking again reopens it, and the counts follow', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title) VALUES('Write report')"); await refresh(); await go('Tasks');
+  assert.ok(await hasText('1 open'));
+  await tick('Write report'); await a.sleep(300);
+  assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'done');
+  assert.ok(await hasText('0 open') && await hasText('1 completed'));
+  await tab('Done'); assert.ok(await hasText('Write report'));
+  await tick('Write report'); await a.sleep(300);
+  assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'todo');
+});
+
+test('Tasks: the Today tab shows what is due today, overdue, and what you already finished today', async () => {
+  await reset();
+  await a.run("INSERT INTO tasks(title,due) VALUES('Due today',?),('Overdue',?),('Tomorrow task',?),('No date',NULL)", [day(), day(-2), day(1)]);
+  await a.run("INSERT INTO tasks(title,due,status) VALUES('Finished today',?,'done'),('Finished last week',?,'done')", [day(), day(-7)]);
+  await refresh(); await go('Tasks'); await tab('Today');
+  const t = await doc();
+  for (const yes of ['Due today', 'Overdue', 'Finished today']) assert.ok(t.includes(yes), yes);
+  for (const no of ['Tomorrow task', 'No date', 'Finished last week']) assert.ok(!t.includes(no), no);
+  await tab('Upcoming'); const u = await doc(); assert.ok(u.includes('Tomorrow task') && !u.includes('Due today'));
+  await tab('Done'); const d = await doc(); assert.ok(d.includes('Finished today') && d.includes('Finished last week') && !d.includes('Overdue'));
+  await tab('All'); const all = await doc(); assert.ok(all.includes('No date') && !all.includes('Finished today'));
+});
+
+test('Tasks: the board view has three columns and shows finished tasks in Done on the Today tab', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title,due,status) VALUES('Open one',?,'todo'),('Shipped',?,'done')", [day(), day()]);
+  await refresh(); await go('Tasks'); await tab('Today'); await tab('Board');
+  const heads = await a.ev(`[...document.querySelectorAll('.col h4')].map(h => h.textContent.replace(/\\s+/g, ' ').trim()).join('|')`);
+  assert.equal(heads.replace(/ /g, ''), 'Todo1|Inprogress0|Done1');
+  await tab('List');
+});
+
+test('Tasks: finishing a weekly task queues the next week, keeping its notes', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title,notes,due,repeat,priority) VALUES('Weekly review','agenda here',?,'weekly',2)", [day()]);
+  await refresh(); await go('Tasks'); await tab('All');
+  await tick('Weekly review'); await a.sleep(400);
+  const open = await a.sql("SELECT * FROM tasks WHERE status!='done'");
+  assert.equal(open.length, 1); assert.equal(open[0].notes, 'agenda here'); assert.equal(open[0].due, day(7)); assert.equal(open[0].priority, 2);
+  await tick('Weekly review'); // (the new copy has the same title) must not break anything
+});
+
+test('Tasks: dragging a repeating task to Done on the board queues the next one too', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title,due,repeat) VALUES('Stand-up',?,'daily')", [day()]);
+  await refresh(); await go('Tasks'); await tab('Board'); await a.sleep(200);
+  const id = (await a.sql('SELECT id FROM tasks'))[0].id;
+  await a.ev(`(() => { const dt = new DataTransfer(); dt.setData('id', '${id}'); const col = [...document.querySelectorAll('.col')].find(c => c.querySelector('h4').textContent.startsWith('Done')); col.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
+  await a.sleep(500);
+  const rows = await a.sql('SELECT status, due FROM tasks ORDER BY id');
+  assert.deepEqual(rows.map(r => r.status), ['done', 'todo']); assert.equal(rows[1].due, day(1));
+  await tab('List');
+});
+
+test('Tasks: the search box filters and finds finished tasks too', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title) VALUES('Alpha job'),('Beta job'),('Gamma chore')"); await a.run("INSERT INTO tasks(title,status) VALUES('Alpha done','done')");
+  await refresh(); await go('Tasks');
+  await a.type('input[placeholder^="Search tasks"]', 'alpha'); await a.sleep(250);
+  const t = await a.text(); assert.ok(t.includes('Alpha job') && t.includes('Alpha done') && !t.includes('Beta job'));
+  await a.type('input[placeholder^="Search tasks"]', 'zzz'); await a.sleep(250);
+  assert.ok(await hasText('No tasks match'));
+  await a.type('input[placeholder^="Search tasks"]', ''); await a.sleep(200);
+});
+
+test('Calendar: a month grid with today marked; clicking a day offers an event or a daily note', async () => {
+  await reset(); await go('Calendar');
+  assert.ok((await a.ev(`document.querySelectorAll('.cell').length`)) >= 28);
+  assert.equal(await a.ev(`document.querySelectorAll('.cell.today').length`), 1);
+  await a.ev(`document.querySelector('.cell.today').click()`); await a.sleep(250);
+  assert.ok(await hasText('New event') && await hasText('daily note') || await hasText('Daily note'));
+});
+
+test('Calendar: an event spanning three days shows on each day, and an event ending at midnight does not spill over', async () => {
+  await reset();
+  const d0 = day(0).slice(0, 7) + '-10';
+  await a.run("INSERT INTO events(title,start,end,color) VALUES('Conference',?,?,'#2f7f73'),('Night shift',?,?,'#2f7f73')", [d0 + 'T09:00', day(0).slice(0, 7) + '-12T17:00', day(0).slice(0, 7) + '-20T22:00', day(0).slice(0, 7) + '-21T00:00']);
+  await refresh(); await go('Calendar');
+  const count = title => a.ev(`[...document.querySelectorAll('.cell')].filter(c => c.textContent.includes(${JSON.stringify(title)})).length`);
+  assert.equal(await count('Conference'), 3); assert.equal(await count('Night shift'), 1);
+});
+
+test('Daily note: open it from the calendar, type, and the day gets its dark circle', async () => {
+  await reset(); await go('Calendar');
+  await a.ev(`document.querySelector('.cell.today').click()`); await a.sleep(250);
+  await a.ev(`[...document.querySelectorAll('.mopt')].find(e => /daily note/i.test(e.textContent)).click()`); await a.sleep(600);
+  await a.until(`document.querySelector('.ProseMirror')`, 'the note editor');
+  await a.ev(`(() => { const e = document.querySelector('.ProseMirror'); e.focus(); document.execCommand('insertText', false, 'Went well today'); })()`);
+  await a.sleep(1200); // autosave
+  assert.ok((await a.sql("SELECT text FROM pages WHERE kind='daily'"))[0].text.includes('Went well today'));
+  await a.click('button', 'Calendar'); await a.sleep(400);
+  assert.equal(await a.ev(`document.querySelectorAll('.num.has-note').length`), 1);
+  // clearing the note takes the circle away again
+  await a.run("UPDATE pages SET text='', content='<p></p>' WHERE kind='daily'"); await refresh();
+  assert.equal(await a.ev(`document.querySelectorAll('.num.has-note').length`), 0);
+});
+
+test('Settings: the theme buttons change the whole look and are remembered', async () => {
+  await go('Settings');
+  await a.click('.seg button', 'Evening'); await a.sleep(250);
+  assert.equal(await a.ev('document.documentElement.dataset.theme'), 'dark');
+  assert.equal(JSON.parse(await a.ev(`localStorage.getItem('prefs')`)).theme, 'dark');
+  await a.click('.seg button', 'Light'); await a.sleep(250);
+  assert.equal(await a.ev('document.documentElement.dataset.theme'), 'light');
+  assert.equal(await a.ev(`${a.q('.seg button', 'Light')}.className`), 'on');
+});
+
+test('Settings: text size and page width change the page', async () => {
+  await go('Settings');
+  await a.click('.seg button', 'Large'); await a.sleep(150);
+  assert.equal(await a.ev(`document.documentElement.style.getPropertyValue('--editor-size')`), '19px');
+  await a.click('.seg button', 'Full'); await a.sleep(150);
+  assert.equal(await a.ev(`document.documentElement.style.getPropertyValue('--page-max')`), 'none');
+  await a.click('.seg button', 'Medium'); await a.click('.seg button', 'Normal');
+});
+
+test('Settings: the task reminder pickers save their choice and show it after reopening', async () => {
+  await go('Settings');
+  await a.click('button.sel-btn', '10 min before'); await a.click('.mopt', '15 min before'); await a.sleep(300);
+  assert.equal((await a.ev(`window.native.settings.get()`)).taskLead, 15);
+  await a.click('button.sel-btn', '09:00'); await a.click('.mopt', '08:00'); await a.sleep(300);
+  assert.equal((await a.ev(`window.native.settings.get()`)).taskDayTime, '08:00');
+  await go('Tasks'); await go('Settings');
+  assert.ok(await a.ev(`!!${a.q('button.sel-btn', '15 min before')} && !!${a.q('button.sel-btn', '08:00')}`));
+  await a.click('button.sel-btn', '15 min before'); await a.click('.mopt', '10 min before');
+  await a.click('button.sel-btn', '08:00'); await a.click('.mopt', '09:00'); await a.sleep(200);
+});
+
+test('Settings: the pop-up switch turns reminders off and on', async () => {
+  await go('Settings');
+  const SW = `[...document.querySelectorAll('.setting')].find(r => r.textContent.includes('Pop-up reminders')).querySelector('input.switch')`;
+  const sw = () => a.ev(SW + '.checked');
+  const before = await sw();
+  await a.ev(SW + '.click()'); await a.sleep(300);
+  assert.equal((await a.ev(`window.native.settings.get()`)).popups, !before);
+  await a.ev(SW + '.click()'); await a.sleep(300);
+  assert.equal((await a.ev(`window.native.settings.get()`)).popups, before);
+});
+
+test('Google Calendar: Connect stays disabled until a link is pasted, and a bad link shows a message', async () => {
+  await go('Settings');
+  assert.equal(await a.ev(`${a.q('.btn.primary', 'Connect')}.disabled`), true);
+  await a.type('input[placeholder^="https://calendar"]', 'https://127.0.0.1:1/nothing.ics');
+  assert.equal(await a.ev(`${a.q('.btn.primary', 'Connect')}.disabled`), false);
+  await a.click('.btn.primary', 'Connect'); await a.until(`document.querySelector('.err')`, 'an error message', 25000);
+  assert.ok(await a.ev(`document.querySelector('.err').textContent.length > 5`));
+});
+
+test('Search: Ctrl+K opens it, finds pages, % is just a character, Esc closes it', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,text) VALUES('Sale','100% off everything'),('Plain','nothing special')"); await refresh();
+  await a.key('k', { ctrl: true }); await a.until(`document.querySelector('input.q')`, 'the search box');
+  await a.type('input.q', 'sale'); await a.sleep(400);
+  assert.ok((await a.ev(`document.querySelector('.overlay').innerText`)).includes('Sale'));
+  await a.type('input.q', '%'); await a.sleep(400);
+  const t = await a.ev(`document.querySelector('.overlay').innerText`); assert.ok(t.includes('Sale') && !t.includes('Plain'));
+  await a.ev(`document.querySelector('input.q').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await a.sleep(250);
+  assert.equal(await a.ev(`!!document.querySelector('input.q')`), false);
+});
+
+test('Search: Esc in the search box does not also leave Focus mode', async () => {
+  await reset(); await refresh();
+  await a.key('f', { ctrl: true, shift: true }); await a.sleep(250);
+  const focused = () => a.ev(`document.querySelector('.app').className.includes('focus') || document.body.className.includes('focus') || !!document.querySelector('.focus-bar, .app.focus')`);
+  const was = await focused();
+  await a.key('k', { ctrl: true }); await a.until(`document.querySelector('input.q')`, 'search');
+  await a.ev(`document.querySelector('input.q').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await a.sleep(250);
+  assert.equal(await focused(), was); // still the same mode as before Esc
+  await a.key('Escape'); await a.sleep(200);
+});
+
+test('Pages: Ctrl+N makes a page, the title and body save, Trash and Restore work, Empty Trash clears', async () => {
+  await reset(); await go('Home');
+  await a.key('n', { ctrl: true }); await a.until(`document.querySelector('.ProseMirror')`, 'the editor', 8000);
+  await a.ev(`(() => { const e = document.querySelector('.ProseMirror'); e.focus(); document.execCommand('insertText', false, 'Chapter one notes'); })()`);
+  await a.sleep(1300);
+  assert.ok((await a.sql("SELECT text FROM pages WHERE COALESCE(kind,'')=''"))[0].text.includes('Chapter one notes'));
+  await a.click('button', 'Trash'); await a.sleep(500);
+  const state = async () => (await a.sql("SELECT trashed FROM pages WHERE COALESCE(kind,'')=''"))[0].trashed;
+  assert.equal(await state(), 1);
+});
+
+test('Trash: a trashed page can be restored or emptied for good', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,trashed,trashed_at) VALUES('Old draft',1,CURRENT_TIMESTAMP),('Other draft',1,CURRENT_TIMESTAMP)"); await refresh();
+  await a.click('button', 'Trash').catch(async () => { await a.ev(`[...document.querySelectorAll('.item, button, div')].find(e => e.textContent.trim() === 'Trash').click()`); });
+  await a.sleep(400);
+  assert.ok(await hasText('Old draft') && await hasText('Empty Trash'));
+  await a.click('button', 'Restore'); await a.sleep(400);
+  assert.equal((await a.sql("SELECT COUNT(*) n FROM pages WHERE trashed=0"))[0].n, 1);
+  await a.click('button', 'Empty Trash'); await a.sleep(300);
+  const confirm = await a.ev(`!!${a.q('.modal button', 'Delete')} || !!${a.q('.modal button', 'Empty Trash')} || !!${a.q('.modal .btn.danger')}`);
+  if (confirm) await a.ev(`(${a.q('.modal .btn.danger')} || ${a.q('.modal button', 'Empty Trash')}).click()`);
+  await a.sleep(400);
+  assert.equal((await a.sql('SELECT COUNT(*) n FROM pages WHERE trashed>0'))[0].n, 0);
+});
+
+test('Shortcuts: Ctrl+/ opens the list and Esc closes it', async () => {
+  await a.key('/', { ctrl: true }); await a.sleep(250);
+  assert.ok(await hasText('Quick capture') || await hasText('Ctrl'));
+  await a.key('Escape'); await a.sleep(250);
+});

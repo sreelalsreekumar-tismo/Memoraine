@@ -119,7 +119,7 @@ test('autosave keeps a separate "unsaved" flag, so leaving a saved page does not
 test('markdown export turns &amp; &lt; &gt; back into text and numbers ordered lists', () => {
   const p = src('src/components/PageView.tsx');
   assert.match(p, /h = unesc\(h\)/);
-  assert.match(p, /<ol/);
+  assert.match(p, /listsToMarkdown\(h\)/);
 });
 
 // ---- Escape in modals ----
@@ -177,7 +177,7 @@ test('a repeat rule we cannot expand (hourly) still shows the first event', () =
 });
 
 test('the feed size cap keeps the events nearest to today', () => {
-  assert.match(src('electron/ics.cjs'), /sort\(\(a, b\) => Math\.abs\(Date\.parse\(a\.start\) - now\)/);
+  assert.match(src('electron/ics.cjs'), /sort\(\(a, b\) => Math\.abs\(rowMs\(a\.start\) - now\)/);
 });
 
 // ---- main process ----
