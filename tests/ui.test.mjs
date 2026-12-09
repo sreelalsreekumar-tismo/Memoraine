@@ -57,3 +57,8 @@ test('database flags (stored as 0 or 1) are never used with && inside JSX, where
     if (/\{[\w.?]*\.(open|favorite|all_day|trashed|reminder|priority)\s&&/.test(line)) bad.push(`${f}:${i + 1}`);
   assert.deepEqual(bad, []);
 });
+
+test('the Tasks "Today" tab also lists tasks already finished that were due today', () => {
+  const tasks = readFileSync('src/components/Tasks.tsx', 'utf8');
+  assert.match(tasks, /filter === 'today' \? !!t\.due && \(t\.status === 'done' \? t\.due\.slice\(0, 10\) === today/);
+});
