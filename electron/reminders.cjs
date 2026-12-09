@@ -5,14 +5,16 @@ const WINDOW = 5 * 60000; // still fire if we are up to 5 min late (e.g. after w
 const DAY_TIMES = ['06:00', '07:00', '08:00', '09:00', '10:00', '12:00']; // when a task with only a date reminds you
 const TASK_LEADS = [0, 5, 10, 15, 30]; // minutes before a task's due time that its pop-up can appear
 
+const dimOf = d => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 function occursToday(e, d) {
   const s = new Date(e.start.slice(0, 10) + 'T00:00:00');
   if (e.start.slice(0, 10) === iso(d)) return true;
   if (!e.repeat || d < s) return false;
   if (e.repeat === 'daily') return true;
   if (e.repeat === 'weekly') return d.getDay() === s.getDay();
-  if (e.repeat === 'monthly') return d.getDate() === s.getDate();
-  if (e.repeat === 'yearly') return d.getDate() === s.getDate() && d.getMonth() === s.getMonth();
+  const day = Math.min(s.getDate(), dimOf(d)); // a 31st event lands on the last day of shorter months
+  if (e.repeat === 'monthly') return d.getDate() === day;
+  if (e.repeat === 'yearly') return d.getDate() === day && d.getMonth() === s.getMonth();
   return false;
 }
 

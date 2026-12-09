@@ -120,11 +120,12 @@ function TaskEditor({ task, close }: { task: Task; close: () => void }) {
   const setTime = (tm: string) => setT({ ...t, due: date ? date + (tm ? 'T' + tm : '') : '' });
   async function save() {
     if (!t.title.trim()) return;
-    await db.run('UPDATE tasks SET title=?, notes=?, due=?, priority=?, repeat=?, status=? WHERE id=?',
+    const moved = (t.due || '').slice(0, 10) !== (task.due || '').slice(0, 10) || t.repeat !== task.repeat; // a new date or repeat starts a new series
+    await db.run('UPDATE tasks SET title=?, notes=?, due=?, priority=?, repeat=?, status=?' + (moved ? ", anchor=''" : '') + ' WHERE id=?',
       [t.title.trim(), t.notes, t.due || null, t.priority, t.repeat, t.status, t.id]);
     // finishing a repeating task from here behaves like ticking it: queue the next one
     if (task.status !== 'done' && t.status === 'done' && t.repeat && t.due)
-      await queueNext({ ...t, title: t.title.trim() });
+      await queueNext({ ...t, title: t.title.trim(), anchor: moved ? '' : t.anchor });
     close();
   }
   return (

@@ -125,7 +125,7 @@ function expand(events, from, to) {
     const lim = ev.rrule.UNTIL ? parseDt(ev.rrule.UNTIL, {}) : null;
     const limMs = lim ? (lim.date ? Date.UTC(lim.y, lim.m - 1, lim.d, 23, 59) : instant(lim.y, lim.m, lim.d, lim.h, lim.mi, lim.utc, lim.tz)) : Infinity;
     const stop = o => (count && n >= count) || Date.UTC(o.y, o.m - 1, o.d) - DAY > to || (lim && (lim.date ? dateKey(o) > dateKey(lim) : instant(o.y, o.m, o.d, s.h ?? 0, s.mi ?? 0, s.utc, s.tz) > limMs));
-    if (!['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(ev.rrule.FREQ)) { emit({ y: s.y, m: s.m, d: s.d }); continue; } // a repeat we cannot expand (e.g. hourly): at least show the first one
+    if (!['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(ev.rrule.FREQ)) { if (!ex.has(allDay ? dateKey(s) : String(instant(s.y, s.m, s.d, s.h, s.mi, s.utc, s.tz)))) emit({ y: s.y, m: s.m, d: s.d }); continue; } // a repeat we cannot expand (e.g. hourly): at least show the first one
     for (const o of dates(ev, stop, from)) {
       n++;
       const k = allDay ? dateKey(o) : String(instant(o.y, o.m, o.d, s.h, s.mi, s.utc, s.tz));
@@ -135,6 +135,8 @@ function expand(events, from, to) {
   }
   return rows;
 }
+
+const rowMs = start => new Date(start.length === 10 ? start + 'T00:00:00' : start).getTime(); // a date alone is local midnight, like a timed row
 
 /* ---------- sync ---------- */
 function create({ file, getDb, onChange }) {
@@ -156,7 +158,7 @@ function create({ file, getDb, onChange }) {
       const text = await res.text();
       if (!text.includes('BEGIN:VCALENDAR')) throw new Error('That address is not an iCal calendar feed');
       if (mine !== gen) return status(); // the feed was replaced or removed while we were fetching: drop this result
-      const now = Date.now(), rows = expand(parseIcs(text), now - 31 * DAY, now + 400 * DAY).sort((a, b) => Math.abs(Date.parse(a.start) - now) - Math.abs(Date.parse(b.start) - now)).slice(0, 5000); // if the feed is huge, keep what is nearest to today
+      const now = Date.now(), rows = expand(parseIcs(text), now - 31 * DAY, now + 400 * DAY).sort((a, b) => Math.abs(rowMs(a.start) - now) - Math.abs(rowMs(b.start) - now)).slice(0, 5000).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)); // if the feed is huge keep what is nearest to today, then back in date order
       const db = getDb();
       db.exec('BEGIN');
       try {

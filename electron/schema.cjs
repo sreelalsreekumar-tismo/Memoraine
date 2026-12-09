@@ -21,6 +21,7 @@ function migrate(db) {
   for (let i = 0; i < 50; i++) if (!Number(db.prepare('UPDATE pages SET trashed=2 WHERE trashed=0 AND parent_id IN (SELECT id FROM pages WHERE trashed>0)').run().changes)) break;
   const addColumn = (table, col) => { try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`); } catch { /* column already there */ } };
   addColumn('events', "ext TEXT DEFAULT ''");
+  addColumn('tasks', "anchor TEXT DEFAULT ''"); // the day a repeating task series started on (so a monthly one on the 31st returns to the 31st)
   // daily notes are pages with kind='daily' and a day; one per day, hidden from the page lists
   addColumn('pages', "kind TEXT DEFAULT ''");
   addColumn('pages', 'day TEXT');

@@ -19,27 +19,31 @@ function toHtml(md) {
   return out.join('');
 }
 
-function addMonths(d, n) { // month-end safe: Jan 31 + 1 month is Feb 28, not Mar 3
-  const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n);
+function addMonths(d, n, day = d.getDate()) { // month-end safe: Jan 31 + 1 month is Feb 28, not Mar 3. `day` is the day the series started on, so it returns to the 31st afterwards.
+  d.setDate(1); d.setMonth(d.getMonth() + n);
   d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
 }
-const nextRepeat = (date, repeat) => {
-  const d = new Date(date.slice(0, 10) + 'T00:00:00');
+const nextRepeat = (date, repeat, anchor) => {
+  const d = new Date(date.slice(0, 10) + 'T00:00:00'), day = anchor && /^\d{4}-\d{2}-\d{2}/.test(anchor) ? +anchor.slice(8, 10) : d.getDate();
   if (repeat === 'daily') d.setDate(d.getDate() + 1);
   else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
-  else if (repeat === 'monthly') addMonths(d, 1);
-  else if (repeat === 'yearly') addMonths(d, 12);
+  else if (repeat === 'monthly') addMonths(d, 1, day);
+  else if (repeat === 'yearly') addMonths(d, 12, day);
   return iso(d) + date.slice(10);
 };
+const dimOf = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+/** The last day an event covers: an end at exactly 00:00 belongs to the day before. */
+const lastDay = (e) => { const d = e.end.slice(0, 10); if (e.end.slice(11, 16) !== '00:00') return d; const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - 1); return iso(x); };
 const occurs = (e, d) => {
   const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
   if (e.start.slice(0, 10) === k) return true;
-  if (!e.repeat && e.end && !e.all_day && e.end.length >= 10 && k > e.start.slice(0, 10) && k <= e.end.slice(0, 10)) return true; // multi-day event
+  if (!e.repeat && e.end && !e.all_day && e.end.length >= 10 && k > e.start.slice(0, 10) && k <= lastDay(e)) return true; // multi-day event
   if (!e.repeat || d < s) return false;
   if (e.repeat === 'daily') return true;
   if (e.repeat === 'weekly') return d.getDay() === s.getDay();
-  if (e.repeat === 'monthly') return d.getDate() === s.getDate();
-  if (e.repeat === 'yearly') return d.getDate() === s.getDate() && d.getMonth() === s.getMonth();
+  const day = Math.min(s.getDate(), dimOf(d)); // a 31st event lands on the last day of shorter months
+  if (e.repeat === 'monthly') return d.getDate() === day;
+  if (e.repeat === 'yearly') return d.getDate() === day && d.getMonth() === s.getMonth();
   return false;
 };
 const realDay = d => { const [y, m, dd] = d.split('-').map(Number), t = new Date(Date.UTC(y, m - 1, dd)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === dd; };
@@ -139,9 +143,9 @@ function create(db) {
       run("UPDATE tasks SET status='done' WHERE id=?", [id]);
       let next = null;
       if (t.repeat && t.due) {
-        const due = nextRepeat(t.due, t.repeat);
+        const anchor = t.anchor || t.due.slice(0, 10), due = nextRepeat(t.due, t.repeat, anchor);
         const dup = one("SELECT id FROM tasks WHERE title=? AND due=? AND repeat=? AND status!='done'", [t.title, due, t.repeat]);
-        next = dup ? dup.id : run('INSERT INTO tasks(title,notes,due,priority,repeat) VALUES(?,?,?,?,?)', [t.title, t.notes ?? '', due, t.priority, t.repeat]).id;
+        next = dup ? dup.id : run('INSERT INTO tasks(title,notes,due,priority,repeat,anchor) VALUES(?,?,?,?,?,?)', [t.title, t.notes ?? '', due, t.priority, t.repeat, anchor]).id;
       }
       return { id, done: true, next_task_id: next };
     },
