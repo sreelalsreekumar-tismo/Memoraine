@@ -10,8 +10,7 @@
     "start": "npm run build && electron .",
     "electron:dev": "electron .",
     "dist": "npm run build && electron-builder --win",
-    "test": "node --test tests/",
-    "screenshots": "npm run build && electron scripts/screenshots.cjs"
+    "test": "node --test tests/"
   },
   "build": {
     "appId": "local.memoraine.app",
