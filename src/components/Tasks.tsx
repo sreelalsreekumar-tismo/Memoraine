@@ -47,7 +47,8 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
     // (the board needs the Done column too)
     filter === 'all' ? mode === 'board' || t.status !== 'done' :
     filter === 'done' ? t.status === 'done' :
-    filter === 'today' ? t.status !== 'done' && !!t.due && t.due.slice(0, 10) <= today :
+    // Today = what is overdue or due today, plus what you already finished that was due today
+    filter === 'today' ? !!t.due && (t.status === 'done' ? t.due.slice(0, 10) === today : t.due.slice(0, 10) <= today) :
     t.status !== 'done' && !!t.due && t.due.slice(0, 10) > today);
   const open = tasks.filter(t => t.status !== 'done').length;
 
