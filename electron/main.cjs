@@ -57,8 +57,24 @@ ipcMain.handle('app:setTheme', (_e, t) => {
 });
 ipcMain.handle('mcp:info', () => ({ script: path.join(__dirname, 'mcp.cjs'), exe: process.execPath, packaged: app.isPackaged }));
 const LOGIN = { args: ['--hidden'] }; // Windows compares the start-up arguments too, so read the setting back with the same ones
+// Earlier versions registered the start-up entry as "electron.app.Memoraine"; the current name is the app id. A leftover old entry kept starting the app after
+// the switch was turned off, so every change removes it first (and keeps the choice the user had made).
+const LEGACY_LOGIN = 'electron.app.Memoraine';
+function dropLegacyAutostart() {
+  if (!app.isPackaged) return false; // never touch the registry from a development run
+  try {
+    const was = app.getLoginItemSettings({ name: LEGACY_LOGIN, args: ['--hidden'] }).openAtLogin;
+    app.setLoginItemSettings({ openAtLogin: false, name: LEGACY_LOGIN });
+    return was;
+  } catch { return false; }
+}
+function setAutostart(on) {
+  dropLegacyAutostart();
+  app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] });
+  return app.getLoginItemSettings(LOGIN).openAtLogin;
+}
 ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings(LOGIN).openAtLogin);
-ipcMain.handle('app:setAutostart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return app.getLoginItemSettings(LOGIN).openAtLogin; });
+ipcMain.handle('app:setAutostart', (_e, on) => setAutostart(on));
 ipcMain.handle('toast:show', (_e, t) => { showToast({ color: '#2f7f73', icon: '🔔', ...t }); });
 
 function showMain(view) {
@@ -183,7 +199,7 @@ function createTray() {
     { label: 'Test notification', click: () => showToast({ title: 'Team stand-up', sub: 'Starts in 5 min · 10:00', color: '#2383e2', icon: '📅' }) },
     { type: 'separator' },
     { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(LOGIN).openAtLogin,
-      click: i => { app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }); } },
+      click: i => { i.checked = setAutostart(i.checked); } },
     { type: 'separator' },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } },
   ]);
@@ -198,6 +214,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => showMain());
   app.whenReady().then(() => {
+    if (dropLegacyAutostart()) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); // upgrade from the old start-up entry without losing the choice
     initDb(); Menu.setApplicationMenu(null);
     createWindow(); createTray();
     if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');

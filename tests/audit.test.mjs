@@ -203,3 +203,11 @@ test('a timed event or task is still quiet once its few minutes are over', () =>
   db.prepare("INSERT INTO tasks(title,due) VALUES('Call',?)").run(D + 'T09:00');
   assert.deepEqual(check(db, at('14:30'), new Set()), []);
 });
+
+test('the Start with Windows switch removes the old start-up entry, so turning it off really stops the app starting', () => {
+  const m = src('electron/main.cjs');
+  assert.match(m, /LEGACY_LOGIN = 'electron\.app\.Memoraine'/);
+  assert.match(m, /function setAutostart\(on\) \{\n  dropLegacyAutostart\(\);/);
+  assert.match(m, /i\.checked = setAutostart\(i\.checked\)/); // the tray menu uses the same path
+  assert.match(m, /if \(!app\.isPackaged\) return false/); // a development run never edits the registry
+});
