@@ -20,7 +20,7 @@ function start(db, notify) {
       const now = new Date(), today = iso(now);
       for (const k of fired) if (!k.endsWith(today)) fired.delete(k); // forget old days
       for (const e of db().prepare('SELECT * FROM events').all()) {
-        if (!occursToday(e, now)) continue;
+        if (e.reminder < 0 || !occursToday(e, now)) continue; // -1 = this event has reminders turned off
         const time = e.all_day ? '09:00' : (e.start.slice(11, 16) || '09:00');
         const at = new Date(`${today}T${time}:00`);
         const trigger = at.getTime() - (e.all_day ? 0 : e.reminder) * 60000;

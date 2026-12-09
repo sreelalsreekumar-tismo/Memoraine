@@ -80,7 +80,7 @@ export default function Calendar() {
             <div className="frow"><span>Repeat</span><Select value={edit.repeat ?? ''} onChange={v => setEdit({ ...edit, repeat: v })}
               options={[{ value: '', label: 'Never' }, { value: 'daily', label: 'Every day' }, { value: 'weekly', label: 'Every week' }, { value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Every year' }]} /></div>
             <div className="frow"><span>Remind</span><Select value={edit.reminder ?? 10} onChange={v => setEdit({ ...edit, reminder: v })}
-              options={[0, 5, 10, 15, 30, 60].map(m => ({ value: m, label: m ? m + ' min before' : 'At start' }))} /></div>
+              options={[-1, 0, 5, 10, 15, 30, 60].map(m => ({ value: m, label: m < 0 ? 'No reminder' : m ? m + ' min before' : 'At start' }))} /></div>
             <div className="colors">{COLORS.map(c => <span key={c} className={edit.color === c ? 'sel' : ''} style={{ background: c }} onClick={() => setEdit({ ...edit, color: c })} />)}</div>
             <div className="addrow">
               {edit.id && <button className="btn danger" onClick={async () => { await db.run('DELETE FROM events WHERE id=?', [edit.id]); setEdit(null); load(); }}>Delete</button>}

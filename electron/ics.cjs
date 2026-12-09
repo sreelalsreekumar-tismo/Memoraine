@@ -177,7 +177,7 @@ function create({ file, getDb, onChange }) {
     },
     /** How many minutes before a Google event the pop-up appears. Applies to events already synced and to future syncs. */
     setReminder(min) {
-      if (![0, 5, 10, 15, 30].includes(min)) return status();
+      if (![-1, 0, 5, 10, 15, 30].includes(min)) return status(); // -1 = no pop-up
       state.reminder = min; save();
       getDb().prepare("UPDATE events SET reminder=? WHERE ext='ics'").run(min);
       return status();
