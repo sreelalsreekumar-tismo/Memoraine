@@ -69,6 +69,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const day = page?.kind === 'daily' ? page.day ?? null : null; // set when this page is a daily note
   const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
   const timer = useRef<any>(null);
+  const known = useRef(''); // the content stored in the database as this editor last saw it, to notice changes made elsewhere (quick capture, Claude Code)
   const titleRef = useRef(''); const iconRef = useRef('');
   const menuRef = useRef<{ items: Cmd[]; sel: number } | null>(null);
   const pickRef = useRef<(c: Cmd) => void>(() => {});
@@ -130,13 +131,26 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
     return onPageChanged(changed => {
       if (changed !== id) return;
       clearTimeout(timer.current); timer.current = null;
-      db.all('SELECT content FROM pages WHERE id=?', [id]).then(r => { if (r[0]) editor.commands.setContent(r[0].content || '', { emitUpdate: false }); });
+      db.all('SELECT content FROM pages WHERE id=?', [id]).then(r => { if (r[0]) { known.current = r[0].content || ''; editor.commands.setContent(known.current, { emitUpdate: false }); } });
     });
   }, [id, editor]);
+  /** If the stored page changed behind the editor's back, take that change in. Text added at the end is merged with what is being typed; anything else replaces the editor's copy. */
+  async function absorb() {
+    if (!editor) return;
+    const r = await db.all('SELECT content FROM pages WHERE id=?', [id]);
+    const now: string = r[0]?.content ?? '';
+    if (!r[0] || now === known.current) return;
+    const added = now.startsWith(known.current) ? now.slice(known.current.length) : null;
+    const pending = !!timer.current;
+    known.current = now;
+    if (added !== null && pending) editor.commands.insertContentAt(editor.state.doc.content.size, added);
+    else { clearTimeout(timer.current); timer.current = null; editor.commands.setContent(now, { emitUpdate: false }); }
+  }
+  useEffect(() => { window.addEventListener('focus', absorb); return () => window.removeEventListener('focus', absorb); }); // runs again each render so it uses the current editor
   useEffect(() => {
     db.all('SELECT * FROM pages WHERE id=?', [id]).then(r => {
       const p = r[0] as Page | undefined; if (!p) return;
-      setPage(p); setTitle(p.title); setIcon(p.icon); titleRef.current = p.title; iconRef.current = p.icon;
+      setPage(p); setTitle(p.title); setIcon(p.icon); titleRef.current = p.title; iconRef.current = p.icon; known.current = p.content || '';
       editor?.commands.setContent(p.content || '', { emitUpdate: false });
     });
     return () => { clearTimeout(timer.current); };
@@ -146,8 +160,11 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   function schedule() { clearTimeout(timer.current); timer.current = setTimeout(save, 500); }
   async function save() {
     if (!editor) return;
+    await absorb(); // never write over a change made elsewhere
+    const html = editor.getHTML();
     await db.run('UPDATE pages SET title=?, icon=?, content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?',
-      [titleRef.current, iconRef.current, editor.getHTML(), editor.getText(), id]);
+      [titleRef.current, iconRef.current, html, editor.getText(), id]);
+    known.current = html;
     reload();
   }
   useEffect(() => () => { if (timer.current) { clearTimeout(timer.current); save(); } }, [editor]); // flush on leave

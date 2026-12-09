@@ -135,19 +135,23 @@ function expand(events, from, to) {
 /* ---------- sync ---------- */
 function create({ file, getDb, onChange }) {
   const EMPTY = { url: '', last: '', count: 0, error: '' };
-  let state = { ...EMPTY, reminder: 10 }, timer = null, busy = false, signature = '';
+  let state = { ...EMPTY, reminder: 10 }, timer = null, running = null, gen = 0, signature = ''; // gen changes whenever the feed is replaced or removed, so an older fetch can tell it is out of date
   try { state = { ...state, ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; } catch { /* first run */ }
   const save = () => fs.writeFileSync(file(), JSON.stringify(state));
   const status = () => ({ connected: !!state.url, last: state.last, count: state.count, error: state.error, reminder: state.reminder });
 
-  async function sync() {
-    if (!state.url || busy) return status();
-    busy = true;
+  function sync() {
+    if (!state.url) return Promise.resolve(status());
+    return running ??= doSync().finally(() => { running = null; });
+  }
+  async function doSync() {
+    const mine = gen;
     try {
       const res = await fetch(state.url.replace(/^webcal:/i, 'https:'), { signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error('The calendar address answered with error ' + res.status);
       const text = await res.text();
       if (!text.includes('BEGIN:VCALENDAR')) throw new Error('That address is not an iCal calendar feed');
+      if (mine !== gen) return status(); // the feed was replaced or removed while we were fetching: drop this result
       const now = Date.now(), rows = expand(parseIcs(text), now - 31 * DAY, now + 400 * DAY).slice(0, 5000);
       const db = getDb();
       db.exec('BEGIN');
@@ -161,8 +165,9 @@ function create({ file, getDb, onChange }) {
       state.last = new Date().toISOString(); state.count = rows.length; state.error = ''; save();
       if (changed) onChange(); // do not make the app reload every 15 minutes for an identical calendar
     } catch (e) {
+      if (mine !== gen) return status();
       state.error = (e && e.name === 'TimeoutError') ? 'The calendar did not answer in time' : String((e && e.message) || e); save();
-    } finally { busy = false; }
+    }
     return status();
   }
   return {
@@ -170,9 +175,10 @@ function create({ file, getDb, onChange }) {
     async set(url) {
       url = String(url || '').trim();
       if (!/^(https?|webcal):\/\//i.test(url)) return { ...status(), error: 'Paste the full address, starting with https://' };
+      gen++; if (running) await running; // let an older fetch finish (its result is dropped) so the new address really gets fetched
       const prev = { ...state }; state = { ...EMPTY, url, reminder: prev.reminder }; signature = '';
       const s = await sync();
-      if (s.error) { state = prev; save(); return { ...status(), error: s.error }; } // keep the previous setup if the new one fails
+      if (s.error) { gen++; state = prev; save(); return { ...status(), error: s.error }; } // keep the previous setup if the new one fails
       return s;
     },
     /** How many minutes before a Google event the pop-up appears. Applies to events already synced and to future syncs. */
@@ -183,7 +189,7 @@ function create({ file, getDb, onChange }) {
       return status();
     },
     remove() {
-      state = { ...EMPTY, reminder: state.reminder }; signature = ''; save();
+      gen++; state = { ...EMPTY, reminder: state.reminder }; signature = ''; save();
       getDb().prepare("DELETE FROM events WHERE ext='ics'").run(); onChange(); return status();
     },
     start() { if (!timer) { setTimeout(sync, 5000); timer = setInterval(sync, 15 * 60000); } }, // first sync after startup has settled
