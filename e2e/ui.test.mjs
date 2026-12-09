@@ -277,3 +277,11 @@ test('Tasks: the page opens on the Today tab, and a task added from another tab 
   assert.equal(await a.ev(`document.querySelector('.seg button.on').textContent`), 'All');
   assert.ok((await doc()).includes('Loose end'));
 });
+
+test('Notes show no spell-check underlines: the editor is marked spellcheck=false', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,text,content) VALUES('Names','Richo fi70f','<p>Richo fi70f</p>')"); await refresh();
+  await a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'Names').click()`);
+  await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
+  assert.equal(await a.ev(`document.querySelector('.ProseMirror').spellcheck`), false);
+  assert.equal(await a.ev(`document.querySelector('.ProseMirror').getAttribute('spellcheck')`), 'false');
+});
