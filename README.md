@@ -60,6 +60,7 @@ Tasks have due dates, priorities and repeats, and can be viewed as a **list** or
 
 ### Never miss a thing
 - **Pop-up reminders** appear on the screen you are using, even when Memoraine is closed to the tray and another program is in front. Turn them on or off in Settings.
+- **Tasks with a time** remind you like Google Calendar does: pick a date and a time when adding a task and a pop-up shows 10 minutes before (change this in Settings). A task with only a date reminds you at 9:00 that day (you can change that time in Settings too).
 - **Quick capture:** press `Ctrl Alt N` in any program, type, and press Enter. It saves a task (with an optional due date), or press Tab to switch to a note, which is added to your *Inbox* page.
 - **Start with Windows** keeps reminders running in the background.
 
@@ -101,7 +102,7 @@ Open **Settings** from the side bar (or `Ctrl ,`). Changes apply at once.
 | --- | --- |
 | **Appearance** | Theme (Light, Evening, or Auto, which switches to Evening after 7 PM), editor font (Serif or Sans), text size (Small, Medium, Large), page width (Narrow, Normal, Wide, Full) and labels under the side bar icons |
 | **Wellbeing** | An eye-rest reminder every 20 minutes (look at something 20 feet away for 20 seconds) |
-| **Reminders** | Pop-up reminders on or off. Also available from the tray menu |
+| **Reminders** | Pop-up reminders on or off (also in the tray menu), and how early a task with a time reminds you (at the time, or 5, 10, 15 or 30 minutes before), and the time of day a date-only task reminds you (default 9:00) |
 | **Google Calendar** | Connect, update now, disconnect, and how early Google events remind you |
 | **Claude Code** | The command that lets Claude work with your notes (see [Use it from Claude](#use-it-from-claude)) |
 | **System** | Start with Windows, so reminders run in the background |

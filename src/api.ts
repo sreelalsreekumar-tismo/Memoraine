@@ -1,10 +1,11 @@
+export type AppSettings = { popups: boolean; taskLead: number; taskDayTime: string };
 export type IcsStatus = { connected: boolean; last: string; count: number; error: string; reminder: number };
 declare global { interface Window { native: {
   all: (sql: string, p?: any[]) => Promise<any[]>;
   run: (sql: string, p?: any[]) => Promise<{ changes: number; id: number }>;
   save: (name: string, data: string) => Promise<boolean>;
   onNavigate: (cb: (v: string) => void) => void;
-  settings: { get: () => Promise<{ popups: boolean }>; set: (patch: { popups?: boolean }) => Promise<{ popups: boolean }> };
+  settings: { get: () => Promise<AppSettings>; set: (patch: Partial<AppSettings>) => Promise<AppSettings> };
   ics: { status: () => Promise<IcsStatus>; set: (url: string) => Promise<IcsStatus>; sync: () => Promise<IcsStatus>; remove: () => Promise<IcsStatus>; setReminder: (min: number) => Promise<IcsStatus> };
   onDataChanged: (cb: (pageId?: number) => void) => () => void;
   setTheme: (t: 'light' | 'dark') => Promise<void>;

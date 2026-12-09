@@ -18,7 +18,7 @@ function hl(text: string, q: string) {
 
 export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) {
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [title, setTitle] = useState(''); const [due, setDue] = useState(''); const [pri, setPri] = useState(0); const [rep, setRep] = useState('');
+  const [title, setTitle] = useState(''); const [due, setDue] = useState(''); const [time, setTime] = useState(''); const [pri, setPri] = useState(0); const [rep, setRep] = useState('');
   const [filter, setFilter] = useState<'all' | 'today' | 'upcoming' | 'done'>('all');
   const [mode, setModeState] = useState<'list' | 'board'>(() => { try { return localStorage.getItem('memoraine.tasksView') === 'board' ? 'board' : 'list'; } catch { return 'list'; } });
   const setMode = (m: 'list' | 'board') => { setModeState(m); try { localStorage.setItem('memoraine.tasksView', m); } catch { /* storage unavailable: just do not remember */ } };
@@ -36,8 +36,8 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
 
   async function add() {
     if (!title.trim()) return;
-    await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [title.trim(), due || null, pri, rep]);
-    setTitle(''); setDue(''); setPri(0); setRep('');
+    await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [title.trim(), due ? due + (time ? 'T' + time : '') : null, pri, rep]);
+    setTitle(''); setDue(''); setTime(''); setPri(0); setRep('');
   }
   const toggle = (t: Task) => toggleTask(t);
   // a search looks through every task (open and done); without one the tabs filter as usual
@@ -74,7 +74,8 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
       <p className="muted" style={{ margin: 0 }}>{open} open · {tasks.length - open} completed</p>
       <div className="addbar">
         <input className="grow" placeholder="Add a task and press Enter…" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} />
-        <DatePicker value={due} onChange={setDue} placeholder="Due date" />
+        <DatePicker value={due} onChange={d => { setDue(d); if (!d) setTime(''); }} placeholder="Due date" />
+        <Select value={time} options={timeOptions(time || undefined, true)} onChange={setTime} disabled={!due} placeholder="Time" className="w120" />
         <Select value={pri} options={PRI_OPTS} onChange={setPri} className="w150" />
         <Select value={rep} options={REPEAT_OPTS} onChange={setRep} className="w140" />
         <button className="btn primary" onClick={add}><Icon name="plus" size={15} />Add</button>

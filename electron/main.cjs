@@ -96,7 +96,7 @@ function showToast({ title, sub, color, icon }) {
   });
   t.setAlwaysOnTop(true, 'screen-saver');
   toasts.push(t); layoutToasts();
-  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS) } });
+  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
   t.once('ready-to-show', () => t.showInactive());
   const close = () => { if (!t.isDestroyed()) t.destroy(); };
   t.on('closed', () => { const i = toasts.indexOf(t); if (i >= 0) toasts.splice(i, 1); layoutToasts(); });
@@ -105,9 +105,13 @@ function showToast({ title, sub, color, icon }) {
 /** Small settings the main process itself needs (the renderer keeps its look-and-feel prefs in localStorage). */
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
-  try { return { popups: true, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return { popups: true }; }
+  const defaults = { popups: true, taskLead: 10, taskDayTime: '09:00' };
+  try { return { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return defaults; }
 }
-function saveSettings(patch) { const s = { ...loadSettings(), ...patch }; fs.writeFileSync(settingsFile(), JSON.stringify(s)); return s; }
+function saveSettings(patch) {
+  if (patch.taskLead !== undefined && !reminders.TASK_LEADS.includes(patch.taskLead)) delete patch.taskLead; // only the offered choices
+  if (patch.taskDayTime !== undefined && !reminders.DAY_TIMES.includes(patch.taskDayTime)) delete patch.taskDayTime;
+  const s = { ...loadSettings(), ...patch }; fs.writeFileSync(settingsFile(), JSON.stringify(s)); return s; }
 ipcMain.handle('settings:get', () => loadSettings());
 ipcMain.handle('settings:set', (_e, patch) => saveSettings(patch));
 
@@ -192,7 +196,7 @@ else {
     initDb(); Menu.setApplicationMenu(null);
     createWindow(); createTray();
     if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');
-    reminders.start(() => db, t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast(t); });
+    reminders.start(() => db, t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast(t); }, () => loadSettings().taskLead, () => loadSettings().taskDayTime);
     ics.start();
     // the app can stay open in the tray for days: look for pages past their 30 days every 6 hours
     setInterval(() => { try { if (purgeTrash(db)) sendToWin('data-changed'); } catch { /* database busy, try again next time */ } }, 6 * 3600 * 1000);
