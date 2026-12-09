@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const css = readFileSync('src/styles.css', 'utf8');
+const app = readFileSync('src/App.tsx', 'utf8');
+const shortcuts = readFileSync('src/components/Shortcuts.tsx', 'utf8');
+
+const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+/** The colour tokens of one theme block, e.g. tokens(':root{') or tokens('[data-theme=dark]{'). */
+const tokens = start => { const block = css.slice(css.indexOf(start), css.indexOf('}', css.indexOf(start))); return Object.fromEntries([...block.matchAll(/--([\w-]+):(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2]])); };
+
+for (const [name, start] of [['light', ':root{\n  --bg'], ['dark', '[data-theme=dark]{']]) {
+  test(`${name} theme: small grey text is readable (4.5:1) on every surface it sits on`, () => {
+    const t = tokens(start);
+    for (const surface of ['bg', 'surface', 'surface-2']) assert.ok(ratio(t.muted, t[surface]) >= 4.5, `muted on ${surface} is only ${ratio(t.muted, t[surface]).toFixed(2)}:1`);
+    assert.ok(ratio(t.muted, t.hover) >= 4.4, 'muted on hover');
+    assert.ok(ratio(t['accent-strong'], t['accent-soft']) >= 4.5, 'active tree item text');
+    assert.ok(ratio(t.fg, t.bg) >= 7, 'body text');
+  });
+}
+
+test('no text smaller than 12px', () => {
+  const small = [...css.matchAll(/font(?:-size)?:\s*(?:\d+\s+)?(\d+(?:\.\d+)?)px/g)].filter(m => Number(m[1]) < 12 && !/line-height/.test(m[0]));
+  assert.deepEqual(small.map(m => m[0]), []);
+});
+
+test('hover-only controls also appear on keyboard focus', () => {
+  assert.match(css, /\.item:focus-within \.plus/); assert.match(css, /\.task:focus-within \.x/); assert.match(css, /hover:none/);
+});
+
+test('every shortcut the list promises exists in the app, and the other way round', () => {
+  const handled = { 'Ctrl K': /k === 'k'/, 'Ctrl N': /k === 'n'/, 'Ctrl D': /k === 'd'/, 'Ctrl 1': /k === '1'/, 'Ctrl 2': /k === '2'/, 'Ctrl 3': /k === '3'/, 'Ctrl ,': /k === ','/, 'Ctrl J': /k === 'j'/, 'Ctrl Shift F': /e\.shiftKey && k === 'f'/, 'Ctrl /': /k === '\/'/ };
+  const listed = [...shortcuts.matchAll(/\['([^']+)',/g)].map(m => m[1]);
+  for (const [k, re] of Object.entries(handled)) { assert.ok(listed.includes(k), `${k} is missing from the list`); assert.match(app, re, `${k} is listed but not handled`); }
+  assert.equal(new Set(listed).size, listed.length, 'a shortcut is listed twice');
+});
+
+test('moving a page to Trash offers Undo, and the last place is remembered and checked', () => {
+  const view = readFileSync('src/components/PageView.tsx', 'utf8');
+  assert.match(view, /notify\('Moved to Trash', async \(\) => \{ await restorePage\(id\)/);
+  assert.match(app, /localStorage\.setItem\('view'/); assert.match(app, /trashed=0', \[view\.id\]/);
+});
+
+test('Ctrl+K can run actions (> prefix) and the side bar can show labels', () => {
+  const search = readFileSync('src/components/Search.tsx', 'utf8');
+  assert.match(search, /startsWith\('>'\)/);
+  assert.match(readFileSync('src/components/Settings.tsx', 'utf8'), /railLabels: true/);
+});

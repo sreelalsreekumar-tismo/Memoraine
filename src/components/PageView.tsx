@@ -13,7 +13,7 @@ import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
-import { db, Page, Section, movePageToSection, Ev, Task, graphemes, trashPage, onPageChanged, openDailyNote, dayLabel, iso, addDays, occurs } from '../api';
+import { db, restorePage, Page, Section, movePageToSection, Ev, Task, graphemes, trashPage, onPageChanged, openDailyNote, dayLabel, iso, addDays, occurs } from '../api';
 import Confirm from './Confirm';
 import { Select } from './Pickers';
 import { imageToDataUrl } from '../images';
@@ -56,7 +56,7 @@ function findActionItems(ed: any): ActionItem[] {
 }
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-export default function PageView({ id, pages, sections, reload, setView, newPage }: { id: number; pages: Page[]; sections: Section[]; reload: () => void; setView: (v: View) => void; newPage: (p: number | null) => void }) {
+export default function PageView({ id, pages, sections, reload, setView, newPage, notify }: { notify: (text: string, undo?: () => void) => void; id: number; pages: Page[]; sections: Section[]; reload: () => void; setView: (v: View) => void; newPage: (p: number | null) => void }) {
   const [page, setPage] = useState<Page | null>(null);
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState('');
@@ -257,7 +257,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
         {actionItems.length > 0 && <button className="btn ghost accent" onClick={() => setShowActions(true)}><Icon name="tasks" size={15} />Action items to Tasks ({actionItems.length})</button>}
         <button className="btn ghost" onClick={exportMd}><Icon name="download" size={15} />Export</button>
         {day ? <button className="btn ghost danger" onClick={() => setConfirmDel(true)}><Icon name="trash" size={15} />Delete note</button>
-          : <button className="btn ghost danger" onClick={async () => { await trashPage(id); await reload(); setView({ kind: 'home' }); }}><Icon name="trash" size={15} />Trash</button>}
+          : <button className="btn ghost danger" onClick={async () => { await trashPage(id); await reload(); setView({ kind: 'home' }); notify('Moved to Trash', async () => { await restorePage(id); await reload(); setView({ kind: 'page', id }); }); }}><Icon name="trash" size={15} />Trash</button>}
       </div>
       {!day && <div className="icon-wrap">
         <button className={'icon-btn' + (icon ? '' : ' empty')} title="Change icon" onClick={() => setPicker(p => !p)}>{icon || <span className="ph">☺ Add icon</span>}</button>

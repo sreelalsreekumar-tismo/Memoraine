@@ -7,6 +7,12 @@ import { Icon } from './Icons';
 
 type Props = { pages: Page[]; sections: Section[]; reload: () => void; view: View; setView: (v: View) => void; newPage: (p: number | null, section?: number | null) => void; width?: number };
 
+/** A small icon button that is reachable with Tab, announced by screen readers, and works with Enter or Space. */
+function Act({ label, onClick, children }: { label: string; onClick: (e: React.SyntheticEvent<HTMLElement>) => void; children: React.ReactNode }) {
+  return <span className="plus" role="button" tabIndex={0} aria-label={label} title={label} onClick={e => { e.stopPropagation(); onClick(e); }}
+    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onClick(e); } }}>{children}</span>;
+}
+
 export default function PageTree(p: Props) {
   const live = p.pages.filter(x => !x.trashed);
   const favs = live.filter(x => x.favorite);
@@ -41,7 +47,8 @@ export default function PageTree(p: Props) {
         const mine = roots.filter(x => x.section_id === s.id);
         return (
           <div key={s.id} className={'section' + (dropOn === s.id ? ' drop' : '')} data-section={s.name}>
-            <div className="shead" onDragOver={e => over(e, s.id)} onDragLeave={() => setDropOn(null)} onDrop={e => drop(e, s.id)}
+            <div className="shead" role="button" tabIndex={0} aria-expanded={!!s.open} aria-label={s.name + ' section'} onDragOver={e => over(e, s.id)} onDragLeave={() => setDropOn(null)} onDrop={e => drop(e, s.id)}
+              onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSectionOpen(s.id, !s.open).then(p.reload); } }}
               onClick={() => naming !== s.id && setSectionOpen(s.id, !s.open).then(p.reload)}>
               <span className={'caret' + (s.open ? ' open' : '')}><Icon name="chevron" size={13} /></span>
               {naming === s.id
@@ -49,9 +56,9 @@ export default function PageTree(p: Props) {
                     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = s.name; e.currentTarget.blur(); } }} />
                 : <span className="grow slabel">{s.name}</span>}
               <span className="count">{mine.length || ''}</span>
-              <span className="plus" title="Rename section" onClick={e => { e.stopPropagation(); setNaming(s.id); }}><Icon name="edit" size={14} /></span>
-              <span className="plus" title="Delete section" onClick={e => { e.stopPropagation(); setRemoving(s); }}><Icon name="trash" size={14} /></span>
-              <span className="plus" title="New page in this section" onClick={e => { e.stopPropagation(); if (!s.open) setSectionOpen(s.id, true); p.newPage(null, s.id); }}><Icon name="plus" size={15} /></span>
+              <Act label="Rename section" onClick={e => { setNaming(s.id); }}><Icon name="edit" size={14} /></Act>
+              <Act label="Delete section" onClick={e => { setRemoving(s); }}><Icon name="trash" size={14} /></Act>
+              <Act label="New page in this section" onClick={e => { if (!s.open) setSectionOpen(s.id, true); p.newPage(null, s.id); }}><Icon name="plus" size={15} /></Act>
             </div>
             {s.open && (mine.length ? mine.map(x => <Node key={x.id} page={x} all={live} {...p} depth={1} />)
               : <div className="muted sempty">Empty. Drag a page here or press +</div>)}
@@ -62,8 +69,8 @@ export default function PageTree(p: Props) {
           onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = ''; e.currentTarget.blur(); } }} /></div>}
       <h2 onDragOver={e => p.sections.length && over(e, 'none')} onDragLeave={() => setDropOn(null)} onDrop={e => drop(e, null)} className={dropOn === 'none' ? 'drop' : ''}>
         <span className="grow">Pages</span>
-        <span className="plus" title="New section" onClick={() => setNaming('new')}><Icon name="folder" size={15} /></span>
-        <span className="plus" title="New page (Ctrl+N)" onClick={() => p.newPage(null)}><Icon name="plus" size={15} /></span></h2>
+        <Act label="New section" onClick={() => setNaming('new')}><Icon name="folder" size={15} /></Act>
+        <Act label="New page (Ctrl+N)" onClick={() => p.newPage(null)}><Icon name="plus" size={15} /></Act></h2>
       <div className={'looseZone' + (dropOn === 'none' ? ' drop' : '')} onDragOver={e => over(e, 'none')} onDragLeave={() => setDropOn(null)} onDrop={e => drop(e, null)}>
         {loose.map(x => <Node key={x.id} page={x} all={live} {...p} depth={0} />)}
         {loose.length === 0 && p.sections.length > 0 && <div className="muted sempty">Drag a page here, or use its folder button, to take it out of a section.</div>}
@@ -88,13 +95,17 @@ function Node({ page, all, depth, ...p }: Props & { page: Page; all: Page[]; dep
   return (
     <div>
       <div className={'item' + (active ? ' active' : '')} style={{ paddingLeft: 6 + depth * 16 }} draggable={depth === 0 || !!page.section_id}
+        tabIndex={0} aria-current={active ? 'page' : undefined} aria-label={page.title || 'Untitled'}
+        onKeyDown={e => { if (e.target === e.currentTarget && e.key === 'Enter') p.setView({ kind: 'page', id: page.id }); }}
         onDragStart={e => e.dataTransfer.setData('text/page', String(page.id))} onClick={() => p.setView({ kind: 'page', id: page.id })}>
         <span className={'caret' + (open ? ' open' : '')} style={{ visibility: kids.length ? 'visible' : 'hidden' }}
+          role="button" aria-expanded={open} aria-label={open ? 'Collapse subpages' : 'Expand subpages'} tabIndex={kids.length ? 0 : -1}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setOpen(!open); } }}
           onClick={e => { e.stopPropagation(); setOpen(!open); }}><Icon name="chevron" size={13} /></span>
         {page.icon ? <span className="emoji">{page.icon}</span> : <Icon name="file" size={16} />}
         <span className="label grow">{page.title || 'Untitled'}</span>
-        {canMove && <span className="plus" title="Move to a section" onClick={e => { e.stopPropagation(); setMoveEl(e.currentTarget); }}><Icon name="folder" size={14} /></span>}
-        <span className="plus" title="Add subpage" onClick={e => { e.stopPropagation(); setOpen(true); p.newPage(page.id); }}><Icon name="plus" size={15} /></span>
+        {canMove && <Act label="Move to a section" onClick={e => { setMoveEl(e.currentTarget); }}><Icon name="folder" size={14} /></Act>}
+        <Act label="Add subpage" onClick={e => { setOpen(true); p.newPage(page.id); }}><Icon name="plus" size={15} /></Act>
       </div>
       {moveEl && <Popover anchor={moveEl} onClose={() => setMoveEl(null)}>
         <div className="daymenu">

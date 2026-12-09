@@ -3,9 +3,10 @@ import { db, WRITTEN, Page, Task, dayLabel } from '../api';
 import type { View } from '../App';
 import { Icon } from './Icons';
 
-type Hit = { kind: 'page'; page: Page } | { kind: 'task'; task: Task };
+export type Action = { label: string; keys?: string; run: () => void };
+type Hit = { kind: 'page'; page: Page } | { kind: 'task'; task: Task } | { kind: 'action'; action: Action };
 
-export default function Search({ close, open }: { close: () => void; open: (v: View) => void }) {
+export default function Search({ close, open, actions }: { close: () => void; open: (v: View) => void; actions: Action[] }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<Hit[]>([]);
   const [sel, setSel] = useState(0);
@@ -14,24 +15,29 @@ export default function Search({ close, open }: { close: () => void; open: (v: V
   useEffect(() => {
     let live = true;
     const like = `%${q}%`;
+    const cmd = q.startsWith('>'), needle = (cmd ? q.slice(1) : q).trim().toLowerCase();
+    // a leading > lists only actions; otherwise an action shows up below the results when what you typed matches its name
+    const acts = actions.filter(a => cmd ? a.label.toLowerCase().includes(needle) : needle.length >= 2 && a.label.toLowerCase().includes(needle)).map(action => ({ kind: 'action', action }) as Hit);
+    if (cmd) { setHits(acts); setSel(0); return; }
     (async () => {
       const pages = await db.all("SELECT id,title,icon,kind,day,substr(text,1,100) AS text FROM pages WHERE trashed=0 AND (title LIKE ? OR text LIKE ?) AND (COALESCE(kind,'')!='daily' OR " + WRITTEN + ") ORDER BY updated_at DESC LIMIT 12", [like, like]) as Page[];
       // tasks only show once you type something (an empty box lists recent pages)
       const tasks = q.trim() ? await db.all("SELECT * FROM tasks WHERE title LIKE ? OR notes LIKE ? ORDER BY status='done', due IS NULL, due LIMIT 8", [like, like]) as Task[] : [];
       if (!live) return;
-      setHits([...pages.map(page => ({ kind: 'page', page }) as Hit), ...tasks.map(task => ({ kind: 'task', task }) as Hit)]);
+      setHits([...pages.map(page => ({ kind: 'page', page }) as Hit), ...tasks.map(task => ({ kind: 'task', task }) as Hit), ...acts]);
       setSel(0);
     })();
     return () => { live = false; };
-  }, [q]);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps -- actions are rebuilt every render; only typing should search
 
-  const go = (h?: Hit) => { if (!h) return; if (h.kind === 'page') open({ kind: 'page', id: h.page.id }); else open({ kind: 'tasks', q: q.trim() }); };
+  const go = (h?: Hit) => { if (!h) return; if (h.kind === 'action') { close(); h.action.run(); return; } if (h.kind === 'page') open({ kind: 'page', id: h.page.id }); else open({ kind: 'tasks', q: q.trim() }); };
   const firstTask = hits.findIndex(h => h.kind === 'task');
   const firstPage = hits.findIndex(h => h.kind === 'page');
+  const firstAction = hits.findIndex(h => h.kind === 'action');
   return (
     <div className="overlay" onClick={close}>
       <div className="modal" onClick={e => e.stopPropagation()}>
-        <input className="q" ref={ref} value={q} placeholder="Search pages and tasks…" onChange={e => setQ(e.target.value)}
+        <input className="q" ref={ref} value={q} placeholder="Search pages and tasks… (type > for actions)" aria-label="Search" onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Escape') close();
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, hits.length - 1)); }
@@ -39,13 +45,16 @@ export default function Search({ close, open }: { close: () => void; open: (v: V
             if (e.key === 'Enter') go(hits[sel]);
           }} />
         {hits.map((h, i) => (
-          <div key={h.kind + (h.kind === 'page' ? h.page.id : h.task.id)}>
+          <div key={h.kind + (h.kind === 'page' ? h.page.id : h.kind === 'task' ? h.task.id : h.action.label)}>
             {i === firstPage && <div className="search-sec">Pages</div>}
             {i === firstTask && <div className="search-sec">Tasks</div>}
+            {i === firstAction && <div className="search-sec">Actions</div>}
             <div className={'row link' + (i === sel ? ' sel' : '')} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
               {h.kind === 'page'
                 ? <>{h.page.kind === 'daily' ? <Icon name="calendar" /> : h.page.icon ? <span className="emoji">{h.page.icon}</span> : <Icon name="file" />}
                     <span className="grow ell"><b>{h.page.kind === 'daily' && h.page.day ? 'Daily note · ' + dayLabel(h.page.day, false) : h.page.title || 'Untitled'}</b> <span className="muted">{h.page.text}</span></span></>
+                : h.kind === 'action'
+                ? <><Icon name="plus" /><span className="grow ell"><b>{h.action.label}</b></span>{h.action.keys && <span className="kbd">{h.action.keys}</span>}</>
                 : <><Icon name="tasks" />
                     <span className={'grow ell' + (h.task.status === 'done' ? ' done' : '')}><b>{h.task.title}</b></span>
                     {h.task.due && <span className="tag">{h.task.due.slice(0, 10)}</span>}

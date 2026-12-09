@@ -2,25 +2,28 @@ import { Icon } from './Icons';
 import { Logo } from './Logo';
 import type { View } from '../App';
 
-type Props = { view: View; setView: (v: View) => void; treeOpen: boolean; toggleTree: () => void; dockOpen: boolean; toggleDock: () => void; openSearch: () => void; enterFocus: () => void; overdue: boolean };
+type Props = { view: View; setView: (v: View) => void; treeOpen: boolean; toggleTree: () => void; dockOpen: boolean; toggleDock: () => void; openSearch: () => void; enterFocus: () => void; openKeys: () => void; labels: boolean; overdue: boolean };
 
 export default function Rail(p: Props) {
-  const nav = (k: View['kind'], icon: string, tip: string) => (
-    <button className={'rbtn' + (p.view.kind === k ? ' on' : '')} data-tip={tip} aria-label={tip} onClick={() => p.setView({ kind: k } as View)}>
-      <Icon name={icon} size={20} />{k === 'tasks' && p.overdue && <i className="badge" />}
+  // each button: icon, tooltip (with its shortcut) and a short visible label
+  const btn = (icon: string, tip: string, label: string, on: boolean, click: () => void, badge = false) => (
+    <button className={'rbtn' + (on ? ' on' : '')} data-tip={tip} aria-label={label} aria-pressed={on} onClick={click}>
+      <Icon name={icon} size={20} />{badge && <i className="badge" />}{p.labels && <span className="rlabel">{label}</span>}
     </button>);
+  const nav = (k: View['kind'], icon: string, label: string, tip: string) => btn(icon, tip, label, p.view.kind === k, () => p.setView({ kind: k } as View), k === 'tasks' && p.overdue);
   return (
-    <nav className="rail">
+    <nav className={'rail' + (p.labels ? ' labels' : '')} aria-label="Main">
       <div className="logo" onClick={() => p.setView({ kind: 'home' })} title="Memoraine"><Logo size={34} /></div>
-      {nav('home', 'home', 'Home')}
-      <button className="rbtn" data-tip="Search  Ctrl+K" aria-label="Search" onClick={p.openSearch}><Icon name="search" size={20} /></button>
-      <button className={'rbtn' + (p.treeOpen ? ' on' : '')} data-tip="Pages" aria-label="Pages" onClick={p.toggleTree}><Icon name="pages" size={20} /></button>
-      {nav('tasks', 'tasks', 'Tasks')}
-      {nav('calendar', 'calendar', 'Calendar')}
+      {nav('home', 'home', 'Home', 'Home  Ctrl+1')}
+      {btn('search', 'Search and actions  Ctrl+K', 'Search', false, p.openSearch)}
+      {btn('pages', 'Show or hide the page list', 'Pages', p.treeOpen, p.toggleTree)}
+      {nav('tasks', 'tasks', 'Tasks', 'Tasks  Ctrl+2')}
+      {nav('calendar', 'calendar', 'Calendar', 'Calendar  Ctrl+3')}
       <div className="gap" />
-      <button className={'rbtn' + (p.dockOpen ? ' on' : '')} data-tip="Today panel  Ctrl+J" aria-label="Today panel" onClick={p.toggleDock}><Icon name="dock" size={20} /></button>
-      <button className="rbtn" data-tip="Focus mode  Ctrl+Shift+F" aria-label="Focus mode" onClick={p.enterFocus}><Icon name="focus" size={20} /></button>
-      {nav('settings', 'settings', 'Settings')}
+      {btn('dock', 'Today panel  Ctrl+J', 'Today', p.dockOpen, p.toggleDock)}
+      {btn('focus', 'Focus mode  Ctrl+Shift+F', 'Focus', false, p.enterFocus)}
+      <button className="rbtn" data-tip="Keyboard shortcuts  Ctrl+/" aria-label="Keyboard shortcuts" onClick={p.openKeys}><span className="rq" aria-hidden="true">?</span>{p.labels && <span className="rlabel">Keys</span>}</button>
+      {nav('settings', 'settings', 'Settings', 'Settings  Ctrl+,')}
     </nav>
   );
 }
