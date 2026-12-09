@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { db, Task, iso, toggleTask, onData, nextRepeat } from '../api';
+import { db, Task, iso, toggleTask, onData, queueNext } from '../api';
 import { Icon } from './Icons';
 import { DatePicker, Select, timeOptions } from './Pickers';
 
@@ -27,7 +27,8 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
   const [query, setQuery] = useState(initialQuery);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); } };
+    // not Ctrl+Shift+F: that is Focus mode
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); } };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
   const load = useCallback(async () => setTasks(await db.all('SELECT * FROM tasks ORDER BY due IS NULL, due, priority DESC, id') as Task[]), []);
@@ -99,7 +100,11 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
       {mode === 'list' ? <>{shown.map(card)}{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'Nothing here. Enjoy the calm ✨'}</div>}</> :
         <><div className="board">{COLS.map(([k, label]) => (
           <div key={k} className={'col' + (over === k ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(k); }} onDragLeave={() => setOver('')}
-            onDrop={async e => { setOver(''); await db.run('UPDATE tasks SET status=? WHERE id=?', [k, +e.dataTransfer.getData('id')]); }}>
+            onDrop={async e => {
+              setOver(''); const id = +e.dataTransfer.getData('id'), t = tasks.find(x => x.id === id);
+              if (t && k === 'done' && t.status !== 'done') return toggleTask(t); // finishing a repeating task queues the next one, like ticking it
+              await db.run('UPDATE tasks SET status=? WHERE id=?', [k, id]);
+            }}>
             <h4>{label} <span>{shown.filter(t => t.status === k).length}</span></h4>
             {shown.filter(t => t.status === k).map(t => <div key={t.id} draggable onDragStart={e => e.dataTransfer.setData('id', String(t.id))}>{card(t)}</div>)}
           </div>))}</div>{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'Nothing here. Enjoy the calm ✨'}</div>}</>}
@@ -119,7 +124,7 @@ function TaskEditor({ task, close }: { task: Task; close: () => void }) {
       [t.title.trim(), t.notes, t.due || null, t.priority, t.repeat, t.status, t.id]);
     // finishing a repeating task from here behaves like ticking it: queue the next one
     if (task.status !== 'done' && t.status === 'done' && t.repeat && t.due)
-      await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [t.title.trim(), nextRepeat(t.due, t.repeat), t.priority, t.repeat]);
+      await queueNext({ ...t, title: t.title.trim() });
     close();
   }
   return (

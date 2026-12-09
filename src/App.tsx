@@ -122,7 +122,7 @@ export default function App() {
       else if (mod && !e.shiftKey && !e.altKey && k === '3') { e.preventDefault(); setView({ kind: 'calendar' }); }
       else if (mod && k === ',') { e.preventDefault(); setView({ kind: 'settings' }); }
       else if (mod && k === '/') { e.preventDefault(); setShowKeys(s => !s); }
-      else if (k === 'escape' && focus && !e.defaultPrevented) setFocus(false); // editor consumed Esc (e.g. closing the / menu)
+      else if (k === 'escape' && focus && !e.defaultPrevented && !searching && !showKeys) setFocus(false); // editor consumed Esc (e.g. closing the / menu)
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });

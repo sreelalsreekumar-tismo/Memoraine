@@ -22,7 +22,7 @@ function occursToday(e, d) {
  * a task with only a date pops up at 09:00 that day.
  */
 function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
-  const today = iso(now), out = [];
+  const today = iso(now), out = [], endOfDay = new Date(`${today}T23:59:59`).getTime(); // all-day things stay due all day, so starting the computer late (after 9:05) still shows them
   for (const k of fired) if (!k.endsWith(today)) fired.delete(k); // forget old days
   for (const e of db.prepare('SELECT * FROM events').all()) {
     if (e.reminder < 0 || !occursToday(e, now)) continue; // -1 = this event has reminders turned off
@@ -30,7 +30,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
     const at = new Date(`${today}T${time}:00`);
     const trigger = at.getTime() - (e.all_day ? 0 : e.reminder) * 60000;
     const key = `${e.ext ? 'x' + e.title + e.start : 'e' + e.id}|${today}`; // synced events get new ids on every sync
-    if (!fired.has(key) && now.getTime() >= trigger && now.getTime() < at.getTime() + WINDOW) {
+    if (!fired.has(key) && now.getTime() >= trigger && now.getTime() < (e.all_day ? endOfDay : at.getTime() + WINDOW)) {
       fired.add(key);
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
       out.push({ title: e.title, color: e.color, icon: '📅',
@@ -44,7 +44,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
     const at = new Date(hasTime ? t.due : `${today}T${dayAt}:00`);
     const trigger = at.getTime() - (hasTime ? lead : 0) * 60000;
     const key = `t${t.id}|${today}`;
-    if (!fired.has(key) && now.getTime() >= trigger && now.getTime() < at.getTime() + WINDOW) {
+    if (!fired.has(key) && now.getTime() >= trigger && now.getTime() < (hasTime ? at.getTime() + WINDOW : endOfDay)) {
       fired.add(key);
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
       out.push({ title: t.title, color: '#2f7f73', icon: '✅',

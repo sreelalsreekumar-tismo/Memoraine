@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen, nativeTheme, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen, nativeTheme, globalShortcut, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { DatabaseSync } = require('node:sqlite');
@@ -29,6 +29,7 @@ function initDb() {
     fs.readdirSync(bdir).sort().slice(0, -14).forEach(f => fs.unlinkSync(path.join(bdir, f)));
   }
   db = new DatabaseSync(file);
+  db.exec('PRAGMA busy_timeout = 5000'); // the Claude helper may be writing at the same moment: wait instead of failing
   migrate(db);
   purgeTrash(db); // pages that sat in the Trash for 30 days go for good
 }
@@ -55,8 +56,9 @@ ipcMain.handle('app:setTheme', (_e, t) => {
   if (alive(win)) win.setBackgroundColor(t === 'dark' ? '#161513' : '#f4f1ec');
 });
 ipcMain.handle('mcp:info', () => ({ script: path.join(__dirname, 'mcp.cjs'), exe: process.execPath, packaged: app.isPackaged }));
-ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings().openAtLogin);
-ipcMain.handle('app:setAutostart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return app.getLoginItemSettings().openAtLogin; });
+const LOGIN = { args: ['--hidden'] }; // Windows compares the start-up arguments too, so read the setting back with the same ones
+ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings(LOGIN).openAtLogin);
+ipcMain.handle('app:setAutostart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return app.getLoginItemSettings(LOGIN).openAtLogin; });
 ipcMain.handle('toast:show', (_e, t) => { showToast({ color: '#2f7f73', icon: '🔔', ...t }); });
 
 function showMain(view) {
@@ -74,6 +76,9 @@ function createWindow() {
   });
   if (process.env.VITE_DEV) win.loadURL('http://localhost:5173');
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  // a link in a note must never open inside the app window (that window can read and change the database)
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (url !== win.webContents.getURL()) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } }); // keep running in tray
   win.on('closed', () => { win = null; });
 }
@@ -177,7 +182,7 @@ function createTray() {
     { label: 'Pop-up reminders', type: 'checkbox', checked: loadSettings().popups, click: i => saveSettings({ popups: i.checked }) },
     { label: 'Test notification', click: () => showToast({ title: 'Team stand-up', sub: 'Starts in 5 min · 10:00', color: '#2383e2', icon: '📅' }) },
     { type: 'separator' },
-    { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
+    { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(LOGIN).openAtLogin,
       click: i => { app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }); } },
     { type: 'separator' },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } },
