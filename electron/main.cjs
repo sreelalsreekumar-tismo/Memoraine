@@ -46,6 +46,9 @@ function initDb() {
   // subpages of a trashed page used to stay visible: move them into the trash with it (2 = trashed with its parent)
   for (let i = 0; i < 50; i++) if (!Number(db.prepare('UPDATE pages SET trashed=2 WHERE trashed=0 AND parent_id IN (SELECT id FROM pages WHERE trashed>0)').run().changes)) break;
   try { db.exec("ALTER TABLE events ADD COLUMN ext TEXT DEFAULT ''"); } catch { /* column already there */ }
+  // daily notes are pages with kind='daily' and a day; one per day, hidden from the page lists
+  for (const col of ["kind TEXT DEFAULT ''", 'day TEXT']) { try { db.exec('ALTER TABLE pages ADD COLUMN ' + col); } catch { /* column already there */ } }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS pages_daily ON pages(day) WHERE kind='daily'");
 }
 
 ipcMain.handle('ics:status', () => ics.status());

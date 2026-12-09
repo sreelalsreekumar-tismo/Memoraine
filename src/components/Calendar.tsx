@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from "./Icons";
-import { DatePicker, DateTimeField, Select } from "./Pickers";
-import { db, Ev, Task, iso, addDays, occurs, onData } from '../api';
+import { DatePicker, DateTimeField, Popover, Select } from "./Pickers";
+import { db, Ev, Task, iso, addDays, occurs, onData, dayLabel } from '../api';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLORS = ['#2383e2', '#e03e3e', '#0f7b6c', '#d9730d', '#9065b0', '#64473a'];
 
-export default function Calendar() {
-  const [anchor, setAnchor] = useState(new Date());
+export default function Calendar({ initialDay, openDaily }: { initialDay?: string; openDaily: (day: string) => void }) {
+  const [anchor, setAnchor] = useState(() => (initialDay ? new Date(initialDay + 'T00:00:00') : new Date()));
+  const [notes, setNotes] = useState<Set<string>>(new Set()); // days that have a daily note with something written
+  const [dayMenu, setDayMenu] = useState<{ day: string; el: HTMLElement } | null>(null);
   const [mode, setMode] = useState<'month' | 'week'>('month');
   const [events, setEvents] = useState<Ev[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -16,6 +18,7 @@ export default function Calendar() {
   const load = useCallback(async () => {
     setEvents(await db.all('SELECT * FROM events') as Ev[]);
     setTasks(await db.all("SELECT * FROM tasks WHERE due IS NOT NULL AND status!='done'") as Task[]);
+    setNotes(new Set((await db.all("SELECT day FROM pages WHERE kind='daily' AND trashed=0 AND (length(trim(text))>0 OR content LIKE '%<img%')")).map(r => r.day as string)));
   }, []);
   useEffect(() => { load(); return onData(load); }, [load]);
 
@@ -56,15 +59,22 @@ export default function Calendar() {
           const ts = tasks.filter(t => t.due!.slice(0, 10) === k);
           return (
             <div key={k} className={'cell' + (k === today ? ' today' : '') + (mode === 'month' && d.getMonth() !== anchor.getMonth() ? ' dim' : '')}
-              onDoubleClick={() => setEdit({ title: '', start: k + 'T09:00', end: k + 'T10:00', all_day: 0, color: COLORS[0], reminder: 10, repeat: '' })}>
-              <div className="num">{d.getDate()}</div>
-              {evs.map(e => <div key={e.id} className="chip" style={{ ["--c" as any]: e.color }} onClick={() => setEdit(e)}>
+              onClick={ev => setDayMenu({ day: k, el: ev.currentTarget })}>
+              <div className={'num' + (notes.has(k) ? ' has-note' : '')} title={notes.has(k) ? 'Has a daily note' : undefined}>{d.getDate()}</div>
+              {evs.map(e => <div key={e.id} className="chip" style={{ ["--c" as any]: e.color }} onClick={ev => { ev.stopPropagation(); setEdit(e); }}>
                 {!e.all_day && e.start.slice(11, 16) + ' '}{e.title}</div>)}
               {ts.map(t => <div key={'t' + t.id} className="chip task">{t.title}</div>)}
             </div>);
         })}
       </div>
-      <p className="muted hint">Double-click a day to add an event. Tasks with due dates appear automatically.</p>
+      <p className="muted hint">Click a day to add an event or write its daily note. Tasks with due dates appear automatically.</p>
+      {dayMenu && <Popover anchor={dayMenu.el} onClose={() => setDayMenu(null)}>
+        <div className="daymenu">
+          <div className="dm-head">{dayLabel(dayMenu.day, false)}</div>
+          <div className="mopt" onClick={() => { const k = dayMenu.day; setDayMenu(null); setEdit({ title: '', start: k + 'T09:00', end: k + 'T10:00', all_day: 0, color: COLORS[0], reminder: 10, repeat: '' }); }}><Icon name="plus" size={15} />New event</div>
+          <div className="mopt" onClick={() => { const k = dayMenu.day; setDayMenu(null); openDaily(k); }}><Icon name="file" size={15} />{notes.has(dayMenu.day) ? 'Open daily note' : 'Daily note'}</div>
+        </div>
+      </Popover>}
       {edit && (
         <div className="overlay" onMouseDown={() => setEdit(null)}>
           <div className="modal form" onMouseDown={e => e.stopPropagation()}>

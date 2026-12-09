@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { db, Page, Task } from '../api';
+import { db, Page, Task, dayLabel } from '../api';
 import type { View } from '../App';
 import { Icon } from './Icons';
 
@@ -15,7 +15,7 @@ export default function Search({ close, open }: { close: () => void; open: (v: V
     let live = true;
     const like = `%${q}%`;
     (async () => {
-      const pages = await db.all('SELECT id,title,icon,substr(text,1,100) AS text FROM pages WHERE trashed=0 AND (title LIKE ? OR text LIKE ?) ORDER BY updated_at DESC LIMIT 12', [like, like]) as Page[];
+      const pages = await db.all("SELECT id,title,icon,kind,day,substr(text,1,100) AS text FROM pages WHERE trashed=0 AND (title LIKE ? OR text LIKE ?) AND (COALESCE(kind,'')!='daily' OR length(trim(text))>0) ORDER BY updated_at DESC LIMIT 12", [like, like]) as Page[];
       // tasks only show once you type something (an empty box lists recent pages)
       const tasks = q.trim() ? await db.all("SELECT * FROM tasks WHERE title LIKE ? OR notes LIKE ? ORDER BY status='done', due IS NULL, due LIMIT 8", [like, like]) as Task[] : [];
       if (!live) return;
@@ -44,8 +44,8 @@ export default function Search({ close, open }: { close: () => void; open: (v: V
             {i === firstTask && <div className="search-sec">Tasks</div>}
             <div className={'row link' + (i === sel ? ' sel' : '')} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
               {h.kind === 'page'
-                ? <>{h.page.icon ? <span className="emoji">{h.page.icon}</span> : <Icon name="file" />}
-                    <span className="grow ell"><b>{h.page.title || 'Untitled'}</b> <span className="muted">{h.page.text}</span></span></>
+                ? <>{h.page.kind === 'daily' ? <Icon name="calendar" /> : h.page.icon ? <span className="emoji">{h.page.icon}</span> : <Icon name="file" />}
+                    <span className="grow ell"><b>{h.page.kind === 'daily' && h.page.day ? 'Daily note · ' + dayLabel(h.page.day, false) : h.page.title || 'Untitled'}</b> <span className="muted">{h.page.text}</span></span></>
                 : <><Icon name="tasks" />
                     <span className={'grow ell' + (h.task.status === 'done' ? ' done' : '')}><b>{h.task.title}</b></span>
                     {h.task.due && <span className="tag">{h.task.due.slice(0, 10)}</span>}

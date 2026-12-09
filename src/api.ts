@@ -43,7 +43,17 @@ const TREE = 'WITH RECURSIVE d(id) AS (SELECT ? UNION ALL SELECT p.id FROM pages
 export const trashPage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=CASE WHEN id=? THEN 1 ELSE 2 END WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=0)', [id, id, id]);
 export const restorePage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=0 WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=2)', [id, id]);
 export const deletePageForever = (id: number) => db.run(TREE + 'DELETE FROM pages WHERE id IN (SELECT id FROM d)', [id]);
-export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; updated_at: string };
+export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; updated_at: string; kind?: string; day?: string | null };
+/** "Wednesday, December 9" (or "Wed, Dec 9") for a YYYY-MM-DD day. */
+export const dayLabel = (day: string, long = true) =>
+  new Date(day + 'T00:00:00').toLocaleDateString(undefined, long ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' });
+/** Id of the daily note for a day, creating the (empty) note the first time. */
+export async function openDailyNote(day: string): Promise<number> {
+  const find = async () => (await db.all("SELECT id FROM pages WHERE kind='daily' AND day=?", [day]))[0]?.id as number | undefined;
+  const found = await find(); if (found) return found;
+  try { return (await db.run("INSERT INTO pages(title,kind,day) VALUES(?,'daily',?)", [day, day])).id; }
+  catch { return (await find())!; } // created by someone else a moment ago: the unique index refused a second one
+}
 export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string };
 export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; ext?: string };
 
