@@ -53,7 +53,7 @@ ipcMain.handle('app:setTheme', (_e, t) => {
   nativeTheme.themeSource = t === 'dark' ? 'dark' : 'light'; // native title bar, scrollbars and menus follow the app theme
   if (alive(win)) win.setBackgroundColor(t === 'dark' ? '#161513' : '#f4f1ec');
 });
-ipcMain.handle('mcp:info', () => ({ script: path.join(__dirname, 'mcp.cjs'), packaged: app.isPackaged }));
+ipcMain.handle('mcp:info', () => ({ script: path.join(__dirname, 'mcp.cjs'), exe: process.execPath, packaged: app.isPackaged }));
 ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings().openAtLogin);
 ipcMain.handle('app:setAutostart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return app.getLoginItemSettings().openAtLogin; });
 ipcMain.handle('toast:show', (_e, t) => { showToast({ color: '#2f7f73', icon: '🔔', ...t }); });
