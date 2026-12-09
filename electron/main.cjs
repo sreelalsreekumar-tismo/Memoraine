@@ -93,14 +93,16 @@ function createWindow() {
 }
 
 // ---- top-center pill popup ----
-const TOAST_W = 420, TOAST_H = 80;
+const TOAST_W = 420, TOAST_H = 80, TOAST_MS = 10000; // long enough to notice when you glance up
+let toastArea = null; // the screen the pop-ups are stacked on
 function layoutToasts() {
-  const { workArea } = screen.getPrimaryDisplay();
+  const workArea = toastArea || screen.getPrimaryDisplay().workArea;
   toasts.forEach((t, i) => t.setBounds({
     x: Math.round(workArea.x + (workArea.width - TOAST_W) / 2), y: workArea.y + 4 + i * (TOAST_H - 4),
     width: TOAST_W, height: TOAST_H }));
 }
 function showToast({ title, sub, color, icon }) {
+  if (!toasts.length) toastArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; // on the monitor you are working on
   const t = new BrowserWindow({
     width: TOAST_W, height: TOAST_H, frame: false, transparent: true, resizable: false, movable: false,
     alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, hasShadow: false,
@@ -108,11 +110,20 @@ function showToast({ title, sub, color, icon }) {
   });
   t.setAlwaysOnTop(true, 'screen-saver');
   toasts.push(t); layoutToasts();
-  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon } });
+  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS) } });
   t.once('ready-to-show', () => t.showInactive());
   const close = () => { if (!t.isDestroyed()) t.destroy(); };
   t.on('closed', () => { const i = toasts.indexOf(t); if (i >= 0) toasts.splice(i, 1); layoutToasts(); });
-  setTimeout(close, 5200);
+  setTimeout(close, TOAST_MS + 600);
+}
+/** Every reminder that fires is written to reminders.log (kept small) so a missed pop-up can be traced. */
+function logReminder(t) {
+  try {
+    const f = path.join(app.getPath('userData'), 'reminders.log');
+    if (fs.existsSync(f) && fs.statSync(f).size > 100000) fs.writeFileSync(f, '');
+    fs.appendFileSync(f, `${new Date().toLocaleString()}  ${t.title} | ${t.sub}
+`);
+  } catch { /* logging must never break a reminder */ }
 }
 ipcMain.on('toast:click', () => { showMain('calendar'); toasts.slice().forEach(t => !t.isDestroyed() && t.destroy()); });
 
@@ -183,7 +194,7 @@ else {
     initDb(); Menu.setApplicationMenu(null);
     createWindow(); createTray();
     if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');
-    reminders.start(() => db, showToast);
+    reminders.start(() => db, t => { logReminder(t); showToast(t); });
     ics.start();
   });
   app.on('before-quit', () => { quitting = true; });
