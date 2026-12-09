@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const css = readFileSync('src/styles.css', 'utf8');
+const css = readFileSync('src/styles.css', 'utf8').replace(/\r\n/g, '\n'); // Git on Windows may have converted the line endings
 const app = readFileSync('src/App.tsx', 'utf8');
 const shortcuts = readFileSync('src/components/Shortcuts.tsx', 'utf8');
 
@@ -47,4 +47,13 @@ test('Ctrl+K can run actions (> prefix) and the side bar can show labels', () =>
   const search = readFileSync('src/components/Search.tsx', 'utf8');
   assert.match(search, /startsWith\('>'\)/);
   assert.match(readFileSync('src/components/Settings.tsx', 'utf8'), /railLabels: true/);
+});
+
+test('database flags (stored as 0 or 1) are never used with && inside JSX, where a 0 would be drawn on screen', async () => {
+  const { readdirSync } = await import('node:fs');
+  const files = ['src/App.tsx', ...readdirSync('src/components').filter(f => f.endsWith('.tsx')).map(f => 'src/components/' + f)];
+  const bad = [];
+  for (const f of files) for (const [i, line] of readFileSync(f, 'utf8').split('\n').entries())
+    if (/\{[\w.?]*\.(open|favorite|all_day|trashed|reminder|priority)\s&&/.test(line)) bad.push(`${f}:${i + 1}`);
+  assert.deepEqual(bad, []);
 });

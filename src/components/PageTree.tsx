@@ -60,7 +60,7 @@ export default function PageTree(p: Props) {
               <Act label="Delete section" onClick={e => { setRemoving(s); }}><Icon name="trash" size={14} /></Act>
               <Act label="New page in this section" onClick={e => { if (!s.open) setSectionOpen(s.id, true); p.newPage(null, s.id); }}><Icon name="plus" size={15} /></Act>
             </div>
-            {s.open && (mine.length ? mine.map(x => <Node key={x.id} page={x} all={live} {...p} depth={1} />)
+            {!!s.open && (mine.length ? mine.map(x => <Node key={x.id} page={x} all={live} {...p} depth={1} />)
               : <div className="muted sempty">Empty. Drag a page here or press +</div>)}
           </div>);
       })}
