@@ -10,6 +10,8 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
   useEffect(() => { db.getAutostart().then(setAuto); }, []);
   const [ics, setIcs] = useState<IcsStatus | null>(null), [url, setUrl] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { db.ics.status().then(setIcs); }, []);
+  const [popups, setPopups] = useState(true);
+  useEffect(() => { db.settings.get().then(s => setPopups(s.popups)); }, []);
   const run = async (p: Promise<IcsStatus>) => { setBusy(true); try { setIcs(await p); } finally { setBusy(false); } };
   const connect = () => run(db.ics.set(url)).then(() => setUrl(''));
   const seg = <K extends keyof Prefs>(key: K, opts: [Prefs[K], string][]) => (
@@ -26,6 +28,9 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <h3>Wellbeing</h3>
       <div className="setting"><div className="info"><b>Eye-rest reminder</b><span>Every 20 minutes, a gentle nudge to look away for 20 seconds.</span></div>
         <input type="checkbox" className="switch" checked={prefs.eyeRest} onChange={e => set({ eyeRest: e.target.checked })} /></div>
+      <h3>Reminders</h3>
+      <div className="setting"><div className="info"><b>Pop-up reminders</b><span>Event and task reminders drop in at the top of the screen, even when Memoraine is closed to the tray and another app is in front. Turn off to stop them all.</span></div>
+        <input type="checkbox" className="switch" checked={popups} onChange={async e => setPopups((await db.settings.set({ popups: e.target.checked })).popups)} /></div>
       <h3>Google Calendar</h3>
       {ics?.connected ? (<>
         <div className="setting"><div className="info"><b>Connected</b>
@@ -34,7 +39,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
             <button className="btn" disabled={busy} onClick={() => run(db.ics.sync())}>{busy ? 'Updating…' : 'Update now'}</button>
             <button className="btn danger" disabled={busy} onClick={() => run(db.ics.remove())}>Disconnect</button></span></div>
         <div className="setting"><div className="info"><b>Pop-up before Google events</b><span>How early the reminder pill appears. All-day events remind you at 9:00.</span></div>
-          <Select value={ics.reminder ?? 10} options={[0, 5, 10, 15, 30].map(m => ({ value: m, label: m ? m + ' min before' : 'At start' }))} onChange={m => run(db.ics.setReminder(m))} /></div>
+          <Select value={ics.reminder ?? 10} options={[-1, 0, 5, 10, 15, 30].map(m => ({ value: m, label: m < 0 ? 'Off' : m ? m + ' min before' : 'At start' }))} onChange={m => run(db.ics.setReminder(m))} /></div>
       </>) : (
         <div className="setting" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
           <div className="info"><b>Show your Google Calendar events</b>

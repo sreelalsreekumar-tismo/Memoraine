@@ -4,6 +4,7 @@ declare global { interface Window { native: {
   run: (sql: string, p?: any[]) => Promise<{ changes: number; id: number }>;
   save: (name: string, data: string) => Promise<boolean>;
   onNavigate: (cb: (v: string) => void) => void;
+  settings: { get: () => Promise<{ popups: boolean }>; set: (patch: { popups?: boolean }) => Promise<{ popups: boolean }> };
   ics: { status: () => Promise<IcsStatus>; set: (url: string) => Promise<IcsStatus>; sync: () => Promise<IcsStatus>; remove: () => Promise<IcsStatus>; setReminder: (min: number) => Promise<IcsStatus> };
   onDataChanged: (cb: (pageId?: number) => void) => () => void;
   setTheme: (t: 'light' | 'dark') => Promise<void>;

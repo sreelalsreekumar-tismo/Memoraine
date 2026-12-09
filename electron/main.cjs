@@ -116,12 +116,21 @@ function showToast({ title, sub, color, icon }) {
   t.on('closed', () => { const i = toasts.indexOf(t); if (i >= 0) toasts.splice(i, 1); layoutToasts(); });
   setTimeout(close, TOAST_MS + 600);
 }
+/** Small settings the main process itself needs (the renderer keeps its look-and-feel prefs in localStorage). */
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+function loadSettings() {
+  try { return { popups: true, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return { popups: true }; }
+}
+function saveSettings(patch) { const s = { ...loadSettings(), ...patch }; fs.writeFileSync(settingsFile(), JSON.stringify(s)); return s; }
+ipcMain.handle('settings:get', () => loadSettings());
+ipcMain.handle('settings:set', (_e, patch) => saveSettings(patch));
+
 /** Every reminder that fires is written to reminders.log (kept small) so a missed pop-up can be traced. */
-function logReminder(t) {
+function logReminder(t, muted) {
   try {
     const f = path.join(app.getPath('userData'), 'reminders.log');
     if (fs.existsSync(f) && fs.statSync(f).size > 100000) fs.writeFileSync(f, '');
-    fs.appendFileSync(f, `${new Date().toLocaleString()}  ${t.title} | ${t.sub}
+    fs.appendFileSync(f, `${new Date().toLocaleString()}  ${muted ? '(pop-ups off) ' : ''}${t.title} | ${t.sub}
 `);
   } catch { /* logging must never break a reminder */ }
 }
@@ -175,6 +184,7 @@ function createTray() {
     { label: 'Open Memoraine', click: () => showMain() },
     { label: 'Open Calendar', click: () => showMain('calendar') },
     { label: 'Quick capture\tCtrl+Alt+N', click: () => openCapture() },
+    { label: 'Pop-up reminders', type: 'checkbox', checked: loadSettings().popups, click: i => saveSettings({ popups: i.checked }) },
     { label: 'Test notification', click: () => showToast({ title: 'Team stand-up', sub: 'Starts in 5 min · 10:00', color: '#2383e2', icon: '📅' }) },
     { type: 'separator' },
     { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
@@ -194,7 +204,7 @@ else {
     initDb(); Menu.setApplicationMenu(null);
     createWindow(); createTray();
     if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');
-    reminders.start(() => db, t => { logReminder(t); showToast(t); });
+    reminders.start(() => db, t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast(t); });
     ics.start();
   });
   app.on('before-quit', () => { quitting = true; });
