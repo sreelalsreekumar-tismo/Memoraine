@@ -88,6 +88,8 @@ Deleted pages go to the **Trash** for 30 days, then are removed for good. Use *E
 2. Run it. It installs for your user only and needs no administrator rights. If Memoraine is already running, the installer closes it for you.
 3. Open **Memoraine** from the Start menu, and pin it to the taskbar if you like.
 
+On a first install **Start with Windows** is turned on, so Memoraine starts quietly in the tray and reminders work from the first day. Turn it off any time in Settings, System.
+
 The installer is not code-signed, so Windows SmartScreen may warn you the first time. Choose *More info*, then *Run anyway*.
 
 Closing the window hides Memoraine in the tray so reminders keep working. Use **Quit** in the tray menu to exit completely.

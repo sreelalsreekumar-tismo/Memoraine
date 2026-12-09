@@ -211,3 +211,11 @@ test('the Start with Windows switch removes the old start-up entry, so turning i
   assert.match(m, /i\.checked = setAutostart\(i\.checked\)/); // the tray menu uses the same path
   assert.match(m, /if \(!app\.isPackaged\) return false/); // a development run never edits the registry
 });
+
+test('a fresh install turns Start with Windows on once; an existing install (it already has a database) is left as it was', () => {
+  const m = src('electron/main.cjs');
+  assert.match(m, /firstRun = !fs\.existsSync\(file\);\n/);
+  assert.ok(m.indexOf('firstRun = !fs.existsSync(file)') < m.indexOf("new DatabaseSync(file)"), 'decided before the database is created');
+  assert.match(m, /if \(firstRun && app\.isPackaged\) \{ try \{ setAutostart\(true\)/);
+  assert.equal((m.match(/setAutostart\(true\)/g) || []).length, 1); // nothing else ever forces it back on
+});
