@@ -9,7 +9,7 @@ declare global { interface Window { native: {
   onDataChanged: (cb: (pageId?: number) => void) => () => void;
   setTheme: (t: 'light' | 'dark') => Promise<void>;
   getAutostart: () => Promise<boolean>;
-  mcpInfo: () => Promise<{ script: string; packaged: boolean }>;
+  mcpInfo: () => Promise<{ script: string; exe: string; packaged: boolean }>;
   setAutostart: (on: boolean) => Promise<boolean>;
   toast: (t: { title: string; sub: string; icon?: string; color?: string }) => Promise<void>;
 } } }
