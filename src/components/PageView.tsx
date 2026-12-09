@@ -13,7 +13,8 @@ import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
-import { db, Page, graphemes, trashPage, onPageChanged } from '../api';
+import { db, Page, Ev, Task, graphemes, trashPage, onPageChanged, openDailyNote, dayLabel, iso, addDays, occurs } from '../api';
+import Confirm from './Confirm';
 import { imageToDataUrl } from '../images';
 import type { View } from '../App';
 import { Icon } from './Icons';
@@ -62,6 +63,9 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   const [backlinks, setBacklinks] = useState<Page[]>([]);
   const [showActions, setShowActions] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [strip, setStrip] = useState<{ ev: Ev[]; tasks: Task[] }>({ ev: [], tasks: [] }); // a daily note shows that day's schedule
+  const [confirmDel, setConfirmDel] = useState(false);
+  const day = page?.kind === 'daily' ? page.day ?? null : null; // set when this page is a daily note
   const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
   const timer = useRef<any>(null);
   const titleRef = useRef(''); const iconRef = useRef('');
@@ -110,8 +114,14 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
   });
 
   editorRef.current = editor;
+  useEffect(() => {
+    if (!day) return;
+    const d = new Date(day + 'T00:00:00');
+    Promise.all([db.all('SELECT * FROM events'), db.all('SELECT * FROM tasks WHERE substr(due,1,10)=? ORDER BY status=\'done\', due', [day])]).then(([evs, ts]) =>
+      setStrip({ ev: (evs as Ev[]).filter(e => occurs(e, d)).sort((a, b) => (a.all_day ? '' : a.start.slice(11)).localeCompare(b.all_day ? '' : b.start.slice(11))), tasks: ts as Task[] }));
+  }, [day]);
   useEffect(() => { // pages that link here (debounced: `pages` changes on every autosave and the query scans page content)
-    const t = setTimeout(() => db.all('SELECT id,title,icon FROM pages WHERE trashed=0 AND id!=? AND content LIKE ?', [id, `%data-page-link="${id}"%`]).then(r => setBacklinks(r as Page[])), 800);
+    const t = setTimeout(() => db.all("SELECT id,title,icon FROM pages WHERE trashed=0 AND COALESCE(kind,'')='' AND id!=? AND content LIKE ?", [id, `%data-page-link="${id}"%`]).then(r => setBacklinks(r as Page[])), 800);
     return () => clearTimeout(t);
   }, [id, pages]);
   useEffect(() => { // this page was changed outside the editor (quick capture): reload so autosave cannot overwrite it
@@ -187,7 +197,9 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     db.toast({ title: `${ids.length} ${ids.length === 1 ? 'task' : 'tasks'} created`, sub: 'Find them in Tasks', icon: '✅' });
   };
   const words = editor ? (editor.getText().match(/\S+/g) ?? []).length : 0;
-  const edited = me?.updated_at ? new Date(me.updated_at.replace(' ', 'T') + 'Z') : null;
+  const stamp = me?.updated_at ?? page.updated_at; // a daily note is not in the page list, so use its own row
+  const edited = stamp ? new Date(stamp.replace(' ', 'T') + 'Z') : null;
+  const goDay = async (n: number | 'today') => setView({ kind: 'page', id: await openDailyNote(n === 'today' ? iso(new Date()) : iso(addDays(new Date(day! + 'T00:00:00'), n))) });
   const children = pages.filter(p => p.parent_id === id && !p.trashed);
   const crumbs: Page[] = []; let cur = me;
   while (cur && cur.parent_id) { cur = pages.find(p => p.id === cur!.parent_id); if (cur) crumbs.unshift(cur); }
@@ -213,14 +225,20 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
     <div className="page">
       <input id="img-pick" type="file" accept="image/*" multiple hidden onChange={e => { addImages(imagesIn(e.target.files)); e.target.value = ''; }} />
       <div className="toolbar">
-        <div className="crumbs muted grow">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} /</span>)}</div>
-        <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>
-          <Icon name="star" size={15} />{me?.favorite ? 'Favorited' : 'Favorite'}</button>
+        {day ? <div className="grow dnav">
+          <button className="btn ghost" onClick={() => setView({ kind: 'calendar', day })}><Icon name="left" size={15} />Calendar</button>
+          <button className="iconbtn" title="Previous day" onClick={() => goDay(-1)}><Icon name="left" /></button>
+          <button className="btn" onClick={() => goDay('today')}>Today</button>
+          <button className="iconbtn" title="Next day" onClick={() => goDay(1)}><Icon name="right" /></button>
+        </div> : <div className="crumbs muted grow">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} /</span>)}</div>}
+        {!day && <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>
+          <Icon name="star" size={15} />{me?.favorite ? 'Favorited' : 'Favorite'}</button>}
         {actionItems.length > 0 && <button className="btn ghost accent" onClick={() => setShowActions(true)}><Icon name="tasks" size={15} />Action items to Tasks ({actionItems.length})</button>}
         <button className="btn ghost" onClick={exportMd}><Icon name="download" size={15} />Export</button>
-        <button className="btn ghost danger" onClick={async () => { await trashPage(id); await reload(); setView({ kind: 'home' }); }}><Icon name="trash" size={15} />Trash</button>
+        {day ? <button className="btn ghost danger" onClick={() => setConfirmDel(true)}><Icon name="trash" size={15} />Delete note</button>
+          : <button className="btn ghost danger" onClick={async () => { await trashPage(id); await reload(); setView({ kind: 'home' }); }}><Icon name="trash" size={15} />Trash</button>}
       </div>
-      <div className="icon-wrap">
+      {!day && <div className="icon-wrap">
         <button className={'icon-btn' + (icon ? '' : ' empty')} title="Change icon" onClick={() => setPicker(p => !p)}>{icon || <span className="ph">☺ Add icon</span>}</button>
         {picker && <>
           <div className="emoji-back" onClick={() => setPicker(false)} />
@@ -234,9 +252,13 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
             </div>
           </div>
         </>}
-      </div>
-      <input className="title" value={title} placeholder="Untitled" onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />
-      <div className="title-meta">{edited ? `Edited ${edited.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${edited.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · ` : ''}{words} {words === 1 ? 'word' : 'words'}</div>
+      </div>}
+      {day ? <div className="title daily-title">{dayLabel(day)}</div> : <input className="title" value={title} placeholder="Untitled" onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />}
+      <div className="title-meta">{day ? 'Daily note · ' : ''}{edited ? `Edited ${edited.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${edited.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · ` : ''}{words} {words === 1 ? 'word' : 'words'}</div>
+      {day && (strip.ev.length > 0 || strip.tasks.length > 0) && <div className="daystrip">
+        {strip.ev.map(e => <span key={'e' + e.id} className="dchip" style={{ ['--c' as any]: e.color }}>{e.all_day ? '' : e.start.slice(11, 16) + ' '}{e.title}</span>)}
+        {strip.tasks.map(t => <span key={'t' + t.id} className={'dchip task' + (t.status === 'done' ? ' done' : '')}>{t.title}</span>)}
+      </div>}
       <div className="title-rule" />
       <div className="editor-wrap">
         {editor && <BubbleMenu editor={editor} shouldShow={({ editor: ed, state, view }) => state.selection instanceof TextSelection && !state.selection.empty && view.hasFocus() && ed.isEditable}>
@@ -278,11 +300,13 @@ export default function PageView({ id, pages, reload, setView, newPage }: { id: 
           {b.icon ? <span className="emoji">{b.icon}</span> : <Icon name="file" />}{b.title || 'Untitled'}</div>)}
       </div>}
       {showActions && <ActionItemsDialog items={actionItems} onClose={() => setShowActions(false)} onCreate={createTasks} />}
-      <div className="subpages">
+      {confirmDel && <Confirm title="Delete this daily note?" message={`The note for ${dayLabel(day!)} will be removed for good.`} confirmLabel="Delete" onCancel={() => setConfirmDel(false)}
+        onConfirm={async () => { clearTimeout(timer.current); timer.current = null; await db.run('DELETE FROM pages WHERE id=?', [id]); setView({ kind: 'calendar', day: day! }); }} />}
+      {!day && <div className="subpages">
         {children.map(c => <div key={c.id} className="row link" onClick={() => setView({ kind: 'page', id: c.id })}>
           {c.icon ? <span className="emoji">{c.icon}</span> : <Icon name="file" />}{c.title || 'Untitled'}</div>)}
         <button className="btn" onClick={() => newPage(id)}><Icon name="plus" size={15} />Add subpage</button>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -57,6 +57,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <div className="kbds">
         <span><span className="kbd">Ctrl N</span></span><span>New page</span>
         <span><span className="kbd">Ctrl K</span></span><span>Search</span>
+        <span><span className="kbd">Ctrl D</span></span><span>Open today's daily note</span>
         <span><span className="kbd">Ctrl J</span></span><span>Show or hide the Today panel</span>
         <span><span className="kbd">Ctrl Shift F</span></span><span>Focus mode (Esc to leave)</span>
         <span><span className="kbd">Drag</span></span><span>Drag the edge of the page list or Today panel to resize (double-click resets)</span>

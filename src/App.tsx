@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Page, iso, onData, emitData, emitPageChanged, restorePage, deletePageForever } from './api';
+import { db, Page, iso, onData, emitData, emitPageChanged, restorePage, deletePageForever, openDailyNote } from './api';
 import Rail from './components/Rail';
 import PageTree from './components/PageTree';
 import PageView from './components/PageView';
@@ -14,7 +14,7 @@ import Tooltip from './components/Tooltip';
 import { PagesContext } from './pagesContext';
 import { meetingBody, meetingTitle } from './templates';
 
-export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar' } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
+export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar'; day?: string } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
 
 const loadPrefs = (): Prefs => {
   try {
@@ -41,7 +41,7 @@ export default function App() {
   const [overdue, setOverdue] = useState(false);
 
   const reload = useCallback(async () => {
-    setPages(await db.all('SELECT id,parent_id,title,icon,favorite,trashed,updated_at FROM pages ORDER BY id') as Page[]);
+    setPages(await db.all("SELECT id,parent_id,title,icon,favorite,trashed,updated_at FROM pages WHERE COALESCE(kind,'')='' ORDER BY id") as Page[]);
   }, []);
   const refreshOverdue = useCallback(async () => {
     const r = await db.all("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [iso(new Date())]);
@@ -89,11 +89,14 @@ export default function App() {
       if (mod && k === 'k') { e.preventDefault(); setSearching(s => !s); }
       else if (mod && e.shiftKey && k === 'f') { e.preventDefault(); setFocus(f => !f); }
       else if (mod && k === 'n') { e.preventDefault(); newPage(null); }
+      else if (mod && k === 'd') { e.preventDefault(); openDaily(iso(new Date())); }
       else if (mod && k === 'j') { e.preventDefault(); setDockOpen(d => !d); }
       else if (k === 'escape' && focus && !e.defaultPrevented) setFocus(false); // editor consumed Esc (e.g. closing the / menu)
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
+
+  async function openDaily(day: string) { setView({ kind: 'page', id: await openDailyNote(day) }); }
 
   async function newMeeting() {
     const d = new Date(), body = meetingBody(d);
@@ -117,12 +120,12 @@ export default function App() {
         {focus && <button className="btn exit-focus" onClick={() => setFocus(false)}><Icon name="x" size={14} />Exit focus (Esc)</button>}
         {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} reload={reload} setView={setView} newPage={newPage} />}
         {view.kind === 'tasks' && <Tasks key={view.q ?? ''} initialQuery={view.q} />}
-        {view.kind === 'calendar' && <Calendar />}
+        {view.kind === 'calendar' && <Calendar key={view.day ?? ''} initialDay={view.day} openDaily={openDaily} />}
         {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}
         {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed === 1)} all={pages} reload={reload} />}
         {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} newMeeting={newMeeting} />}
       </main>
-      {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} /></>}
+      {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} openToday={() => openDaily(iso(new Date()))} /></>}
       <Tooltip />
       {searching && <Search close={() => setSearching(false)} open={v => { setView(v); setSearching(false); }} />}
     </div>

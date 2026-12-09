@@ -3,7 +3,8 @@ import { db, Ev, Task, iso, occurs, toggleTask, onData } from '../api';
 
 const hhmm = (e: Ev) => (e.all_day ? 'All day' : e.start.slice(11, 16));
 
-export default function TodayDock({ width }: { width?: number }) {
+export default function TodayDock({ width, openToday }: { width?: number; openToday: () => void }) {
+  const [note, setNote] = useState('');
   const [events, setEvents] = useState<Ev[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [now, setNow] = useState(new Date());
@@ -12,6 +13,7 @@ export default function TodayDock({ width }: { width?: number }) {
     const evs = (await db.all('SELECT * FROM events') as Ev[]).filter(e => occurs(e, d))
       .sort((a, b) => (a.all_day ? '' : a.start.slice(11)).localeCompare(b.all_day ? '' : b.start.slice(11)));
     setEvents(evs); setNow(d);
+    setNote(((await db.all("SELECT text FROM pages WHERE kind='daily' AND day=?", [today]))[0]?.text ?? '').trim());
     setTasks(await db.all("SELECT * FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<=? ORDER BY due, priority DESC", [today]) as Task[]);
   }, []);
   useEffect(() => { load(); const off = onData(load); const t = setInterval(load, 30000); return () => { off(); clearInterval(t); }; }, [load]);
@@ -37,6 +39,8 @@ export default function TodayDock({ width }: { width?: number }) {
               <div className="tm">{hhmm(e)}</div><div className="bar" style={{ ['--c' as any]: e.color }} /><div className="nm">{e.title}</div>
             </div>))}
         </div>
+        <h4>Daily note</h4>
+        <button className="dnote" onClick={openToday}>{note ? <span className="dn-text">{note.slice(0, 90)}</span> : <span className="muted">Write today's note…</span>}</button>
         <h4>Tasks</h4>
         {tasks.length === 0 && <div className="none">All clear.</div>}
         {tasks.map(t => (
