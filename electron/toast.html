@@ -21,7 +21,9 @@ document.getElementById('t').textContent=q.get('title')||'';
 document.getElementById('s').textContent=q.get('sub')||'';
 const d=document.getElementById('d');
 d.style.background=(q.get('color')||'#2f7f73');d.textContent=q.get('icon')||'📅';
+const ms=+q.get('ms')||5000;
+document.querySelector('.bar').style.animationDuration=(ms-200)+'ms';
 const p=document.getElementById('p');
 p.onclick=()=>window.toast.click();
-setTimeout(()=>p.classList.add('out'),4600);
+setTimeout(()=>p.classList.add('out'),ms-600);
 </script></body></html>
