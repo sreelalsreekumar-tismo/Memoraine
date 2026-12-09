@@ -124,6 +124,39 @@ test('event input is validated, and a date-only start gets 09:00', () => {
   assert.throws(() => t.listEvents('2020-01-01', '2026-01-01'), /year/);
 });
 
+test('a section is not created for a subpage or for a blank name', () => {
+  const { t, db } = fresh();
+  const p = t.createPage({ title: 'Parent' });
+  t.createPage({ title: 'Child', parent_id: p.id, section: 'Work' });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM sections').get().n, 0);
+  assert.throws(() => t.createPage({ title: 'x', section: '   ' }), /blank/);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM sections').get().n, 0);
+  assert.throws(() => t.createPage({ title: 'x', parent_id: 999, section: 'Work' }), /No page/);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM sections').get().n, 0);
+});
+
+test('dates and times must be real, with nothing extra on the end', () => {
+  const { t } = fresh();
+  for (const due of ['2026-01-01xyz', '2026-01-01T99:99', '2026-02-30', '2026-13-01', 'T10:00', '2026-01-01T10:00:00'])
+    assert.throws(() => t.addTask({ title: 'x', due }), /due/, due);
+  assert.doesNotThrow(() => t.addTask({ title: 'ok', due: '2026-02-28T23:59' }));
+  assert.throws(() => t.addEvent({ title: 'x', start: '2026-13-45T10:00' }), /start/);
+  assert.throws(() => t.addEvent({ title: 'x', start: '2026-12-10T25:00' }), /start/);
+  assert.throws(() => t.addEvent({ title: 'x', start: '2026-12-10T10:00', end: '2026-12-10' }), /end/);
+  assert.throws(() => t.addEvent({ title: 'x', start: '2026-12-10T10:00', end: '2026-12-10T09:00' }), /before start/);
+  assert.doesNotThrow(() => t.addEvent({ title: 'ok', start: '2026-12-10T10:00', end: '2026-12-10T10:00' }));
+});
+
+test('list_events only looks at events that can fall in the range', () => {
+  const { t, db } = fresh();
+  for (let i = 0; i < 2000; i++) db.prepare("INSERT INTO events(title,start,ext) VALUES(?,?, 'ics')").run('old ' + i, '2025-01-01T10:00');
+  t.addEvent({ title: 'inside', start: '2026-12-09T10:00' }); t.addEvent({ title: 'later', start: '2027-06-01T10:00' }); t.addEvent({ title: 'daily', start: '2025-03-01T08:00', repeat: 'daily' });
+  const t0 = Date.now(), r = t.listEvents('2026-12-01', '2026-12-31');
+  assert.ok(Date.now() - t0 < 1000, 'took too long');
+  assert.equal(r.filter(e => e.title === 'inside').length, 1); assert.equal(r.filter(e => e.title === 'later').length, 0); assert.equal(r.filter(e => e.title === 'daily').length, 31);
+  assert.equal(r.filter(e => e.title.startsWith('old')).length, 0);
+});
+
 test('there is no way to permanently delete anything through these tools', () => {
   const { t } = fresh();
   assert.deepEqual(Object.keys(t).filter(k => /delete|remove|trash|drop/i.test(k)), []);

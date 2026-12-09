@@ -38,6 +38,16 @@ const occurs = (e, d) => {
   return false;
 };
 const checkDay = d => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw new Error(`Date must be YYYY-MM-DD, got "${d}"`); return d; };
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, DT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/** A real calendar date and, when given, a real time of day. Accepts YYYY-MM-DD or YYYY-MM-DDTHH:MM (time required when asked). */
+function checkWhen(v, name, { time = 'optional' } = {}) {
+  const hasTime = DT_RE.test(v);
+  if (!(DATE_RE.test(v) || hasTime) || (time === 'required' && !hasTime)) throw new Error(`${name} must be ${time === 'required' ? 'YYYY-MM-DDTHH:MM' : 'YYYY-MM-DD or YYYY-MM-DDTHH:MM'}, got "${v}"`);
+  const [y, m, d] = v.slice(0, 10).split('-').map(Number), dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) throw new Error(`${name} is not a real date: "${v}"`);
+  if (hasTime && (+v.slice(11, 13) > 23 || +v.slice(14, 16) > 59)) throw new Error(`${name} has an invalid time: "${v}"`);
+  return v;
+}
 const checkRepeat = r => { if (r && !['daily', 'weekly', 'monthly', 'yearly'].includes(r)) throw new Error('repeat must be daily, weekly, monthly or yearly'); return r || ''; };
 
 function create(db) {
@@ -69,7 +79,8 @@ function create(db) {
 
     createPage({ title, content = '', section, parent_id }) {
       let sid = null;
-      if (section) {
+      if (section !== undefined && !section.trim()) throw new Error('section cannot be blank');
+      if (section && parent_id == null) { // a subpage lives under its parent, so no section is created for it
         sid = one('SELECT id FROM sections WHERE lower(name)=lower(?)', [section.trim()])?.id ?? run('INSERT INTO sections(name) VALUES(?)', [section.trim()]).id;
       }
       if (parent_id != null && !one('SELECT 1 x FROM pages WHERE id=? AND trashed=0', [parent_id])) throw new Error(`No page with id ${parent_id}`);
@@ -109,7 +120,7 @@ function create(db) {
 
     addTask({ title, due, priority = 0, repeat = '', notes = '' }) {
       if (!title?.trim()) throw new Error('A task needs a title');
-      if (due) checkDay(due.slice(0, 10));
+      if (due) checkWhen(due, 'due');
       if (priority < 0 || priority > 3) throw new Error('priority must be 0 to 3');
       return { id: run('INSERT INTO tasks(title,due,priority,repeat,notes) VALUES(?,?,?,?,?)', [title.trim(), due ?? null, priority, checkRepeat(repeat), notes]).id };
     },
@@ -130,7 +141,8 @@ function create(db) {
       const a = new Date(from + 'T00:00:00'), b = new Date(to + 'T00:00:00');
       if (b < a) throw new Error('"to" is before "from"');
       if ((b - a) / 864e5 > 366) throw new Error('Ask for at most a year at a time');
-      const evs = all('SELECT id,title,start,end,all_day,repeat,reminder,ext FROM events'), out = [];
+      // only events that can touch the range: repeating ones that started by the last day, single ones inside it
+      const evs = all("SELECT id,title,start,end,all_day,repeat,reminder,ext FROM events WHERE substr(start,1,10)<=? AND (repeat!='' OR substr(start,1,10)>=?)", [to, from]), out = [];
       for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1))
         for (const e of evs) if (occurs(e, d)) out.push({ date: iso(d), time: e.all_day ? 'all day' : e.start.slice(11, 16), title: e.title, id: e.id, repeat: e.repeat || undefined, google: e.ext === 'ics' || undefined });
       return out.sort((x, y) => (x.date + (x.time === 'all day' ? '' : x.time)).localeCompare(y.date + (y.time === 'all day' ? '' : y.time)));
@@ -138,10 +150,10 @@ function create(db) {
 
     addEvent({ title, start, end, all_day = false, repeat = '', reminder = 10 }) {
       if (!title?.trim()) throw new Error('An event needs a title');
-      if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(start)) throw new Error('start must be YYYY-MM-DD or YYYY-MM-DDTHH:MM');
+      checkWhen(start, 'start');
       if (!all_day && start.length === 10) start += 'T09:00';
       if (all_day) start = start.slice(0, 10);
-      if (end && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(end)) throw new Error('end must be YYYY-MM-DDTHH:MM');
+      if (end) { checkWhen(end, 'end', { time: 'required' }); if (!all_day && end < start) throw new Error('end is before start'); }
       if (![-1, 0, 5, 10, 15, 30, 60].includes(reminder)) throw new Error('reminder must be -1 (none), 0, 5, 10, 15, 30 or 60 minutes');
       return { id: run('INSERT INTO events(title,start,end,all_day,reminder,repeat) VALUES(?,?,?,?,?,?)', [title.trim(), start, all_day ? null : end ?? null, all_day ? 1 : 0, reminder, checkRepeat(repeat)]).id };
     },

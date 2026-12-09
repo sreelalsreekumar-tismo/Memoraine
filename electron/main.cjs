@@ -51,7 +51,7 @@ ipcMain.handle('export:save', async (_e, name, data) => {
 
 ipcMain.handle('app:setTheme', (_e, t) => {
   nativeTheme.themeSource = t === 'dark' ? 'dark' : 'light'; // native title bar, scrollbars and menus follow the app theme
-  if (win) win.setBackgroundColor(t === 'dark' ? '#161513' : '#f4f1ec');
+  if (alive(win)) win.setBackgroundColor(t === 'dark' ? '#161513' : '#f4f1ec');
 });
 ipcMain.handle('mcp:info', () => ({ script: path.join(__dirname, 'mcp.cjs'), packaged: app.isPackaged }));
 ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings().openAtLogin);

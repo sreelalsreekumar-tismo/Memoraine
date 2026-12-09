@@ -44,7 +44,9 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
   const q = query.trim().toLowerCase();
   const match = (t: Task) => !q || t.title.toLowerCase().includes(q) || (t.notes ?? '').toLowerCase().includes(q);
   const shown = q ? tasks.filter(match) : tasks.filter(t =>
-    filter === 'all' ? mode === 'board' || t.status !== 'done' : // the board needs the Done column too filter === 'done' ? t.status === 'done' :
+    // (the board needs the Done column too)
+    filter === 'all' ? mode === 'board' || t.status !== 'done' :
+    filter === 'done' ? t.status === 'done' :
     filter === 'today' ? t.status !== 'done' && !!t.due && t.due.slice(0, 10) <= today :
     t.status !== 'done' && !!t.due && t.due.slice(0, 10) > today);
   const open = tasks.filter(t => t.status !== 'done').length;
