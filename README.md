@@ -140,7 +140,6 @@ npm start            # build and run the app
 npm run electron:dev # run against the Vite dev server (start "npm run dev" first)
 npm test             # run the tests
 npm run dist         # build the Windows installer into release/
-npm run screenshots  # regenerate docs/screenshots from demo data
 ```
 
 ### How it is put together
