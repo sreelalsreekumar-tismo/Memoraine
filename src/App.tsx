@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Page, iso, onData, emitData, emitPageChanged, restorePage, deletePageForever, openDailyNote } from './api';
+import { db, Section, Page, iso, onData, emitData, emitPageChanged, restorePage, deletePageForever, openDailyNote } from './api';
 import Rail from './components/Rail';
 import PageTree from './components/PageTree';
 import PageView from './components/PageView';
@@ -40,8 +40,10 @@ export default function App() {
   const [hour, setHour] = useState(new Date().getHours());
   const [overdue, setOverdue] = useState(false);
 
+  const [sections, setSections] = useState<Section[]>([]);
   const reload = useCallback(async () => {
-    setPages(await db.all("SELECT id,parent_id,title,icon,favorite,trashed,updated_at FROM pages WHERE COALESCE(kind,'')='' ORDER BY id") as Page[]);
+    setSections(await db.all('SELECT id,name,open FROM sections ORDER BY id') as Section[]);
+    setPages(await db.all("SELECT id,parent_id,title,icon,favorite,trashed,updated_at,section_id FROM pages WHERE COALESCE(kind,'')='' ORDER BY id") as Page[]);
   }, []);
   const refreshOverdue = useCallback(async () => {
     const r = await db.all("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [iso(new Date())]);
@@ -104,8 +106,8 @@ export default function App() {
     await reload(); setView({ kind: 'page', id: r.id });
   }
 
-  async function newPage(parent: number | null) {
-    const r = await db.run("INSERT INTO pages(parent_id,title) VALUES(?, '')", [parent]);
+  async function newPage(parent: number | null, section: number | null = null) {
+    const r = await db.run("INSERT INTO pages(parent_id,title,section_id) VALUES(?, '', ?)", [parent, parent === null ? section : null]);
     await reload(); setView({ kind: 'page', id: r.id });
   }
 
@@ -114,11 +116,11 @@ export default function App() {
     <div className={'app' + (focus ? ' focus' : '')}>
       {!focus && <Rail view={view} setView={setView} treeOpen={treeOpen} toggleTree={() => setTreeOpen(o => !o)} dockOpen={dockOpen} toggleDock={() => setDockOpen(o => !o)}
         openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} overdue={overdue} />}
-      {!focus && treeOpen && <><PageTree pages={pages} view={view} setView={setView} newPage={newPage} width={treeW} />
+      {!focus && treeOpen && <><PageTree pages={pages} sections={sections} reload={reload} view={view} setView={setView} newPage={newPage} width={treeW} />
         <Resizer width={treeW} min={160} max={480} sign={1} onResize={setTreeW} onReset={() => setTreeW(240)} /></>}
       <main className="canvas">
         {focus && <button className="btn exit-focus" onClick={() => setFocus(false)}><Icon name="x" size={14} />Exit focus (Esc)</button>}
-        {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} reload={reload} setView={setView} newPage={newPage} />}
+        {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} sections={sections} reload={reload} setView={setView} newPage={newPage} />}
         {view.kind === 'tasks' && <Tasks key={view.q ?? ''} initialQuery={view.q} />}
         {view.kind === 'calendar' && <Calendar key={view.day ?? ''} initialDay={view.day} openDaily={openDaily} />}
         {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}

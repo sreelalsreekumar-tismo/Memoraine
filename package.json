@@ -9,12 +9,15 @@
     "build": "vite build",
     "start": "npm run build && electron .",
     "electron:dev": "electron .",
-    "dist": "npm run build && electron-builder --win"
+    "dist": "npm run build && electron-builder --win",
+    "test": "node --test tests/"
   },
   "build": {
     "appId": "local.memoraine.app",
     "productName": "Memoraine",
-    "directories": { "output": "release" },
+    "directories": {
+      "output": "release"
+    },
     "files": [
       "dist/**",
       "electron/**",

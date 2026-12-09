@@ -38,12 +38,21 @@ export function graphemes(text: string): string[] {
   return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), s => s.segment);
 }
 
+/** Sections group top-level pages in the sidebar. Deleting one keeps its pages (they go back to the plain Pages list). */
+export const addSection = async (name: string) => (await db.run('INSERT INTO sections(name) VALUES(?)', [name.trim() || 'New section'])).id;
+export const renameSection = (id: number, name: string) => db.run("UPDATE sections SET name=? WHERE id=? AND ?!=''", [name.trim(), id, name.trim()]);
+export const setSectionOpen = (id: number, open: boolean) => db.run('UPDATE sections SET open=? WHERE id=?', [open ? 1 : 0, id]);
+export const deleteSection = async (id: number) => { await db.run('UPDATE pages SET section_id=NULL WHERE section_id=?', [id]); await db.run('DELETE FROM sections WHERE id=?', [id]); };
+/** Put a page in a section (null = no section). A subpage becomes a top-level page there; its own subpages follow it. */
+export const movePageToSection = (id: number, section: number | null) => db.run('UPDATE pages SET parent_id=NULL, section_id=? WHERE id=?', [section, id]);
+
 /** Trash helpers. trashed: 0 = live, 1 = deleted by the user, 2 = deleted along with its parent page. One statement each. */
 const TREE = 'WITH RECURSIVE d(id) AS (SELECT ? UNION ALL SELECT p.id FROM pages p JOIN d ON p.parent_id=d.id) ';
 export const trashPage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=CASE WHEN id=? THEN 1 ELSE 2 END WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=0)', [id, id, id]);
 export const restorePage = (id: number) => db.run(TREE + 'UPDATE pages SET trashed=0 WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=2)', [id, id]);
 export const deletePageForever = (id: number) => db.run(TREE + 'DELETE FROM pages WHERE id IN (SELECT id FROM d)', [id]);
-export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; updated_at: string; kind?: string; day?: string | null };
+export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; updated_at: string; kind?: string; day?: string | null; section_id?: number | null };
+export type Section = { id: number; name: string; open: number };
 /** "Wednesday, December 9" (or "Wed, Dec 9") for a YYYY-MM-DD day. */
 export const dayLabel = (day: string, long = true) =>
   new Date(day + 'T00:00:00').toLocaleDateString(undefined, long ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' });

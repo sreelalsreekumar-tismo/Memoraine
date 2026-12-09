@@ -1,14 +1,31 @@
 import { useState } from 'react';
-import { Page } from '../api';
+import { Page, Section, addSection, renameSection, setSectionOpen, deleteSection, movePageToSection } from '../api';
+import Confirm from './Confirm';
 import type { View } from '../App';
 import { Icon } from './Icons';
 
-type Props = { pages: Page[]; view: View; setView: (v: View) => void; newPage: (p: number | null) => void; width?: number };
+type Props = { pages: Page[]; sections: Section[]; reload: () => void; view: View; setView: (v: View) => void; newPage: (p: number | null, section?: number | null) => void; width?: number };
 
 export default function PageTree(p: Props) {
   const live = p.pages.filter(x => !x.trashed);
   const favs = live.filter(x => x.favorite);
   const roots = live.filter(x => x.parent_id === null || !live.some(y => y.id === x.parent_id));
+  const known = new Set(p.sections.map(s => s.id));
+  const loose = roots.filter(x => !x.section_id || !known.has(x.section_id)); // no section, or its section is gone
+  const [naming, setNaming] = useState<number | 'new' | null>(null); // section whose name is being typed
+  const [removing, setRemoving] = useState<Section | null>(null);
+  const [dropOn, setDropOn] = useState<number | 'none' | null>(null);
+  const drop = async (e: React.DragEvent, section: number | null) => {
+    e.preventDefault(); setDropOn(null);
+    const id = Number(e.dataTransfer.getData('text/page')); if (!id) return;
+    await movePageToSection(id, section); p.reload();
+  };
+  const over = (e: React.DragEvent, key: number | 'none') => { if (e.dataTransfer.types.includes('text/page')) { e.preventDefault(); setDropOn(key); } };
+  const commit = async (s: Section | null, name: string) => {
+    setNaming(null);
+    if (s) await renameSection(s.id, name); else if (name.trim()) await addSection(name);
+    p.reload();
+  };
   return (
     <aside className="tree" style={{ width: p.width }}>
       {favs.length > 0 && <>
@@ -19,8 +36,36 @@ export default function PageTree(p: Props) {
           </div>))}
         <div className="hr" />
       </>}
-      <h2><span className="grow">Pages</span><span className="plus" title="New page (Ctrl+N)" onClick={() => p.newPage(null)}><Icon name="plus" size={15} /></span></h2>
-      {roots.map(x => <Node key={x.id} page={x} all={live} {...p} depth={0} />)}
+      {p.sections.map(s => {
+        const mine = roots.filter(x => x.section_id === s.id);
+        return (
+          <div key={s.id} className={'section' + (dropOn === s.id ? ' drop' : '')} data-section={s.name}>
+            <div className="shead" onDragOver={e => over(e, s.id)} onDragLeave={() => setDropOn(null)} onDrop={e => drop(e, s.id)}
+              onClick={() => naming !== s.id && setSectionOpen(s.id, !s.open).then(p.reload)}>
+              <span className={'caret' + (s.open ? ' open' : '')}><Icon name="chevron" size={13} /></span>
+              {naming === s.id
+                ? <input className="sname" autoFocus defaultValue={s.name} onClick={e => e.stopPropagation()} onBlur={e => commit(s, e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = s.name; e.currentTarget.blur(); } }} />
+                : <span className="grow slabel">{s.name}</span>}
+              <span className="count">{mine.length || ''}</span>
+              <span className="plus" title="Rename section" onClick={e => { e.stopPropagation(); setNaming(s.id); }}><Icon name="edit" size={14} /></span>
+              <span className="plus" title="Delete section" onClick={e => { e.stopPropagation(); setRemoving(s); }}><Icon name="trash" size={14} /></span>
+              <span className="plus" title="New page in this section" onClick={e => { e.stopPropagation(); if (!s.open) setSectionOpen(s.id, true); p.newPage(null, s.id); }}><Icon name="plus" size={15} /></span>
+            </div>
+            {s.open && (mine.length ? mine.map(x => <Node key={x.id} page={x} all={live} {...p} depth={1} />)
+              : <div className="muted sempty">Empty. Drag a page here or press +</div>)}
+          </div>);
+      })}
+      {naming === 'new' && <div className="shead"><span className="caret"><Icon name="chevron" size={13} /></span>
+        <input className="sname" autoFocus placeholder="Section name, e.g. Study" onBlur={e => commit(null, e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = ''; e.currentTarget.blur(); } }} /></div>}
+      <h2 onDragOver={e => p.sections.length && over(e, 'none')} onDragLeave={() => setDropOn(null)} onDrop={e => drop(e, null)} className={dropOn === 'none' ? 'drop' : ''}>
+        <span className="grow">Pages</span>
+        <span className="plus" title="New section" onClick={() => setNaming('new')}><Icon name="folder" size={15} /></span>
+        <span className="plus" title="New page (Ctrl+N)" onClick={() => p.newPage(null)}><Icon name="plus" size={15} /></span></h2>
+      {loose.map(x => <Node key={x.id} page={x} all={live} {...p} depth={0} />)}
+      {removing && <Confirm title={'Delete section "' + removing.name + '"?'} message="Its pages are kept. They move back to the Pages list." confirmLabel="Delete section"
+        onCancel={() => setRemoving(null)} onConfirm={async () => { await deleteSection(removing.id); setRemoving(null); p.reload(); }} />}
       {live.length === 0 && <div className="muted pad" style={{ fontSize: 13 }}>No pages yet. Press Ctrl+N to write your first note.</div>}
       <div className="spacer" />
       <div className="hr" />
@@ -35,7 +80,8 @@ function Node({ page, all, depth, ...p }: Props & { page: Page; all: Page[]; dep
   const active = p.view.kind === 'page' && p.view.id === page.id;
   return (
     <div>
-      <div className={'item' + (active ? ' active' : '')} style={{ paddingLeft: 6 + depth * 16 }} onClick={() => p.setView({ kind: 'page', id: page.id })}>
+      <div className={'item' + (active ? ' active' : '')} style={{ paddingLeft: 6 + depth * 16 }} draggable={depth === 0 || !!page.section_id}
+        onDragStart={e => e.dataTransfer.setData('text/page', String(page.id))} onClick={() => p.setView({ kind: 'page', id: page.id })}>
         <span className={'caret' + (open ? ' open' : '')} style={{ visibility: kids.length ? 'visible' : 'hidden' }}
           onClick={e => { e.stopPropagation(); setOpen(!open); }}><Icon name="chevron" size={13} /></span>
         {page.icon ? <span className="emoji">{page.icon}</span> : <Icon name="file" size={16} />}
