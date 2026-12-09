@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Page, Section, addSection, renameSection, setSectionOpen, deleteSection, movePageToSection } from '../api';
 import Confirm from './Confirm';
+import { Popover } from './Pickers';
 import type { View } from '../App';
 import { Icon } from './Icons';
 
@@ -63,7 +64,10 @@ export default function PageTree(p: Props) {
         <span className="grow">Pages</span>
         <span className="plus" title="New section" onClick={() => setNaming('new')}><Icon name="folder" size={15} /></span>
         <span className="plus" title="New page (Ctrl+N)" onClick={() => p.newPage(null)}><Icon name="plus" size={15} /></span></h2>
-      {loose.map(x => <Node key={x.id} page={x} all={live} {...p} depth={0} />)}
+      <div className={'looseZone' + (dropOn === 'none' ? ' drop' : '')} onDragOver={e => over(e, 'none')} onDragLeave={() => setDropOn(null)} onDrop={e => drop(e, null)}>
+        {loose.map(x => <Node key={x.id} page={x} all={live} {...p} depth={0} />)}
+        {loose.length === 0 && p.sections.length > 0 && <div className="muted sempty">Drag a page here, or use its folder button, to take it out of a section.</div>}
+      </div>
       {removing && <Confirm title={'Delete section "' + removing.name + '"?'} message="Its pages are kept. They move back to the Pages list." confirmLabel="Delete section"
         onCancel={() => setRemoving(null)} onConfirm={async () => { await deleteSection(removing.id); setRemoving(null); p.reload(); }} />}
       {live.length === 0 && <div className="muted pad" style={{ fontSize: 13 }}>No pages yet. Press Ctrl+N to write your first note.</div>}
@@ -76,6 +80,9 @@ export default function PageTree(p: Props) {
 
 function Node({ page, all, depth, ...p }: Props & { page: Page; all: Page[]; depth: number }) {
   const [open, setOpen] = useState(false);
+  const [moveEl, setMoveEl] = useState<HTMLElement | null>(null); // anchor of the "Move to" menu
+  const canMove = page.parent_id == null && p.sections.length > 0; // only top-level pages can be filed in a section
+  const moveTo = async (section: number | null) => { setMoveEl(null); if ((page.section_id ?? null) !== section) { await movePageToSection(page.id, section); p.reload(); } };
   const kids = all.filter(x => x.parent_id === page.id);
   const active = p.view.kind === 'page' && p.view.id === page.id;
   return (
@@ -86,8 +93,16 @@ function Node({ page, all, depth, ...p }: Props & { page: Page; all: Page[]; dep
           onClick={e => { e.stopPropagation(); setOpen(!open); }}><Icon name="chevron" size={13} /></span>
         {page.icon ? <span className="emoji">{page.icon}</span> : <Icon name="file" size={16} />}
         <span className="label grow">{page.title || 'Untitled'}</span>
+        {canMove && <span className="plus" title="Move to a section" onClick={e => { e.stopPropagation(); setMoveEl(e.currentTarget); }}><Icon name="folder" size={14} /></span>}
         <span className="plus" title="Add subpage" onClick={e => { e.stopPropagation(); setOpen(true); p.newPage(page.id); }}><Icon name="plus" size={15} /></span>
       </div>
+      {moveEl && <Popover anchor={moveEl} onClose={() => setMoveEl(null)}>
+        <div className="daymenu">
+          <div className="dm-head">Move to</div>
+          <div className="mopt" onClick={() => moveTo(null)}>{page.section_id ? '' : '✓ '}Pages (no section)</div>
+          {p.sections.map(s => <div key={s.id} className="mopt" onClick={() => moveTo(s.id)}>{page.section_id === s.id ? '✓ ' : ''}{s.name}</div>)}
+        </div>
+      </Popover>}
       {open && kids.map(k => <Node key={k.id} page={k} all={all} depth={depth + 1} {...p} />)}
     </div>
   );
