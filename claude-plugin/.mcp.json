@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "memoraine": {
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": ["C:/Users/SreelalSS/Documents/Memoraine/electron/mcp.cjs"]
+    }
+  }
+}
