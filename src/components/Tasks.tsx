@@ -20,7 +20,8 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState(''); const [due, setDue] = useState(''); const [pri, setPri] = useState(0); const [rep, setRep] = useState('');
   const [filter, setFilter] = useState<'all' | 'today' | 'upcoming' | 'done'>('all');
-  const [mode, setMode] = useState<'list' | 'board'>('list');
+  const [mode, setModeState] = useState<'list' | 'board'>(() => { try { return localStorage.getItem('memoraine.tasksView') === 'board' ? 'board' : 'list'; } catch { return 'list'; } });
+  const setMode = (m: 'list' | 'board') => { setModeState(m); try { localStorage.setItem('memoraine.tasksView', m); } catch { /* storage unavailable: just do not remember */ } };
   const [over, setOver] = useState('');
   const [editing, setEditing] = useState<Task | null>(null);
   const [query, setQuery] = useState(initialQuery);
@@ -43,7 +44,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
   const q = query.trim().toLowerCase();
   const match = (t: Task) => !q || t.title.toLowerCase().includes(q) || (t.notes ?? '').toLowerCase().includes(q);
   const shown = q ? tasks.filter(match) : tasks.filter(t =>
-    filter === 'all' ? t.status !== 'done' : filter === 'done' ? t.status === 'done' :
+    filter === 'all' ? mode === 'board' || t.status !== 'done' : // the board needs the Done column too filter === 'done' ? t.status === 'done' :
     filter === 'today' ? t.status !== 'done' && !!t.due && t.due.slice(0, 10) <= today :
     t.status !== 'done' && !!t.due && t.due.slice(0, 10) > today);
   const open = tasks.filter(t => t.status !== 'done').length;
@@ -78,7 +79,10 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
       </div>
       <div className="tabrow">
       <div className="seg">
-        {TABS.map(([f, label]) => <button key={f} className={!q && filter === f && mode === 'list' ? 'on' : ''} onClick={() => { setFilter(f); setMode('list'); }}>{label}</button>)}
+        {TABS.map(([f, label]) => <button key={f} className={!q && filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{label}</button>)}
+      </div>
+      <div className="seg" title="How to show the tasks">
+        <button className={mode === 'list' ? 'on' : ''} onClick={() => setMode('list')}>List</button>
         <button className={mode === 'board' ? 'on' : ''} onClick={() => setMode('board')}>Board</button>
       </div>
       <div className="tsearch">
@@ -89,12 +93,12 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
       </div>
       {q && <p className="muted" style={{ margin: '0 0 8px' }}>{shown.length} {shown.length === 1 ? 'result' : 'results'} for “{query.trim()}”</p>}
       {mode === 'list' ? <>{shown.map(card)}{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'Nothing here. Enjoy the calm ✨'}</div>}</> :
-        <div className="board">{COLS.map(([k, label]) => (
+        <><div className="board">{COLS.map(([k, label]) => (
           <div key={k} className={'col' + (over === k ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(k); }} onDragLeave={() => setOver('')}
             onDrop={async e => { setOver(''); await db.run('UPDATE tasks SET status=? WHERE id=?', [k, +e.dataTransfer.getData('id')]); }}>
-            <h4>{label} <span>{tasks.filter(t => t.status === k && match(t)).length}</span></h4>
-            {tasks.filter(t => t.status === k && match(t)).map(t => <div key={t.id} draggable onDragStart={e => e.dataTransfer.setData('id', String(t.id))}>{card(t)}</div>)}
-          </div>))}</div>}
+            <h4>{label} <span>{shown.filter(t => t.status === k).length}</span></h4>
+            {shown.filter(t => t.status === k).map(t => <div key={t.id} draggable onDragStart={e => e.dataTransfer.setData('id', String(t.id))}>{card(t)}</div>)}
+          </div>))}</div>{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'Nothing here. Enjoy the calm ✨'}</div>}</>}
       {editing && <TaskEditor task={editing} close={() => setEditing(null)} />}
     </div>
   );
