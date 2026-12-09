@@ -454,9 +454,10 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 
 /* undo message */
 .toast-wrap{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:flex;justify-content:center;pointer-events:none}
-.toast{pointer-events:auto;display:flex;align-items:center;gap:12px;background:var(--fg);color:var(--bg);padding:9px 10px 9px 16px;border-radius:12px;box-shadow:var(--sh-3);font-size:14px;animation:slide .2s ease-out}
-.toast .btn{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 45%,transparent);padding:4px 12px}
-.toast .btn:hover{background:color-mix(in srgb,var(--bg) 18%,transparent)}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:12px;background:var(--surface);color:var(--fg);border:1px solid var(--line);padding:9px 10px 9px 16px;border-radius:12px;box-shadow:var(--sh-3);font-size:14px;animation:slide .2s ease-out}
+.toast .btn{background:var(--accent-soft);color:var(--accent-strong);border-color:transparent;font-weight:600;padding:4px 12px}
+.toast .btn:hover{background:var(--hover)}
+[data-theme=dark] .toast .btn{color:var(--accent)}
 .toast-x{border:none;background:none;color:inherit;font-size:20px;line-height:1;cursor:pointer;opacity:.75;padding:2px 8px;border-radius:6px}.toast-x:hover{opacity:1}
 
 /* first-run guide on Home */

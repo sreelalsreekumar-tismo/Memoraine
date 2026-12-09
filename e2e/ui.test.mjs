@@ -238,3 +238,20 @@ test('Shortcuts: Ctrl+/ opens the list and Esc closes it', async () => {
   assert.ok(await hasText('Quick capture') || await hasText('Ctrl'));
   await a.key('Escape'); await a.sleep(250);
 });
+
+test('Moving a page to the Trash shows a toast in the app colours, with a working Undo', async () => {
+  await reset(); await a.run("INSERT INTO pages(title) VALUES('Temp page')"); await refresh();
+  await a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'Temp page').click()`); await a.sleep(500);
+  for (const theme of ['Light', 'Evening']) {
+    await a.run("UPDATE pages SET trashed=0, trashed_at=NULL"); await refresh();
+    await go('Settings'); await a.click('.seg button', theme); await a.sleep(250);
+    await a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'Temp page').click()`); await a.sleep(500);
+    await a.click('button', 'Trash'); await a.until(`document.querySelector('.toast')`, 'the toast');
+    const c = await a.ev(`(() => { const t = getComputedStyle(document.querySelector('.toast')), p = getComputedStyle(document.documentElement); return { bg: t.backgroundColor, fg: t.color, surface: getComputedStyle(document.querySelector('.app')).getPropertyValue('--surface').trim() }; })()`);
+    const want = await a.ev(`(() => { const d = document.createElement('div'); d.style.background = 'var(--surface)'; document.body.append(d); const v = getComputedStyle(d).backgroundColor; d.remove(); return v; })()`);
+    assert.equal(c.bg, want, `${theme}: toast background should be the surface colour`);
+    await a.click('.toast .btn', 'Undo'); await a.sleep(400);
+    assert.equal((await a.sql("SELECT trashed FROM pages WHERE title='Temp page'"))[0].trashed, 0);
+  }
+  await a.click('.seg button', 'Light').catch(() => {});
+});
