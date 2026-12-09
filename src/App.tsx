@@ -11,6 +11,8 @@ import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
 import Confirm from './components/Confirm';
 import Tooltip from './components/Tooltip';
+import Toast, { ToastMsg } from './components/Toast';
+import ShortcutsModal from './components/Shortcuts';
 import { PagesContext } from './pagesContext';
 import { meetingBody, meetingTitle } from './templates';
 
@@ -24,12 +26,24 @@ const loadPrefs = (): Prefs => {
     return legacy === 'dark' || legacy === 'light' ? { ...DEFAULT_PREFS, theme: legacy } : DEFAULT_PREFS;
   } catch { return DEFAULT_PREFS; }
 };
+/** Start where the user left off. Only the place is stored (not a search text); a deleted page is caught after loading. */
+const loadView = (): View => {
+  try {
+    const v = JSON.parse(localStorage.getItem('view') || 'null');
+    if (v?.kind === 'page' && Number.isInteger(v.id)) return { kind: 'page', id: v.id };
+    if (['tasks', 'calendar', 'trash', 'settings'].includes(v?.kind)) return { kind: v.kind } as View;
+  } catch { /* nothing saved yet */ }
+  return { kind: 'home' };
+};
 const num = (k: string, d: number) => Number(localStorage.getItem(k)) || d;
 const flag = (k: string, d: boolean) => (localStorage.getItem(k) ?? String(d)) === 'true';
 
 export default function App() {
   const [pages, setPages] = useState<Page[]>([]);
-  const [view, setView] = useState<View>({ kind: 'home' });
+  const [view, setView] = useState<View>(loadView);
+  const [toast, setToast] = useState<ToastMsg | null>(null);
+  const [showKeys, setShowKeys] = useState(false);
+  const notify = (text: string, undo?: () => void) => setToast({ id: Date.now(), text, undo });
   const [searching, setSearching] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [treeOpen, setTreeOpen] = useState(flag('tree', true));
@@ -62,6 +76,12 @@ export default function App() {
     return () => { off(); offCapture(); clearInterval(t); };
   }, [refreshOverdue, reload]);
   useEffect(() => { reload(); }, [view, reload]); // runs once on mount and on every navigation
+  useEffect(() => { // remember where we are; a page that no longer exists sends us home
+    localStorage.setItem('view', JSON.stringify(view.kind === 'page' ? { kind: 'page', id: view.id } : { kind: view.kind }));
+  }, [view]);
+  useEffect(() => {
+    if (view.kind === 'page') db.all('SELECT id FROM pages WHERE id=? AND trashed=0', [view.id]).then(r => { if (!r.length) setView({ kind: 'home' }); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- only the page restored at start-up needs checking
   useEffect(() => { // something else (Claude Code, quick capture) may have changed the notes while the window was in the background
     const h = () => { reload(); emitData(); };
     window.addEventListener('focus', h); return () => window.removeEventListener('focus', h);
@@ -97,10 +117,32 @@ export default function App() {
       else if (mod && k === 'n') { e.preventDefault(); newPage(null); }
       else if (mod && k === 'd') { e.preventDefault(); openDaily(iso(new Date())); }
       else if (mod && k === 'j') { e.preventDefault(); setDockOpen(d => !d); }
+      else if (mod && !e.shiftKey && !e.altKey && k === '1') { e.preventDefault(); setView({ kind: 'home' }); }
+      else if (mod && !e.shiftKey && !e.altKey && k === '2') { e.preventDefault(); setView({ kind: 'tasks' }); }
+      else if (mod && !e.shiftKey && !e.altKey && k === '3') { e.preventDefault(); setView({ kind: 'calendar' }); }
+      else if (mod && k === ',') { e.preventDefault(); setView({ kind: 'settings' }); }
+      else if (mod && k === '/') { e.preventDefault(); setShowKeys(s => !s); }
       else if (k === 'escape' && focus && !e.defaultPrevented) setFocus(false); // editor consumed Esc (e.g. closing the / menu)
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
+
+  /** Things Ctrl+K can do besides finding pages. */
+  const actions = [
+    { label: 'New page', keys: 'Ctrl N', run: () => newPage(null) },
+    { label: 'New meeting note', run: () => newMeeting() },
+    { label: "Open today's daily note", keys: 'Ctrl D', run: () => openDaily(iso(new Date())) },
+    { label: 'Go to Home', keys: 'Ctrl 1', run: () => setView({ kind: 'home' }) },
+    { label: 'Go to Tasks', keys: 'Ctrl 2', run: () => setView({ kind: 'tasks' }) },
+    { label: 'Go to Calendar', keys: 'Ctrl 3', run: () => setView({ kind: 'calendar' }) },
+    { label: 'Go to Trash', run: () => setView({ kind: 'trash' }) },
+    { label: 'Open Settings', keys: 'Ctrl ,', run: () => setView({ kind: 'settings' }) },
+    { label: 'Show or hide the page list', run: () => setTreeOpen(o => !o) },
+    { label: 'Show or hide the Today panel', keys: 'Ctrl J', run: () => setDockOpen(o => !o) },
+    { label: 'Focus mode', keys: 'Ctrl Shift F', run: () => setFocus(true) },
+    { label: 'Switch between light and evening theme', run: () => setPrefs(s => ({ ...s, theme: dark ? 'light' : 'dark' })) },
+    { label: 'Show keyboard shortcuts', keys: 'Ctrl /', run: () => setShowKeys(true) },
+  ];
 
   async function openDaily(day: string) { setView({ kind: 'page', id: await openDailyNote(day) }); }
 
@@ -119,12 +161,12 @@ export default function App() {
     <PagesContext.Provider value={{ pages, open: pid => setView({ kind: 'page', id: pid }) }}>
     <div className={'app' + (focus ? ' focus' : '')}>
       {!focus && <Rail view={view} setView={setView} treeOpen={treeOpen} toggleTree={() => setTreeOpen(o => !o)} dockOpen={dockOpen} toggleDock={() => setDockOpen(o => !o)}
-        openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} overdue={overdue} />}
+        openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} openKeys={() => setShowKeys(true)} labels={prefs.railLabels} overdue={overdue} />}
       {!focus && treeOpen && <><PageTree pages={pages} sections={sections} reload={reload} view={view} setView={setView} newPage={newPage} width={treeW} />
         <Resizer width={treeW} min={160} max={480} sign={1} onResize={setTreeW} onReset={() => setTreeW(240)} /></>}
       <main className="canvas">
         {focus && <button className="btn exit-focus" onClick={() => setFocus(false)}><Icon name="x" size={14} />Exit focus (Esc)</button>}
-        {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} sections={sections} reload={reload} setView={setView} newPage={newPage} />}
+        {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} sections={sections} reload={reload} setView={setView} newPage={newPage} notify={notify} />}
         {view.kind === 'tasks' && <Tasks key={view.q ?? ''} initialQuery={view.q} />}
         {view.kind === 'calendar' && <Calendar key={view.day ?? ''} initialDay={view.day} openDaily={openDaily} />}
         {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}
@@ -133,7 +175,9 @@ export default function App() {
       </main>
       {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} openToday={() => openDaily(iso(new Date()))} /></>}
       <Tooltip />
-      {searching && <Search close={() => setSearching(false)} open={v => { setView(v); setSearching(false); }} />}
+      {searching && <Search close={() => setSearching(false)} open={v => { setView(v); setSearching(false); }} actions={actions} />}
+      {showKeys && <ShortcutsModal close={() => setShowKeys(false)} />}
+      <Toast toast={toast} close={() => setToast(null)} />
     </div>
     </PagesContext.Provider>
   );
@@ -195,7 +239,15 @@ function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView:
         <button className="btn" onClick={() => setView({ kind: 'calendar' })}><Icon name="calendar" size={15} />Calendar</button>
       </div>
       <h3>Recent pages</h3>
-      {recent.length === 0 ? <div className="empty">A blank page is a good place to begin.</div> :
+      {recent.length === 0 ? <div className="tips">
+        <p>A blank page is a good place to begin. Three things worth knowing:</p>
+        <ol>
+          <li><b>Write a note.</b> Press <span className="kbd">Ctrl N</span> or use New page. Type <span className="kbd">/</span> on any line to add headings, lists and tables.</li>
+          <li><b>Group your pages.</b> In the page list, the folder button next to Pages makes a section, like Study or Work.</li>
+          <li><b>Jot something down from anywhere.</b> Press <span className="kbd">Ctrl Alt N</span> in any program. It lands in Memoraine.</li>
+        </ol>
+        <p className="muted">Press <span className="kbd">Ctrl /</span> any time to see every shortcut.</p>
+      </div> :
         recent.map(p => (
           <div key={p.id} className="list-row" onClick={() => setView({ kind: 'page', id: p.id })}>
             {p.icon ? <span className="emoji">{p.icon}</span> : <Icon name="file" size={16} />}
