@@ -278,3 +278,25 @@ test('Pop-up notifications use the same light or night theme as the app', async 
     assert.match(url, new RegExp('theme=' + want), `${label}: pop-up should be ${want}`);
   }
 });
+
+test('Links: Ctrl+L adds a link with text, Ctrl+click opens links and plain addresses, a plain click does not', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Links','<p>See https://twain.org/about/ for more</p><p>Docs</p>')"); await refresh(); await go('Home'); await openPage('Links');
+  await a.until(`document.querySelector('.ProseMirror .plain-url')`, 'the plain address styled as a link');
+  await a.ev(`window.__opened = []; window.open = u => { window.__opened.push(u); return null; }`);
+  const click = (sel, mods) => a.ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, clientX: r.left + 6, clientY: r.top + r.height / 2, ctrlKey: ${!!mods}, view: window };
+    el.dispatchEvent(new MouseEvent('mousedown', o)); el.dispatchEvent(new MouseEvent('mouseup', o)); el.dispatchEvent(new MouseEvent('click', o)); })()`).then(() => a.sleep(200));
+  await click('.ProseMirror .plain-url', false); assert.deepEqual(await a.ev('window.__opened'), []); // a plain click only places the cursor
+  await click('.ProseMirror .plain-url', true); assert.deepEqual(await a.ev('window.__opened'), ['https://twain.org/about/']);
+  // select the word "Docs" and add a link to it with Ctrl+L
+  await a.ev(`(() => { const p = [...document.querySelectorAll('.ProseMirror p')].find(x => x.textContent === 'Docs'); const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.querySelector('.ProseMirror').focus(); })()`);
+  await a.ev(`document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown', { key: 'l', ctrlKey: true, bubbles: true, cancelable: true }))`); await a.until(`document.querySelector('.linkdlg')`, 'the Add link box');
+  assert.equal(await a.ev(`document.querySelector('.linkdlg [aria-label="Text to show"]').value`), 'Docs');
+  await a.type('.linkdlg [aria-label="Link address"]', 'not an address with spaces'); await a.click('.linkdlg button', 'Add link');
+  assert.ok(await a.ev(`!!document.querySelector('.linkdlg [role=alert]')`), 'a bad address is refused with a message');
+  await a.type('.linkdlg [aria-label="Text to show"]', 'Project docs'); await a.type('.linkdlg [aria-label="Link address"]', 'learn.microsoft.com/wia'); await a.click('.linkdlg button', 'Add link');
+  await a.until(`document.querySelector('.ProseMirror a[href]')`, 'the new link');
+  assert.equal(await a.ev(`document.querySelector('.ProseMirror a').textContent`), 'Project docs');
+  assert.equal(await a.ev(`document.querySelector('.ProseMirror a').getAttribute('href')`), 'https://learn.microsoft.com/wia');
+  await click('.ProseMirror a', true); assert.equal((await a.ev('window.__opened')).pop(), 'https://learn.microsoft.com/wia');
+  await a.sleep(1300); assert.match((await a.sql("SELECT content FROM pages WHERE title='Links'"))[0].content, /<a [^>]*href="https:\/\/learn\.microsoft\.com\/wia"[^>]*>Project docs<\/a>/);
+});
