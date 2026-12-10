@@ -158,7 +158,12 @@ Press `Ctrl /` inside the app any time to see this list.
 
 Memoraine includes an [MCP](https://modelcontextprotocol.io) server, so Claude Code or Claude Desktop can work with your notes. It runs on your computer, reads the same database file, and works whether or not the app is open.
 
-What Claude can do: search and read pages, read and append to daily notes, create pages (optionally in a section), list and add tasks and mark them done, and list and add calendar events. **It cannot delete anything.**
+What Claude can do:
+
+- **Read:** search pages, read a page as text or as the editor's HTML, read daily notes, list tasks and calendar events.
+- **Write:** create pages (optionally in a section or under another page), add to the start or end of a page, after a given heading, or **inside a toggle**, replace a page's body, and fix existing text. Content can be **Markdown**: headings, **bold**, *italic*, `code`, links, bullet, numbered and task lists (nested), tables, code blocks and `> Toggle` blocks (indent the lines under it by two spaces to put them inside).
+- **Organise:** rename, favorite, file in a section or move a page, change tasks and events, tick tasks off.
+- **Remove:** pages go to the **Trash** (you can restore them for 30 days). Claude can also delete a single task or event when you ask it to. It cannot delete a page for good or empty the Trash, and Google events stay read-only.
 
 With the installed app, run this once in a terminal (Settings, *Claude Code* shows the exact command for your computer, with a Copy button):
 

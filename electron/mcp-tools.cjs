@@ -1,23 +1,10 @@
 /** The operations the Memoraine MCP server offers. Plain functions over a node:sqlite database, so they can be tested without MCP. */
 const { iso } = require('./dates.cjs');
 
-const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const stripTags = h => h.replace(/<\/(p|h[1-6]|div)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+const stripTags = h => h.replace(/<\/(p|h[1-6]|div|tr)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
 
-/** Plain text or light Markdown (# headings, - bullets, blank-line paragraphs) -> the editor's HTML. */
-function toHtml(md) {
-  const out = []; let list = [];
-  const flush = () => { if (list.length) { out.push('<ul>' + list.map(i => `<li><p>${esc(i)}</p></li>`).join('') + '</ul>'); list = []; } };
-  for (const raw of String(md).replace(/\r\n/g, '\n').split('\n')) {
-    const line = raw.trimEnd(), h = /^(#{1,3})\s+(.*)$/.exec(line), b = /^\s*[-*]\s+(.*)$/.exec(line);
-    if (b) { list.push(b[1]); continue; }
-    flush();
-    if (h) out.push(`<h${h[1].length}>${esc(h[2])}</h${h[1].length}>`);
-    else if (line.trim()) out.push(`<p>${esc(line)}</p>`);
-  }
-  flush();
-  return out.join('');
-}
+const { toHtml } = require('./markdown.cjs');
+const edit = require('./html-edit.cjs');
 
 function addMonths(d, n, day = d.getDate()) { // month-end safe: Jan 31 + 1 month is Feb 28, not Mar 3. `day` is the day the series started on, so it returns to the 31st afterwards.
   d.setDate(1); d.setMonth(d.getMonth() + n);
@@ -81,7 +68,7 @@ function create(db) {
         .map(p => ({ ...p, section: sectionName(p.section_id) }));
     },
 
-    getPage(id) {
+    getPage(id) { // (see getPageContent for the raw HTML)
       const p = one("SELECT id,title,content,text,section_id,parent_id,updated_at,trashed,kind,day FROM pages WHERE id=?", [id]);
       if (!p) throw new Error(`No page with id ${id}`);
       return { id: p.id, title: p.title || (p.day ? `Daily note ${p.day}` : 'Untitled'), section: sectionName(p.section_id), parent_id: p.parent_id, updated_at: p.updated_at, trashed: !!p.trashed, text: stripTags(p.content || '') };
@@ -105,6 +92,97 @@ function create(db) {
       if (p.trashed) throw new Error('That page is in the Trash');
       const html = toHtml(content); appendHtml(id, html, stripTags(html));
       return { id, appended: true };
+    },
+
+    /** Read a page. format "html" returns the editor's own HTML (toggles, tables, task lists...), which is what the edit tools work on. */
+    getPageContent(id, format = 'text') {
+      const p = one('SELECT content FROM pages WHERE id=?', [id]);
+      if (!p) throw new Error(`No page with id ${id}`);
+      return format === 'html' ? { id, format: 'html', content: p.content || '' } : { id, format: 'text', content: stripTags(p.content || '') };
+    },
+
+    /** Replace the whole body of a page. content is Markdown (default) or the editor's HTML. */
+    replacePageContent(id, content, format = 'markdown') {
+      const p = one('SELECT trashed FROM pages WHERE id=?', [id]);
+      if (!p) throw new Error(`No page with id ${id}`);
+      if (p.trashed) throw new Error('That page is in the Trash');
+      if (!['markdown', 'html'].includes(format)) throw new Error('format must be markdown or html');
+      const html = format === 'html' ? String(content) : toHtml(content);
+      run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [html, stripTags(html), id]);
+      return { id, replaced: true };
+    },
+
+    /** Change existing text: replace `find` with `replacement` (first match, or all). Text only, never the page structure. */
+    editPageText(id, find, replacement, all = false) {
+      const p = one('SELECT content,trashed FROM pages WHERE id=?', [id]);
+      if (!p) throw new Error(`No page with id ${id}`);
+      if (p.trashed) throw new Error('That page is in the Trash');
+      const r = edit.replaceText(p.content || '', find, replacement, all);
+      if (!r.count) throw new Error(`"${find}" was not found on the page (it must sit inside one paragraph, heading or list item)`);
+      run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [r.html, stripTags(r.html), id]);
+      return { id, replaced: r.count };
+    },
+
+    /** Add Markdown at the start or end, after a block whose text matches (`after`), or inside a toggle whose heading matches (`toggle`). */
+    insertIntoPage(id, content, { position = 'end', after, toggle } = {}) {
+      const p = one('SELECT content,trashed FROM pages WHERE id=?', [id]);
+      if (!p) throw new Error(`No page with id ${id}`);
+      if (p.trashed) throw new Error('That page is in the Trash');
+      const html = toHtml(content), cur = p.content || '';
+      let next;
+      if (toggle) next = edit.insertIntoToggle(cur, toggle, html);
+      else if (after) next = edit.insertAfterBlock(cur, after, html);
+      else if (position === 'start') next = html + cur;
+      else if (position === 'end') next = cur + html;
+      else throw new Error('position must be start or end');
+      run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [next, stripTags(next), id]);
+      return { id, inserted: true };
+    },
+
+    /** Rename, re-icon, favorite, file in a section (name, or null for none) or move under another page (parent_id, or null for top level). */
+    updatePage(id, { title, icon, favorite, section, parent_id } = {}) {
+      const p = one('SELECT id,kind FROM pages WHERE id=?', [id]);
+      if (!p) throw new Error(`No page with id ${id}`);
+      if (title !== undefined) { if (p.kind === 'daily') throw new Error('A daily note keeps its date as its title'); if (!String(title).trim()) throw new Error('A page needs a title'); run('UPDATE pages SET title=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [String(title).trim(), id]); }
+      if (icon !== undefined) run('UPDATE pages SET icon=? WHERE id=?', [String(icon), id]);
+      if (favorite !== undefined) run('UPDATE pages SET favorite=? WHERE id=?', [favorite ? 1 : 0, id]);
+      if (parent_id !== undefined) {
+        if (p.kind === 'daily') throw new Error('A daily note cannot be moved');
+        if (parent_id !== null) {
+          if (!one('SELECT 1 x FROM pages WHERE id=? AND trashed=0', [parent_id])) throw new Error(`No page with id ${parent_id}`);
+          const inside = one('WITH RECURSIVE d(id) AS (SELECT ? UNION ALL SELECT p.id FROM pages p JOIN d ON p.parent_id=d.id) SELECT 1 x FROM d WHERE id=?', [id, parent_id]);
+          if (inside) throw new Error('A page cannot be moved into itself or one of its own subpages');
+        }
+        run('UPDATE pages SET parent_id=?, section_id=NULL WHERE id=?', [parent_id, id]);
+      }
+      if (section !== undefined) {
+        if (section === null) run('UPDATE pages SET section_id=NULL WHERE id=?', [id]);
+        else {
+          if (!String(section).trim()) throw new Error('section cannot be blank');
+          const sid = one('SELECT id FROM sections WHERE lower(name)=lower(?)', [String(section).trim()])?.id ?? run('INSERT INTO sections(name) VALUES(?)', [String(section).trim()]).id;
+          run('UPDATE pages SET parent_id=NULL, section_id=? WHERE id=?', [sid, id]); // a page in a section is a top-level page
+        }
+      }
+      return { id, updated: true };
+    },
+
+    /** Move a page (with its subpages) to the Trash. It stays there for 30 days and can be restored. */
+    trashPage(id) {
+      const p = one('SELECT trashed,kind FROM pages WHERE id=?', [id]);
+      if (!p) throw new Error(`No page with id ${id}`);
+      if (p.kind === 'daily') throw new Error('Daily notes are not moved to the Trash');
+      if (p.trashed) return { id, already: true };
+      run('WITH RECURSIVE d(id) AS (SELECT ? UNION ALL SELECT p.id FROM pages p JOIN d ON p.parent_id=d.id) UPDATE pages SET trashed_at=CURRENT_TIMESTAMP, trashed=CASE WHEN id=? THEN 1 ELSE 2 END WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=0)', [id, id, id]);
+      return { id, trashed: true, restorable_for_days: 30 };
+    },
+
+    restorePage(id) {
+      const p = one('SELECT trashed FROM pages WHERE id=?', [id]);
+      if (!p) throw new Error(`No page with id ${id}`);
+      if (!p.trashed) return { id, already: true };
+      run('UPDATE pages SET parent_id=NULL WHERE id=? AND parent_id IN (SELECT id FROM pages WHERE trashed>0)', [id]);
+      run('WITH RECURSIVE d(id) AS (SELECT ? UNION ALL SELECT p.id FROM pages p JOIN d ON p.parent_id=d.id) UPDATE pages SET trashed=0, trashed_at=NULL WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=2)', [id, id]);
+      return { id, restored: true };
     },
 
     getDailyNote(day) {
@@ -148,6 +226,58 @@ function create(db) {
         next = dup ? dup.id : run('INSERT INTO tasks(title,notes,due,priority,repeat,anchor) VALUES(?,?,?,?,?,?)', [t.title, t.notes ?? '', due, t.priority, t.repeat, anchor]).id;
       }
       return { id, done: true, next_task_id: next };
+    },
+
+    /** Change a task. due: YYYY-MM-DD[THH:MM] or null to clear. status: todo, doing or done (done behaves like ticking it, so a repeating task queues its next copy). */
+    updateTask(id, f = {}) {
+      const t = one('SELECT * FROM tasks WHERE id=?', [id]);
+      if (!t) throw new Error(`No task with id ${id}`);
+      const set = {};
+      if (f.title !== undefined) { if (!String(f.title).trim()) throw new Error('A task needs a title'); set.title = String(f.title).trim(); }
+      if (f.notes !== undefined) set.notes = String(f.notes);
+      if (f.due !== undefined) set.due = f.due === null || f.due === '' ? null : checkWhen(f.due, 'due');
+      if (f.priority !== undefined) { if (!Number.isInteger(f.priority) || f.priority < 0 || f.priority > 3) throw new Error('priority must be 0 to 3'); set.priority = f.priority; }
+      if (f.repeat !== undefined) set.repeat = checkRepeat(f.repeat);
+      if (f.status !== undefined && !['todo', 'doing', 'done'].includes(f.status)) throw new Error('status must be todo, doing or done');
+      if ((set.due !== undefined && set.due !== t.due) || (set.repeat !== undefined && set.repeat !== t.repeat)) set.anchor = ''; // a new date or repeat starts a new series
+      const finish = f.status === 'done' && t.status !== 'done';
+      if (f.status && !finish) set.status = f.status;
+      const keys = Object.keys(set);
+      if (keys.length) run(`UPDATE tasks SET ${keys.map(k => k + '=?').join(', ')} WHERE id=?`, [...keys.map(k => set[k]), id]);
+      const done = finish ? this.completeTask(id) : null;
+      return { id, updated: true, ...(done?.next_task_id ? { next_task_id: done.next_task_id } : {}) };
+    },
+
+    deleteTask(id) {
+      if (!one('SELECT 1 x FROM tasks WHERE id=?', [id])) throw new Error(`No task with id ${id}`);
+      run('DELETE FROM tasks WHERE id=?', [id]);
+      return { id, deleted: true };
+    },
+
+    /** Change an event of your own (Google events are read-only). */
+    updateEvent(id, f = {}) {
+      const e = one('SELECT * FROM events WHERE id=?', [id]);
+      if (!e) throw new Error(`No event with id ${id}`);
+      if (e.ext) throw new Error('That event comes from Google Calendar; change it there');
+      const allDay = f.all_day !== undefined ? !!f.all_day : !!e.all_day;
+      let start = f.start !== undefined ? checkWhen(f.start, 'start') : e.start, end = f.end !== undefined ? f.end : e.end;
+      if (!allDay && start.length === 10) start += 'T09:00';
+      if (allDay) { start = start.slice(0, 10); end = null; }
+      else if (end) { checkWhen(end, 'end', { time: 'required' }); if (end < start) throw new Error('end is before start'); }
+      if (f.title !== undefined && !String(f.title).trim()) throw new Error('An event needs a title');
+      const reminder = f.reminder !== undefined ? f.reminder : e.reminder;
+      if (![-1, 0, 5, 10, 15, 30, 60].includes(reminder)) throw new Error('reminder must be -1 (none), 0, 5, 10, 15, 30 or 60 minutes');
+      run('UPDATE events SET title=?,start=?,end=?,all_day=?,reminder=?,repeat=? WHERE id=?',
+        [f.title !== undefined ? String(f.title).trim() : e.title, start, end ?? null, allDay ? 1 : 0, reminder, f.repeat !== undefined ? checkRepeat(f.repeat) : e.repeat, id]);
+      return { id, updated: true };
+    },
+
+    deleteEvent(id) {
+      const e = one('SELECT ext FROM events WHERE id=?', [id]);
+      if (!e) throw new Error(`No event with id ${id}`);
+      if (e.ext) throw new Error('That event comes from Google Calendar; delete it there');
+      run('DELETE FROM events WHERE id=?', [id]);
+      return { id, deleted: true };
     },
 
     listEvents(from, to) {
