@@ -5,6 +5,7 @@ const stripTags = h => h.replace(/<\/(p|h[1-6]|div|tr)>/g, '\n').replace(/<[^>]+
 
 const { toHtml } = require('./markdown.cjs');
 const edit = require('./html-edit.cjs');
+const blocks = require('./blocks.cjs');
 
 function addMonths(d, n, day = d.getDate()) { // month-end safe: Jan 31 + 1 month is Feb 28, not Mar 3. `day` is the day the series started on, so it returns to the 31st afterwards.
   d.setDate(1); d.setMonth(d.getMonth() + n);
@@ -137,6 +138,31 @@ function create(db) {
       else throw new Error('position must be start or end');
       run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [next, stripTags(next), id]);
       return { id, inserted: true };
+    },
+
+    /** The page as blocks: id, type (heading, paragraph, list, list_item, toggle, table...), text and children. Ids are positions, so read them again after every change. */
+    getPageBlocks(id) {
+      const p = one('SELECT content FROM pages WHERE id=?', [id]);
+      if (!p) throw new Error(`No page with id ${id}`);
+      return { id, blocks: blocks.describe(p.content || '') };
+    },
+
+    /** Run a block edit on a page's HTML. Nothing is written if the edit throws, so a bad id changes nothing. */
+    _editBlocks(id, fn) {
+      const p = one('SELECT content,trashed FROM pages WHERE id=?', [id]);
+      if (!p) throw new Error(`No page with id ${id}`);
+      if (p.trashed) throw new Error('That page is in the Trash');
+      const r = fn(p.content || ''), html = typeof r === 'string' ? r : r.html;
+      run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [html, stripTags(html), id]);
+      return r;
+    },
+    insertBlocks(id, block, content, opts = {}) { this._editBlocks(id, h => blocks.insertBlocks(h, block, content, opts)); return { id, inserted: true }; },
+    updateBlock(id, block, text, expect) { this._editBlocks(id, h => blocks.updateBlock(h, block, text, expect)); return { id, block, updated: true }; },
+    moveBlocks(id, ids, to, opts = {}) { this._editBlocks(id, h => blocks.moveBlocks(h, ids, to, opts)); return { id, moved: ids.length, note: 'Block ids have changed; read them again with get_page_blocks' }; },
+    /** Removes a block and returns its HTML; put it back with insert_blocks (format "html") to undo. */
+    deleteBlock(id, block, expect) {
+      const r = this._editBlocks(id, h => blocks.deleteBlock(h, block, expect));
+      return { id, deleted: block, type: r.type, text: r.text, undo_html: r.removed, undo: 'insert_blocks with format "html" and this undo_html puts it back' };
     },
 
     /** Rename, re-icon, favorite, file in a section (name, or null for none) or move under another page (parent_id, or null for top level). */
