@@ -85,3 +85,12 @@ test('spell-check is off everywhere (no red underlines in notes, titles or quick
   assert.match(main, /capture-preload\.cjs'\), contextIsolation: true, spellcheck: false/);
   assert.match(readFileSync('src/components/PageView.tsx', 'utf8'), /attributes: \{ spellcheck: 'false' \}/);
 });
+
+test('Theme: Auto follows the computer (not the clock), and the dark theme is called Night everywhere', () => {
+  const app = readFileSync('src/App.tsx', 'utf8'), set = readFileSync('src/components/Settings.tsx', 'utf8'), main = readFileSync('electron/main.cjs', 'utf8');
+  assert.match(app, /prefs\.theme === 'auto' && systemDark/); assert.match(app, /prefers-color-scheme: dark/);
+  assert.doesNotMatch(app, /hour >= 19/);
+  assert.match(app, /setTheme\(prefs\.theme === 'auto' \? 'system'/);
+  assert.match(main, /t === 'light' \? 'light' : 'system'/);
+  assert.match(set, /\['dark', 'Night'\]/); assert.doesNotMatch(set + app + readFileSync('README.md', 'utf8'), /Evening theme|'Evening'|evening theme/);
+});

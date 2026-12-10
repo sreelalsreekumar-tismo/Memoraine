@@ -35,7 +35,9 @@ export async function launch() {
   await until('document.querySelector("#root") && document.querySelector("#root").children.length', 'the app to draw');
   await ev(`(() => { window.__q = (sel, text) => [...document.querySelectorAll(sel)].find(e => !text || e.textContent.trim() === text || e.getAttribute('aria-label') === text || e.title === text); })()`);
   const api = {
-    ev, until, sleep, dir,
+    ev, until, sleep, dir, send,
+    /** Pretend the computer is in light or dark mode. */
+    emulateScheme: v => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] }),
     q: (sel, text) => `window.__q(${JSON.stringify(sel)}, ${text === undefined ? 'undefined' : JSON.stringify(text)})`,
     click: async (sel, text) => { await until(api.q(sel, text), `${sel} "${text ?? ''}"`); await ev(`${api.q(sel, text)}.click()`); },
     type: async (sel, value, text) => {

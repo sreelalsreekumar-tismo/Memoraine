@@ -137,7 +137,7 @@ test('Daily note: open it from the calendar, type, and the day gets its dark cir
 
 test('Settings: the theme buttons change the whole look and are remembered', async () => {
   await go('Settings');
-  await a.click('.seg button', 'Evening'); await a.sleep(250);
+  await a.click('.seg button', 'Night'); await a.sleep(250);
   assert.equal(await a.ev('document.documentElement.dataset.theme'), 'dark');
   assert.equal(JSON.parse(await a.ev(`localStorage.getItem('prefs')`)).theme, 'dark');
   await a.click('.seg button', 'Light'); await a.sleep(250);
@@ -242,7 +242,7 @@ test('Shortcuts: Ctrl+/ opens the list and Esc closes it', async () => {
 test('Moving a page to the Trash shows a toast in the app colours, with a working Undo', async () => {
   await reset(); await a.run("INSERT INTO pages(title) VALUES('Temp page')"); await refresh();
   await a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'Temp page').click()`); await a.sleep(500);
-  for (const theme of ['Light', 'Evening']) {
+  for (const theme of ['Light', 'Night']) {
     await a.run("UPDATE pages SET trashed=0, trashed_at=NULL"); await refresh();
     await go('Settings'); await a.click('.seg button', theme); await a.sleep(250);
     await a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'Temp page').click()`); await a.sleep(500);
@@ -360,4 +360,19 @@ test('Calendar day panel: from the panel you can still add an event and open the
   assert.equal((await a.sql('SELECT title FROM events'))[0].title, 'Dentist');
   await openDay(k); await a.ev(`[...document.querySelectorAll('.daymenu .mopt')].find(e => /daily note/i.test(e.textContent)).click()`);
   await a.until(`document.querySelector('.ProseMirror')`, 'the daily note');
+});
+
+test('Theme: the buttons are Light, Night and Auto; Auto follows the computer\'s light / dark setting and reacts when it changes', async () => {
+  await go('Settings');
+  const labels = await a.ev(`[...document.querySelectorAll('.setting')].find(r => r.textContent.includes('Theme')).querySelectorAll('.seg button')`.replace('querySelectorAll(\'.seg button\')', 'querySelectorAll(\'.seg button\')') + '.length');
+  assert.equal(labels, 3);
+  const names = await a.ev(`[...[...document.querySelectorAll('.setting')].find(r => r.querySelector('b') && r.querySelector('b').textContent === 'Theme').querySelectorAll('.seg button')].map(b => b.textContent).join(',')`);
+  assert.equal(names, 'Light,Night,Auto'); assert.equal(await hasText('Evening'), false);
+  await a.click('.seg button', 'Auto'); await a.emulateScheme('dark'); await a.sleep(400);
+  assert.equal(await a.ev('document.documentElement.dataset.theme'), 'dark'); assert.equal(await a.ev(`document.querySelector('.seg button.on') && [...document.querySelectorAll('.seg button.on')].some(b => b.textContent === 'Auto')`), true);
+  await a.emulateScheme('light'); await a.sleep(400); assert.equal(await a.ev('document.documentElement.dataset.theme'), 'light');
+  await a.click('.seg button', 'Night'); await a.sleep(300); assert.equal(await a.ev('document.documentElement.dataset.theme'), 'dark');
+  await a.emulateScheme('light'); await a.sleep(300); assert.equal(await a.ev('document.documentElement.dataset.theme'), 'dark'); // an explicit choice ignores the computer
+  await a.click('.seg button', 'Light'); await a.emulateScheme('dark'); await a.sleep(300); assert.equal(await a.ev('document.documentElement.dataset.theme'), 'light');
+  await a.click('.seg button', 'Auto'); await a.emulateScheme('light'); await a.sleep(300);
 });

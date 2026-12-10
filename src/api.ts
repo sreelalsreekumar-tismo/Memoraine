@@ -8,7 +8,7 @@ declare global { interface Window { native: {
   settings: { get: () => Promise<AppSettings>; set: (patch: Partial<AppSettings>) => Promise<AppSettings> };
   ics: { status: () => Promise<IcsStatus>; set: (url: string) => Promise<IcsStatus>; sync: () => Promise<IcsStatus>; remove: () => Promise<IcsStatus>; setReminder: (min: number) => Promise<IcsStatus> };
   onDataChanged: (cb: (pageId?: number) => void) => () => void;
-  setTheme: (t: 'light' | 'dark') => Promise<void>;
+  setTheme: (t: 'light' | 'dark' | 'system') => Promise<void>;
   getAutostart: () => Promise<boolean>;
   mcpInfo: () => Promise<{ script: string; exe: string; packaged: boolean }>;
   setAutostart: (on: boolean) => Promise<boolean>;

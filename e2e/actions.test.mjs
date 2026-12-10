@@ -1,0 +1,258 @@
+// More end-to-end tests: every screen and action in the real app (Electron + the built interface).
+// Run: npm run test:e2e
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { launch } from './harness.mjs';
+
+const pad = n => String(n).padStart(2, '0');
+const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+let a;
+before(async () => { a = await launch(); });
+after(async () => { await a?.close(); });
+
+const refresh = async () => { await a.ev('window.dispatchEvent(new Event("focus"))'); await a.sleep(350); };
+const reset = async () => { for (const t of ['tasks', 'events', 'pages', 'sections']) await a.run(`DELETE FROM ${t}`); await refresh(); };
+const go = async name => { await a.click('.rail button', name); await a.sleep(250); };
+const text = () => a.text();
+const hasText = async s => (await text()).includes(s);
+const doc = () => a.ev("document.querySelector('.doc').innerText");
+const tab = name => a.click('.seg button', name).then(() => a.sleep(200));
+const enter = sel => a.ev(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+const pick = async (current, option) => { await a.click('button.sel-btn', current); await a.click('.mopt', option); await a.sleep(200); };
+const openPage = title => a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === ${JSON.stringify(title)}).click()`).then(() => a.sleep(500));
+const closeModal = () => a.ev(`document.querySelector('.overlay') && document.querySelector('.overlay').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`).then(() => a.sleep(200));
+const confirmIfAsked = async () => { await a.sleep(250); if (await a.ev(`!!document.querySelector('.modal .btn.danger')`)) { await a.ev(`document.querySelector('.modal .btn.danger').click()`); await a.sleep(300); } };
+const openDay = async k => { await a.ev(`[...document.querySelectorAll('.cell')].find(c => c.querySelector('.num') && !c.classList.contains('dim') && c.querySelector('.num').textContent.trim() === '${+k.slice(8)}').click()`); await a.sleep(250); };
+const typeInEditor = s => a.ev(`(() => { const e = document.querySelector('.ProseMirror'); e.focus(); document.execCommand('insertText', false, ${JSON.stringify(s)}); })()`);
+
+test('Home: the counts follow the data live, and the quick buttons and recent pages navigate', async () => {
+  await reset(); await go('Home');
+  assert.ok((await doc()).includes('open tasks'));
+  await a.run("INSERT INTO tasks(title,due) VALUES('A',?),('B',?),('C',NULL)", [day(), day(-1)]); await refresh();
+  assert.equal(await a.ev(`[...document.querySelectorAll('.doc b')].slice(0, 3).map(b => b.textContent).join(',')`), '1,1,3'); // due today, overdue, open
+  await a.run("INSERT INTO pages(title,text) VALUES('Recent one','x')"); await refresh();
+  await a.click('.doc button', 'Tasks'); await a.sleep(250); assert.ok(await a.ev(`!!document.querySelector('input.grow')`));
+  await go('Home'); await a.click('.doc button', 'Calendar'); await a.sleep(250); assert.ok((await a.ev(`document.querySelectorAll('.cell').length`)) >= 28);
+  await go('Home'); await openPage('Recent one'); assert.ok(await a.ev(`!!document.querySelector('.ProseMirror')`));
+  await go('Home'); await a.click('.doc button', 'New page'); await a.until(`document.querySelector('.ProseMirror')`, 'the new page');
+  assert.equal((await a.sql("SELECT COUNT(*) n FROM pages WHERE COALESCE(kind,'')=''"))[0].n, 2);
+});
+
+test('Home: "New meeting note" creates a meeting page', async () => {
+  await reset(); await go('Home'); await a.click('.doc button', 'New meeting note'); await a.until(`document.querySelector('.ProseMirror')`, 'the page');
+  const p = (await a.sql('SELECT title,text FROM pages'))[0]; assert.ok(/meeting/i.test(p.title + p.text), JSON.stringify(p));
+});
+
+test('Tasks: priority and repeat chosen in the add bar are saved with the task', async () => {
+  await reset(); await go('Tasks'); await tab('All');
+  await a.type('input.grow', 'Gym'); await pick('No priority', 'High priority'); await pick('No repeat', 'Every week');
+  await a.click('.btn.primary', 'Add'); await a.sleep(400);
+  assert.deepEqual({ ...(await a.sql('SELECT title,priority,repeat FROM tasks'))[0] }, { title: 'Gym', priority: 3, repeat: 'weekly' });
+});
+
+test('Task editor: Save keeps every change; Cancel and clicking outside do not; Delete removes the task', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title,notes,due) VALUES('Edit me','old notes',?)", [day()]); await refresh(); await go('Tasks'); await tab('All');
+  const open = name => a.ev(`[...document.querySelectorAll('.doc span')].find(e => e.textContent.trim() === ${JSON.stringify(name)}).click()`).then(() => a.until(`document.querySelector('.modal.form')`, 'the task editor'));
+  await open('Edit me');
+  await a.type('.modal input[placeholder="Task title"]', 'Edited'); await a.type('.modal textarea', 'new notes');
+  await pick('No priority', 'Medium priority'); await pick('No repeat', 'Every month'); await pick('To do', 'In progress');
+  await a.click('.modal .btn.primary', 'Save'); await a.sleep(400);
+  assert.deepEqual({ ...(await a.sql('SELECT title,notes,priority,repeat,status FROM tasks'))[0] }, { title: 'Edited', notes: 'new notes', priority: 2, repeat: 'monthly', status: 'doing' });
+  await open('Edited'); await a.type('.modal input[placeholder="Task title"]', 'Nope'); await a.click('.modal .btn', 'Cancel'); await a.sleep(300);
+  assert.equal((await a.sql('SELECT title FROM tasks'))[0].title, 'Edited');
+  await open('Edited'); await a.type('.modal input[placeholder="Task title"]', 'Nope2'); await closeModal();
+  assert.equal((await a.sql('SELECT title FROM tasks'))[0].title, 'Edited');
+  await open('Edited'); await a.click('.modal .btn.danger', 'Delete'); await confirmIfAsked();
+  assert.equal((await a.sql('SELECT COUNT(*) n FROM tasks'))[0].n, 0);
+});
+
+test('Task editor: setting the status to Done queues the next repeat', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title,due,repeat) VALUES('Loop',?,'daily')", [day()]); await refresh(); await go('Tasks'); await tab('All');
+  await a.ev(`[...document.querySelectorAll('.doc span')].find(e => e.textContent.trim() === 'Loop').click()`); await a.until(`document.querySelector('.modal.form')`, 'editor');
+  await pick('To do', 'Done'); await a.click('.modal .btn.primary', 'Save'); await a.sleep(500);
+  const rows = await a.sql('SELECT status,due FROM tasks ORDER BY id'); assert.deepEqual(rows.map(x => x.status), ['done', 'todo']); assert.equal(rows[1].due, day(1));
+});
+
+test('Calendar: previous, next, Today and the Month / Week switch', async () => {
+  await reset(); await go('Calendar');
+  const title = () => a.ev(`document.querySelector('.calhead h1').textContent`), nav = i => a.ev(`document.querySelectorAll('.navgrp .iconbtn')[${i}].click()`).then(() => a.sleep(200));
+  const now = await title(); await nav(1); const next = await title(); assert.notEqual(next, now);
+  await nav(0); await nav(0); assert.notEqual(await title(), now);
+  await a.click('.navgrp .btn', 'Today'); await a.sleep(200); assert.equal(await title(), now);
+  await a.click('.seg button', 'Week'); await a.sleep(250); assert.equal(await a.ev(`document.querySelectorAll('.cell').length`), 7); assert.equal(await a.ev(`document.querySelectorAll('.cell.today').length`), 1);
+  await a.click('.seg button', 'Month'); await a.sleep(250); assert.ok((await a.ev(`document.querySelectorAll('.cell').length`)) >= 35);
+});
+
+test('Calendar events: create with the Event button, edit, change colour, make all-day, then delete', async () => {
+  await reset(); await go('Calendar');
+  await a.click('.btn.primary', 'Event'); await a.until(`document.querySelector('.modal.form')`, 'the event form');
+  await a.type('.modal input[placeholder="Title"]', 'Review'); await a.click('.modal .btn.primary', 'Save'); await a.sleep(400);
+  let e = (await a.sql('SELECT * FROM events'))[0]; assert.equal(e.title, 'Review'); assert.ok(e.start.startsWith(day()) && e.start.endsWith('T09:00'));
+  const chip = name => a.ev(`[...document.querySelectorAll('.chip')].find(c => c.textContent.includes(${JSON.stringify(name)})).click()`).then(() => a.until(`document.querySelector('.modal.form')`, 'editor'));
+  await chip('Review'); await a.type('.modal input[placeholder="Title"]', 'Review 2');
+  await a.ev(`document.querySelectorAll('.modal .colors > *')[3].click()`);
+  await a.ev(`document.querySelector('.modal input.switch').click()`); await a.sleep(200);
+  assert.equal(await a.ev(`!![...document.querySelectorAll('.modal .frow span')].find(s => s.textContent.trim() === 'End')`), false); // all-day has no end time
+  await a.click('.modal .btn.primary', 'Save'); await a.sleep(400);
+  e = (await a.sql('SELECT * FROM events'))[0]; assert.equal(e.title, 'Review 2'); assert.equal(e.all_day, 1); assert.equal(e.start, day()); assert.equal(e.color, '#d9730d');
+  await chip('Review 2'); await a.click('.modal .btn.danger', 'Delete'); await confirmIfAsked();
+  assert.equal((await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 0);
+});
+
+test('Calendar events: a repeating event shows on later days, and a Google event opens read-only', async () => {
+  await reset(); const d0 = day(0);
+  await a.run("INSERT INTO events(title,start,color,repeat) VALUES('Standup',?,'#2383e2','daily')", [d0 + 'T09:30']);
+  await a.run("INSERT INTO events(title,start,end,color,ext) VALUES('From Google',?,?,'#2f7f73','ics')", [d0 + 'T16:00', d0 + 'T17:00']);
+  await refresh(); await go('Calendar'); await a.click('.seg button', 'Week');
+  const todayIdx = await a.ev(`[...document.querySelectorAll('.cell')].findIndex(c => c.classList.contains('today'))`);
+  assert.ok((await a.ev(`[...document.querySelectorAll('.cell')].filter(c => c.textContent.includes('Standup')).length`)) >= 7 - todayIdx);
+  await a.ev(`[...document.querySelectorAll('.chip')].find(c => c.textContent.includes('From Google')).click()`); await a.until(`document.querySelector('.modal')`, 'the details');
+  assert.ok((await a.ev(`document.querySelector('.modal').innerText`)).includes('read-only')); assert.equal(await a.ev(`!!document.querySelector('.modal input[placeholder="Title"]')`), false);
+  await closeModal(); await a.click('.seg button', 'Month');
+});
+
+test('Daily note: Previous day, Next day and Today move between notes, and Calendar goes back', async () => {
+  await reset(); await go('Calendar'); await openDay(day(0)); await a.ev(`[...document.querySelectorAll('.daymenu .mopt')].find(e => /daily note/i.test(e.textContent)).click()`);
+  await a.until(`document.querySelector('.ProseMirror')`, 'the note');
+  const heading = () => a.ev(`document.querySelector('.daily-title').innerText`);
+  const first = await heading();
+  await a.click('button', 'Previous day'); await a.sleep(500); assert.notEqual(await heading(), first);
+  await a.click('button', 'Next day'); await a.sleep(500); assert.equal(await heading(), first);
+  await a.click('button', 'Next day'); await a.sleep(500); await a.click('.btn', 'Today'); await a.sleep(500); assert.equal(await heading(), first);
+  await a.click('button', 'Calendar'); await a.sleep(300); assert.ok((await a.ev(`document.querySelectorAll('.cell').length`)) >= 28);
+});
+
+test('Daily note: Ctrl+D opens today\'s note from anywhere, and the note can be deleted', async () => {
+  await reset(); await go('Tasks'); await a.key('d', { ctrl: true }); await a.until(`document.querySelector('.ProseMirror')`, "today's note");
+  assert.equal((await a.sql("SELECT day FROM pages WHERE kind='daily'"))[0].day, day());
+  await a.click('button', 'Delete note'); await confirmIfAsked();
+  assert.equal((await a.sql("SELECT COUNT(*) n FROM pages WHERE kind='daily'"))[0].n, 0);
+});
+
+test('Pages: add a subpage, expand and collapse it in the tree, and favorite a page', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Parent','<p>p</p>')"); await refresh(); await go('Home'); await openPage('Parent');
+  await a.click('button', 'Add subpage'); await a.until(`document.querySelector('.ProseMirror')`, 'the subpage'); await a.sleep(500);
+  const rows = await a.sql('SELECT id,title,parent_id FROM pages ORDER BY id'); assert.equal(rows.length, 2); assert.equal(rows[1].parent_id, rows[0].id);
+  await a.run("UPDATE pages SET title='Child' WHERE id=?", [rows[1].id]); await refresh();
+  const seen = () => a.ev(`[...document.querySelectorAll('.tree .item')].some(i => i.textContent.includes('Child'))`);
+  if (await seen()) await a.ev(`document.querySelector('.tree .caret').click()`).then(() => a.sleep(250));
+  const wasOpen = await seen(); await a.ev(`document.querySelector('.tree .caret').click()`); await a.sleep(250); assert.notEqual(await seen(), wasOpen);
+  await openPage('Parent'); await a.click('button', 'Favorite'); await a.sleep(400);
+  assert.equal((await a.sql("SELECT favorite FROM pages WHERE title='Parent'"))[0].favorite, 1);
+});
+
+test('Pages: the title is editable and saved, and shows in the tree', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Old title','<p>p</p>')"); await refresh(); await go('Home'); await openPage('Old title');
+  await a.type('input.title', 'New title'); await a.sleep(1300);
+  assert.equal((await a.sql('SELECT title FROM pages'))[0].title, 'New title');
+  assert.ok(await a.ev(`[...document.querySelectorAll('.tree .item')].some(i => i.textContent.includes('New title'))`));
+});
+
+test('Sections: create in the sidebar, drag a page into it, then drag it back out', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Notes A','<p>a</p>')"); await refresh(); await go('Home');
+  await a.ev(`document.querySelector('.tree [title="New section"]').click()`); await a.until(`document.querySelector('.tree input.sname')`, 'the section name box');
+  await a.type('.tree input.sname', 'Study'); await enter('.tree input.sname'); await a.sleep(500);
+  const sec = (await a.sql('SELECT id,name FROM sections'))[0]; assert.equal(sec.name, 'Study');
+  const pid = (await a.sql('SELECT id FROM pages'))[0].id;
+  const drag = target => a.ev(`(() => { const dt = new DataTransfer(); dt.setData('text/page', '${pid}');
+    const item = [...document.querySelectorAll('.tree .item')].find(i => i.textContent.includes('Notes A')); item.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true }));
+    const t = ${target}; t.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); t.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`).then(() => a.sleep(500));
+  await drag(`document.querySelector('.shead')`);
+  assert.equal((await a.sql('SELECT section_id FROM pages WHERE id=?', [pid]))[0].section_id, sec.id);
+  assert.equal((await a.sql('SELECT COUNT(*) n FROM pages'))[0].n, 1);
+  await drag(`document.querySelector('.looseZone') || document.querySelector('.tree h2')`);
+  assert.equal((await a.sql('SELECT section_id FROM pages WHERE id=?', [pid]))[0].section_id, null);
+});
+
+test('Today panel: tick a task, open the daily note, and hide / show the panel (button and Ctrl+J)', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title,due) VALUES('Dock task',?)", [day()]); await refresh();
+  assert.equal(await a.ev(`!!document.querySelector('.dnote')`), true);
+  await a.ev(`document.querySelector('.dnote').parentElement.querySelector('input.chk').click()`); await a.sleep(500);
+  assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'done');
+  await a.click('.rail button', 'Today'); await a.sleep(300); assert.equal(await a.ev(`!!document.querySelector('.dnote')`), false);
+  await a.key('j', { ctrl: true }); await a.sleep(300); assert.equal(await a.ev(`!!document.querySelector('.dnote')`), true);
+  await a.click('.dnote'); await a.until(`document.querySelector('.ProseMirror')`, "today's note");
+  assert.equal((await a.sql("SELECT day FROM pages WHERE kind='daily'"))[0].day, day());
+});
+
+test('Side bar: Pages hides the list, Ctrl+1/2/3 and Ctrl+comma switch screens, Focus hides the chrome and Esc brings it back', async () => {
+  await reset(); await go('Home');
+  assert.equal(await a.ev(`!!document.querySelector('.tree')`), true);
+  await a.click('.rail button', 'Pages'); await a.sleep(250); assert.equal(await a.ev(`!!document.querySelector('.tree')`), false);
+  await a.click('.rail button', 'Pages'); await a.sleep(250); assert.equal(await a.ev(`!!document.querySelector('.tree')`), true);
+  await a.key('2', { ctrl: true }); await a.sleep(250); assert.ok(await a.ev(`!!document.querySelector('input.grow')`));
+  await a.key('3', { ctrl: true }); await a.sleep(250); assert.ok(await a.ev(`document.querySelectorAll('.cell').length >= 28`));
+  await a.key('1', { ctrl: true }); await a.sleep(250); assert.ok(await hasText('open tasks'));
+  await a.key(',', { ctrl: true }); await a.sleep(250); assert.ok(await hasText('Appearance'));
+  await a.click('.rail button', 'Focus'); await a.sleep(250); assert.ok(await a.ev(`document.querySelector('.app').className.includes('focus')`));
+  await a.key('Escape'); await a.sleep(250); assert.equal(await a.ev(`document.querySelector('.app').className.includes('focus')`), false);
+});
+
+test('Command palette: ">" lists actions and running one works (Go to Calendar, Go to Tasks, New page, theme)', async () => {
+  await reset(); await go('Home');
+  const run = async (label, query) => { await a.key('k', { ctrl: true }); await a.until(`document.querySelector('input.q')`, 'palette'); await a.type('input.q', query); await a.sleep(300);
+    await a.ev(`[...document.querySelectorAll('.overlay .modal *')].find(e => e.children.length === 0 && e.textContent.trim().startsWith(${JSON.stringify(label)})).click()`); await a.sleep(500); };
+  await run('Go to Calendar', '>calendar'); assert.ok(await a.ev(`document.querySelectorAll('.cell').length >= 28`));
+  await run('Go to Tasks', '>tasks'); assert.ok(await a.ev(`!!document.querySelector('input.grow')`));
+  await run('New page', '>new page'); await a.until(`document.querySelector('.ProseMirror')`, 'new page');
+  const before = await a.ev('document.documentElement.dataset.theme');
+  await run('Switch between', '>theme'); assert.notEqual(await a.ev('document.documentElement.dataset.theme'), before);
+  await run('Switch between', '>theme'); assert.equal(await a.ev('document.documentElement.dataset.theme'), before);
+  assert.equal(await a.ev(`!!document.querySelector('input.q')`), false); // the palette closed after running an action
+});
+
+test('Search: an empty box lists recent pages, typing finds pages and tasks, and picking a task opens Tasks with that search', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,text) VALUES('Recipe book','pasta')"); await a.run("INSERT INTO tasks(title) VALUES('Buy pasta')"); await refresh();
+  await a.key('k', { ctrl: true }); await a.until(`document.querySelector('input.q')`, 'search'); await a.sleep(300);
+  assert.ok((await a.ev(`document.querySelector('.overlay').innerText`)).includes('Recipe book'));
+  await a.type('input.q', 'pasta'); await a.sleep(400); const t = await a.ev(`document.querySelector('.overlay').innerText`); assert.ok(t.includes('Recipe book') && t.includes('Buy pasta'));
+  await a.ev(`[...document.querySelectorAll('.overlay .modal *')].find(e => e.children.length === 0 && e.textContent.trim() === 'Buy pasta').click()`); await a.sleep(500);
+  assert.equal(await a.ev(`document.querySelector('input[placeholder^="Search tasks"]').value`), 'pasta');
+});
+
+test('Settings: side bar labels, eye-rest and the font buttons toggle and are remembered', async () => {
+  await go('Settings');
+  const sw = label => `[...document.querySelectorAll('.setting')].find(r => r.textContent.includes(${JSON.stringify(label)})).querySelector('input.switch')`;
+  assert.equal(await a.ev(`!!document.querySelector('.rail.labels')`), true);
+  await a.ev(sw('Labels on the side bar') + '.click()'); await a.sleep(250);
+  assert.equal(await a.ev(`!!document.querySelector('.rail.labels')`), false); assert.equal(JSON.parse(await a.ev(`localStorage.getItem('prefs')`)).railLabels, false);
+  await a.ev(sw('Labels on the side bar') + '.click()'); await a.sleep(250); assert.equal(await a.ev(`!!document.querySelector('.rail.labels')`), true);
+  const eye = await a.ev(sw('Eye-rest reminder') + '.checked'); await a.ev(sw('Eye-rest reminder') + '.click()'); await a.sleep(250);
+  assert.equal(JSON.parse(await a.ev(`localStorage.getItem('prefs')`)).eyeRest, !eye); await a.ev(sw('Eye-rest reminder') + '.click()'); await a.sleep(200);
+  await a.click('.seg button', 'Sans'); await a.sleep(200); assert.ok((await a.ev(`document.documentElement.style.getPropertyValue('--editor-font')`)).includes('sans')); await a.click('.seg button', 'Serif');
+});
+
+test('Settings: the Claude Code command has a working Copy button, and Update / Disconnect show only when Google is connected', async () => {
+  await go('Settings');
+  assert.ok((await a.ev(`document.querySelector('.mcpcmd code').textContent`)).includes('claude mcp add memoraine'));
+  await a.ev(`window.__copied = ''; navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }`);
+  await a.click('.mcpcmd .btn', 'Copy'); await a.sleep(250); assert.ok((await a.ev('window.__copied')).includes('claude mcp add memoraine')); assert.ok(await hasText('Copied'));
+  assert.equal(await a.ev(`!!${a.q('.btn', 'Update now')}`), false); assert.equal(await a.ev(`!!${a.q('.btn', 'Disconnect')}`), false);
+});
+
+test('Keyboard shortcuts: the Keys button opens the list, and Esc closes it', async () => {
+  await a.click('.rail button', 'Keyboard shortcuts'); await a.sleep(300);
+  const t = (await a.ev(`document.querySelector('.overlay') ? document.querySelector('.overlay').innerText : ''`)).toLowerCase();
+  for (const k of ['search', 'daily note', 'focus', 'quick capture']) assert.ok(t.includes(k), k);
+  await a.key('Escape'); await a.sleep(250); assert.equal(await a.ev(`!!document.querySelector('.overlay')`), false);
+});
+
+test('Trash: move a page there, Undo brings it back, and Delete forever removes only that page', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Doomed','<p>d</p>'),('Safe','<p>s</p>')"); await refresh(); await go('Home'); await openPage('Doomed');
+  await a.click('button', 'Trash'); await a.until(`document.querySelector('.toast')`, 'the toast');
+  assert.equal((await a.sql("SELECT trashed FROM pages WHERE title='Doomed'"))[0].trashed, 1);
+  await a.click('.toast .btn', 'Undo'); await a.sleep(400); assert.equal((await a.sql("SELECT trashed FROM pages WHERE title='Doomed'"))[0].trashed, 0);
+  await a.run("UPDATE pages SET trashed=1, trashed_at=CURRENT_TIMESTAMP WHERE title='Doomed'"); await refresh();
+  await a.ev(`[...document.querySelectorAll('.tree *')].find(e => e.children.length === 0 && e.textContent.trim() === 'Trash').click()`); await a.sleep(400);
+  assert.ok((await doc()).includes('Doomed') && !(await doc()).includes('Safe'));
+  assert.ok(/left|days/.test(await doc()), 'shows how long it stays in the Trash');
+  await a.ev(`[...document.querySelectorAll('.doc button')].find(b => /delete/i.test(b.textContent) || /delete/i.test(b.title)).click()`); await confirmIfAsked();
+  assert.equal((await a.sql("SELECT COUNT(*) n FROM pages WHERE title='Doomed'"))[0].n, 0); assert.equal((await a.sql("SELECT COUNT(*) n FROM pages WHERE title='Safe'"))[0].n, 1);
+});
+
+test('Editor: typing "> " makes a toggle and the text is saved with it', async () => {
+  await reset(); await go('Home'); await a.key('n', { ctrl: true }); await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
+  await typeInEditor('> '); await a.sleep(250); assert.equal(await a.ev(`!!document.querySelector('.ProseMirror .toggle')`), true);
+  await typeInEditor('Heading line'); await a.sleep(1300);
+  assert.ok((await a.sql("SELECT content FROM pages WHERE COALESCE(kind,'')=''"))[0].content.includes('data-toggle'));
+});

@@ -51,7 +51,12 @@ export default function App() {
   const [treeW, setTreeW] = useState(num('treeW', 240));
   const [dockW, setDockW] = useState(num('dockW', 300));
   const [focus, setFocus] = useState(false);
-  const [hour, setHour] = useState(new Date().getHours());
+  // Auto follows the computer's own light / dark setting and changes the moment that does
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)'), on = () => setSystemDark(mq.matches);
+    mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
+  }, []);
   const [overdue, setOverdue] = useState(false);
 
   const [sections, setSections] = useState<Section[]>([]);
@@ -72,7 +77,7 @@ export default function App() {
     });
     refreshOverdue();
     const off = onData(refreshOverdue); // any task change anywhere updates the badge
-    const t = setInterval(() => { setHour(new Date().getHours()); refreshOverdue(); }, 60000); // also covers midnight rollover
+    const t = setInterval(() => { refreshOverdue(); }, 60000); // also covers midnight rollover
     return () => { off(); offCapture(); clearInterval(t); };
   }, [refreshOverdue, reload]);
   useEffect(() => { reload(); }, [view, reload]); // runs once on mount and on every navigation
@@ -88,7 +93,7 @@ export default function App() {
   }, [reload]);
 
   // theme, reading preferences
-  const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && (hour >= 19 || hour < 6));
+  const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && systemDark);
   useEffect(() => {
     const r = document.documentElement;
     r.dataset.theme = dark ? 'dark' : 'light';
@@ -97,7 +102,7 @@ export default function App() {
     r.style.setProperty('--page-max', { narrow: '712px', normal: '832px', wide: '1000px', full: 'none' }[prefs.width]);
     r.style.setProperty('--doc-max', { narrow: '860px', normal: '1100px', wide: '1400px', full: 'none' }[prefs.width]);
     localStorage.setItem('prefs', JSON.stringify(prefs));
-    db.setTheme(dark ? 'dark' : 'light'); // title bar and window background follow the app theme
+    db.setTheme(prefs.theme === 'auto' ? 'system' : dark ? 'dark' : 'light'); // title bar and window background follow the app theme (Auto: the computer's)
   }, [prefs, dark]);
   useEffect(() => { localStorage.setItem('treeW', String(treeW)); localStorage.setItem('dockW', String(dockW)); }, [treeW, dockW]);
   useEffect(() => { localStorage.setItem('tree', String(treeOpen)); localStorage.setItem('dock', String(dockOpen)); }, [treeOpen, dockOpen]);
@@ -140,7 +145,7 @@ export default function App() {
     { label: 'Show or hide the page list', run: () => setTreeOpen(o => !o) },
     { label: 'Show or hide the Today panel', keys: 'Ctrl J', run: () => setDockOpen(o => !o) },
     { label: 'Focus mode', keys: 'Ctrl Shift F', run: () => setFocus(true) },
-    { label: 'Switch between light and evening theme', run: () => setPrefs(s => ({ ...s, theme: dark ? 'light' : 'dark' })) },
+    { label: 'Switch between light and night theme', run: () => setPrefs(s => ({ ...s, theme: dark ? 'light' : 'dark' })) },
     { label: 'Show keyboard shortcuts', keys: 'Ctrl /', run: () => setShowKeys(true) },
   ];
 

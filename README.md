@@ -29,7 +29,7 @@ Most note apps want you to sign in, sync to a server and learn a lot of menus. M
 
 - **Private by design.** Everything is stored in one file on your computer. Nothing is uploaded.
 - **Works offline.** No internet needed, ever. (Google Calendar sync is optional and read-only.)
-- **Calm to look at.** A warm paper theme by day and a soft evening theme by night, with large readable type.
+- **Calm to look at.** A warm paper theme (Light) and a soft dark theme (Night), or Auto to follow your computer's setting, with large readable type.
 - **Always at hand.** Lives in the tray, and a global shortcut jots a note down from any program.
 
 ## What you can do
@@ -74,7 +74,7 @@ Press `Ctrl K` to search pages and tasks. Start with `>` to run an action such a
 Pick a serif or sans editor font, three text sizes and four page widths, turn on a 20-20-20 eye-rest reminder, or switch to **Focus mode** for a distraction-free page. Controls are reachable by keyboard and the text meets contrast guidelines in both themes.
 
 <p align="center">
-  <img src="docs/screenshots/dark.png" alt="The evening theme" width="900">
+  <img src="docs/screenshots/dark.png" alt="The Night theme" width="900">
 </p>
 
 ### Safe by default
@@ -102,7 +102,7 @@ Open **Settings** from the side bar (or `Ctrl ,`). Changes apply at once.
 
 | Section | What you can set |
 | --- | --- |
-| **Appearance** | Theme (Light, Evening, or Auto, which switches to Evening after 7 PM), editor font (Serif or Sans), text size (Small, Medium, Large), page width (Narrow, Normal, Wide, Full) and labels under the side bar icons |
+| **Appearance** | Theme (Light, Night, or Auto, which follows your computer's light or dark setting), editor font (Serif or Sans), text size (Small, Medium, Large), page width (Narrow, Normal, Wide, Full) and labels under the side bar icons |
 | **Wellbeing** | An eye-rest reminder every 20 minutes (look at something 20 feet away for 20 seconds) |
 | **Reminders** | Pop-up reminders on or off (also in the tray menu), and how early a task with a time reminds you (at the time, or 5, 10, 15 or 30 minutes before), and the time of day a date-only task reminds you (default 9:00) |
 | **Google Calendar** | Connect, update now, disconnect, and how early Google events remind you |
