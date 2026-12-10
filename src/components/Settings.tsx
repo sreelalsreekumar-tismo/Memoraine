@@ -67,7 +67,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       )}
       <h3>Claude Code</h3>
       <div className="setting"><div className="info"><b>Let Claude Code use your notes</b>
-        <span>Run this once in a terminal. Claude can then search and read your notes, and add notes, tasks and events. It cannot delete anything.</span></div></div>
+        <span>Run this once in a terminal. Claude can then search, read and edit your notes, tasks and events. Pages it removes go to the Trash (restorable for 30 days); it never empties the Trash.</span></div></div>
       <div className="mcpcmd"><code>{mcpCmd}</code>
         <button className="btn" onClick={() => navigator.clipboard.writeText(mcpCmd).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? 'Copied' : 'Copy'}</button></div>
       <h3>System</h3>

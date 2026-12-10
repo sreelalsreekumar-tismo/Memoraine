@@ -1,6 +1,6 @@
 {
   "name": "memoraine",
   "version": "0.1.0",
-  "description": "Search and read your Memoraine notes, and add notes, daily-note entries, tasks and calendar events. Cannot delete anything.",
+  "description": "Search and read your Memoraine notes, and add notes, daily-note entries, tasks and calendar events. Edit pages, tasks and events; deleted pages go to the Trash and can be restored.",
   "author": { "name": "Memoraine" }
 }

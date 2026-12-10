@@ -157,9 +157,11 @@ test('list_events only looks at events that can fall in the range', () => {
   assert.equal(r.filter(e => e.title.startsWith('old')).length, 0);
 });
 
-test('there is no way to permanently delete anything through these tools', () => {
+test('pages can only be moved to the Trash (restorable); there is no tool to delete a page for good or empty the Trash', () => {
   const { t } = fresh();
-  assert.deepEqual(Object.keys(t).filter(k => /delete|remove|trash|drop/i.test(k)), []);
+  assert.deepEqual(Object.keys(t).filter(k => /forever|purge|empty|drop|wipe|destroy/i.test(k)), []);
+  assert.ok(typeof t.trashPage === 'function' && typeof t.restorePage === 'function');
+  assert.equal(Object.keys(t).includes('deletePage'), false);
 });
 
 test('end to end: the real server answers over MCP the way Claude Code would use it', async () => {
@@ -171,7 +173,7 @@ test('end to end: the real server answers over MCP the way Claude Code would use
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.resolve('electron/mcp.cjs')], env: { ...process.env, MEMORAINE_DB: file } }));
   try {
     const names = (await client.listTools()).tools.map(x => x.name).sort();
-    assert.deepEqual(names, ['add_event', 'add_task', 'append_to_daily_note', 'append_to_page', 'complete_task', 'create_page', 'get_daily_note', 'get_page', 'list_events', 'list_sections', 'list_tasks', 'search_pages']);
+    assert.deepEqual(names, ['add_event', 'add_task', 'append_to_daily_note', 'append_to_page', 'complete_task', 'create_page', 'delete_event', 'delete_task', 'edit_page_text', 'get_daily_note', 'get_page', 'get_page_content', 'insert_into_page', 'list_events', 'list_sections', 'list_tasks', 'replace_page_content', 'restore_page', 'search_pages', 'trash_page', 'update_event', 'update_page', 'update_task']);
     const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); return { err: !!r.isError, text: r.content[0].text }; };
     const made = await call('create_page', { title: 'From Claude', content: 'hello world', section: 'Study' });
     assert.ok(!made.err); const id = JSON.parse(made.text).id;

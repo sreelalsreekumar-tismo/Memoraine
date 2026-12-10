@@ -285,3 +285,26 @@ test('Notes show no spell-check underlines: the editor is marked spellcheck=fals
   assert.equal(await a.ev(`document.querySelector('.ProseMirror').spellcheck`), false);
   assert.equal(await a.ev(`document.querySelector('.ProseMirror').getAttribute('spellcheck')`), 'false');
 });
+
+test('Claude edits: text put into a toggle, Markdown lists, bold, tables and task lists all show up properly in the open page', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { createRequire } = await import('node:module');
+  const { create } = createRequire(import.meta.url)('../electron/mcp-tools.cjs');
+  await reset();
+  // open page first, then let "Claude" (the MCP tools, on a second connection to the same file) change it behind the editor's back
+  const db = new DatabaseSync(a.dir + '/memoraine.db'); db.exec('PRAGMA busy_timeout = 5000');
+  const t = create(db), id = t.createPage({ title: 'Project 2', content: '## Requirements\n> Twain\n## Other' }).id;
+  await refresh(); await go('Home');
+  await a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'Project 2').click()`);
+  await a.until(`document.querySelector('.ProseMirror .toggle')`, 'the toggle');
+  t.insertIntoPage(id, '## What is TWAIN?\nA **standard** for scanners.\n\n- **Made by:** a working group\n- **Platforms:** Windows\n\n1. A scanner\n2. A driver\n\n- [x] checked\n- [ ] open\n\n| a | b |\n|---|---|\n| 1 | 2 |', { toggle: 'Twain' });
+  await a.ev('window.dispatchEvent(new Event("focus"))');
+  await a.until(`document.querySelector('.ProseMirror .toggle h2')`, 'the text inside the toggle', 8000);
+  const dom = await a.ev(`(() => { const t = document.querySelector('.ProseMirror .toggle'); return { inside: t.innerText.includes('What is TWAIN?'), bold: [...t.querySelectorAll('strong')].map(x => x.textContent), bullets: t.querySelectorAll('ul:not([data-type]) > li').length, numbers: t.querySelectorAll('ol > li').length, tasks: t.querySelectorAll('ul[data-type=taskList] > li').length, cells: t.querySelectorAll('table td, table th').length, stars: document.querySelector('.ProseMirror').innerText.includes('**'), otherAfter: document.querySelector('.ProseMirror').innerText.indexOf('Other') > document.querySelector('.ProseMirror').innerText.indexOf('open') }; })()`);
+  assert.equal(dom.inside, true); assert.deepEqual(dom.bold, ['standard', 'Made by:', 'Platforms:']);
+  assert.equal(dom.bullets, 2); assert.equal(dom.numbers, 2); assert.equal(dom.tasks, 2); assert.equal(dom.cells, 4);
+  assert.equal(dom.stars, false); assert.equal(dom.otherAfter, true);
+  // and the page was not clobbered by the editor saving over it
+  await a.sleep(1200); assert.match(db.prepare('SELECT content FROM pages WHERE id=?').get(id).content, /What is TWAIN\?/);
+  db.close();
+});
