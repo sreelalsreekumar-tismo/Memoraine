@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from "./Icons";
 import { DatePicker, DateTimeField, Popover, Select } from "./Pickers";
-import { db, WRITTEN, Ev, Task, iso, addDays, occurs, onData, dayLabel } from '../api';
+import { db, WRITTEN, Ev, Task, iso, addDays, occurs, onData, dayLabel, toggleTask } from '../api';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLORS = ['#2383e2', '#e03e3e', '#0f7b6c', '#d9730d', '#9065b0', '#64473a'];
@@ -17,7 +17,7 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
 
   const load = useCallback(async () => {
     setEvents(await db.all('SELECT * FROM events') as Ev[]);
-    setTasks(await db.all("SELECT * FROM tasks WHERE due IS NOT NULL AND status!='done'") as Task[]);
+    setTasks(await db.all('SELECT * FROM tasks WHERE due IS NOT NULL ORDER BY due, id') as Task[]); // finished ones too: the day panel lists them
     setNotes(new Set((await db.all("SELECT day FROM pages WHERE kind='daily' AND trashed=0 AND " + WRITTEN)).map(r => r.day as string)));
   }, []);
   useEffect(() => { load(); return onData(load); }, [load]);
@@ -56,7 +56,7 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
         {cells.map(d => {
           const k = iso(d);
           const evs = events.filter(e => occurs(e, d)).sort((a, b) => a.start.slice(11).localeCompare(b.start.slice(11)));
-          const ts = tasks.filter(t => t.due!.slice(0, 10) === k);
+          const ts = tasks.filter(t => t.status !== 'done' && t.due!.slice(0, 10) === k);
           return (
             <div key={k} className={'cell' + (k === today ? ' today' : '') + (mode === 'month' && d.getMonth() !== anchor.getMonth() ? ' dim' : '')}
               onClick={ev => setDayMenu({ day: k, el: ev.currentTarget })}>
@@ -67,12 +67,13 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
             </div>);
         })}
       </div>
-      <p className="muted hint">Click a day to add an event or write its daily note. Tasks with due dates appear automatically.</p>
+      <p className="muted hint">Click a day to see its tasks (and tick them off), add an event or write its daily note.</p>
       {dayMenu && <Popover anchor={dayMenu.el} onClose={() => setDayMenu(null)}>
         <div className="daymenu">
           <div className="dm-head">{dayLabel(dayMenu.day, false)}</div>
           <div className="mopt" onClick={() => { const k = dayMenu.day; setDayMenu(null); setEdit({ title: '', start: k + 'T09:00', end: k + 'T10:00', all_day: 0, color: COLORS[0], reminder: 10, repeat: '' }); }}><Icon name="plus" size={15} />New event</div>
           <div className="mopt" onClick={() => { const k = dayMenu.day; setDayMenu(null); openDaily(k); }}><Icon name="file" size={15} />{notes.has(dayMenu.day) ? 'Open daily note' : 'Daily note'}</div>
+          <DayTasks tasks={tasks.filter(t => t.due!.slice(0, 10) === dayMenu.day)} />
         </div>
       </Popover>}
       {edit && (
@@ -103,6 +104,23 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
         </div>)}
     </div>
   );
+}
+
+/** The tasks due on one day, open ones first and finished ones struck through; the circle ticks or unticks them. */
+function DayTasks({ tasks }: { tasks: Task[] }) {
+  const done = tasks.filter(t => t.status === 'done').length;
+  const sorted = [...tasks].sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.due ?? '').localeCompare(b.due ?? ''));
+  return (
+    <div className="dm-tasks">
+      <div className="dm-head">{tasks.length ? `Tasks · ${done} of ${tasks.length} done` : 'Tasks'}</div>
+      {!tasks.length && <div className="dm-empty">No tasks due this day.</div>}
+      {sorted.map(t => (
+        <label key={t.id} className={'dm-task' + (t.status === 'done' ? ' done' : '')}>
+          <input type="checkbox" className="chk" checked={t.status === 'done'} onChange={() => toggleTask(t)} />
+          <span className="grow">{t.title}</span>
+          {t.due!.length > 10 && <small>{t.due!.slice(11, 16)}</small>}
+        </label>))}
+    </div>);
 }
 
 /** Details of an event synced from Google Calendar (read-only). */

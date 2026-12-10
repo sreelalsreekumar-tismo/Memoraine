@@ -201,17 +201,16 @@ function Resizer({ width, min, max, sign, onResize, onReset }: { width: number; 
 
 function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView: (v: View) => void; newPage: () => void; newMeeting: () => void }) {
   const [stats, setStats] = useState({ due: 0, late: 0, open: 0 });
-  useEffect(() => {
+  const loadStats = useCallback(async () => {
     const today = iso(new Date());
-    (async () => {
-      const q = async (sql: string, p: any[] = []) => (await db.all(sql, p))[0].n as number;
-      setStats({
-        due: await q("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND substr(due,1,10)=?", [today]),
-        late: await q("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [today]),
-        open: await q("SELECT COUNT(*) AS n FROM tasks WHERE status!='done'"),
-      });
-    })();
+    const q = async (sql: string, p: any[] = []) => (await db.all(sql, p))[0].n as number;
+    setStats({
+      due: await q("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND substr(due,1,10)=?", [today]),
+      late: await q("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [today]),
+      open: await q("SELECT COUNT(*) AS n FROM tasks WHERE status!='done'"),
+    });
   }, []);
+  useEffect(() => { loadStats(); return onData(loadStats); }, [loadStats]); // stays right when tasks change while Home is open
   const h = new Date().getHours();
   const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   const recent = [...pages].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 8);

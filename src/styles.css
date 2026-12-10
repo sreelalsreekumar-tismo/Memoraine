@@ -408,8 +408,12 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .cell.today:hover{background:color-mix(in srgb,var(--today-bg) 86%,var(--fg))}
 .cell.today .num{box-shadow:none;font-weight:700;color:var(--accent-strong)}
 .cell .num.has-note,.cell.today .num.has-note{background:var(--note-dot);color:var(--note-dot-fg);width:22px;height:22px;margin:1px;box-shadow:none}
-.daymenu{min-width:190px;padding:6px}.dm-head{font-size:12px;font-weight:600;color:var(--muted);padding:4px 10px 6px}
+.daymenu{min-width:260px;max-width:340px;padding:6px}.dm-head{font-size:12px;font-weight:600;color:var(--muted);padding:4px 10px 6px}
 .daymenu .mopt{display:flex;align-items:center;gap:8px}
+.dm-tasks{border-top:1px solid var(--line);margin-top:6px;padding-top:4px;max-height:260px;overflow:auto}
+.dm-task{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:var(--r-sm);cursor:pointer;font-size:14px}.dm-task:hover{background:var(--hover)}
+.dm-task small{color:var(--muted);font-size:12px}.dm-task.done span{text-decoration:line-through;color:var(--muted)}
+.dm-empty{padding:4px 10px 6px;font-size:13px;color:var(--muted)}
 .dnote{width:100%;text-align:left;font:inherit;font-size:13px;line-height:1.45;padding:8px 10px;border:1px dashed var(--line);border-radius:var(--r-sm);background:var(--surface-2);color:var(--fg);cursor:pointer}
 .dnote:hover{border-color:var(--accent);background:var(--accent-soft)}.dnote .dn-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .dnav{display:flex;align-items:center;gap:6px}
