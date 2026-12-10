@@ -308,3 +308,56 @@ test('Claude edits: text put into a toggle, Markdown lists, bold, tables and tas
   await a.sleep(1200); assert.match(db.prepare('SELECT content FROM pages WHERE id=?').get(id).content, /What is TWAIN\?/);
   db.close();
 });
+
+// ---------- Calendar: the day panel ----------
+const openDay = async k => { await a.ev(`[...document.querySelectorAll('.cell')].find(c => c.querySelector('.num') && !c.classList.contains('dim') && c.querySelector('.num').textContent.trim() === '${+k.slice(8)}').click()`); await a.sleep(250); };
+const panel = () => a.ev(`document.querySelector('.daymenu') ? document.querySelector('.daymenu').innerText : ''`);
+
+test('Calendar day panel: clicking a day lists its tasks, open first, finished struck through, with a count', async () => {
+  await reset(); const k = day(0);
+  await a.run("INSERT INTO tasks(title,due,status) VALUES('Open task',?,'todo'),('Timed task',?,'todo'),('Finished task',?,'done'),('Other day',?,'todo')", [k, k + 'T15:30', k, day(1)]);
+  await refresh(); await go('Calendar'); await openDay(k);
+  const p = await panel();
+  assert.ok(p.includes('Tasks · 1 of 3 done'), p); assert.ok(p.includes('Open task') && p.includes('Timed task') && p.includes('15:30') && p.includes('Finished task'));
+  assert.ok(!p.includes('Other day'));
+  assert.ok(p.indexOf('Finished task') > p.indexOf('Open task'), 'open tasks come first');
+  assert.equal(await a.ev(`getComputedStyle([...document.querySelectorAll('.dm-task')].find(l => l.textContent.includes('Finished task')).querySelector('span')).textDecorationLine`), 'line-through');
+  assert.ok(p.includes('New event') && p.toLowerCase().includes('daily note'), 'the old actions are still there');
+});
+
+test('Calendar day panel: ticking a task there finishes it, ticking again reopens it, and the panel stays open', async () => {
+  await reset(); const k = day(0);
+  await a.run("INSERT INTO tasks(title,due) VALUES('Water plants',?)", [k]); await refresh(); await go('Calendar'); await openDay(k);
+  const box = () => a.ev(`[...document.querySelectorAll('.dm-task')].find(l => l.textContent.includes('Water plants')).querySelector('input')`);
+  await a.ev(`[...document.querySelectorAll('.dm-task')].find(l => l.textContent.includes('Water plants')).querySelector('input').click()`); await a.sleep(500);
+  assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'done');
+  assert.ok((await panel()).includes('Tasks · 1 of 1 done')); // still open, count updated
+  assert.equal(await a.ev(`document.querySelectorAll('.cell .chip.task').length`), 0); // a finished task leaves the grid
+  await a.ev(`[...document.querySelectorAll('.dm-task')].find(l => l.textContent.includes('Water plants')).querySelector('input').click()`); await a.sleep(500);
+  assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'todo'); assert.ok((await panel()).includes('Tasks · 0 of 1 done'));
+  assert.equal(await a.ev(`document.querySelectorAll('.cell .chip.task').length`), 1);
+});
+
+test('Calendar day panel: a repeating task ticked there queues the next one on its day', async () => {
+  await reset(); const k = day(0);
+  await a.run("INSERT INTO tasks(title,due,repeat,notes) VALUES('Stretch',?,'daily','5 min')", [k]); await refresh(); await go('Calendar'); await openDay(k);
+  await a.ev(`document.querySelector('.dm-task input').click()`); await a.sleep(500);
+  const rows = await a.sql('SELECT status,due,notes FROM tasks ORDER BY id'); assert.equal(rows.length, 2); assert.equal(rows[1].due, day(1)); assert.equal(rows[1].notes, '5 min');
+});
+
+test('Calendar day panel: a day with no tasks says so, and the panel closes with Esc or a click outside', async () => {
+  await reset(); await go('Calendar'); await openDay(day(0));
+  assert.ok((await panel()).includes('No tasks due this day'));
+  await a.key('Escape'); await a.sleep(250);
+  if (await panel()) { await a.ev(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await a.sleep(250); }
+  assert.equal(await panel(), '');
+});
+
+test('Calendar day panel: from the panel you can still add an event and open the daily note', async () => {
+  await reset(); const k = day(0); await go('Calendar'); await openDay(k);
+  await a.ev(`[...document.querySelectorAll('.daymenu .mopt')].find(e => e.textContent.includes('New event')).click()`); await a.until(`document.querySelector('.modal.form input[placeholder="Title"]')`, 'the event form');
+  await a.type('.modal.form input[placeholder="Title"]', 'Dentist'); await a.click('.modal .btn.primary'); await a.sleep(400);
+  assert.equal((await a.sql('SELECT title FROM events'))[0].title, 'Dentist');
+  await openDay(k); await a.ev(`[...document.querySelectorAll('.daymenu .mopt')].find(e => /daily note/i.test(e.textContent)).click()`);
+  await a.until(`document.querySelector('.ProseMirror')`, 'the daily note');
+});
