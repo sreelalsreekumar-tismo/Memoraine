@@ -3,7 +3,11 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
-import { TextSelection } from '@tiptap/pm/state';
+import { Extension } from '@tiptap/core';
+import { Plugin, TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { findUrls, urlAt } from '../links';
+import LinkDialog from './LinkDialog';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -26,6 +30,23 @@ import { meetingBody } from '../templates';
 import ActionItemsDialog, { ActionItem } from './ActionItems';
 import { DatabaseNode, newDb, parseDb, dbToMarkdown } from './Database';
 
+/** Web addresses that are just typed text get the link look and open with Ctrl+click, like real links. */
+const PlainUrls = Extension.create({
+  name: 'plainUrls',
+  addProseMirrorPlugins() {
+    return [new Plugin({ props: { decorations: ({ doc }) => {
+      const out: Decoration[] = [];
+      doc.descendants((node, pos) => {
+        if (!node.isText || node.marks.some(m => m.type.name === 'link' || m.type.name === 'code')) return;
+        for (const u of findUrls(node.text || '')) out.push(Decoration.inline(pos + u.from, pos + u.to, { class: 'plain-url', title: 'Ctrl+click to open' }));
+      });
+      return DecorationSet.create(doc, out);
+    } } })];
+  },
+});
+/** Open a web address in the browser (the main process only lets http(s) through). */
+const openUrl = (u: string) => { window.open(/^www\./i.test(u) ? 'https://' + u : u, '_blank'); };
+
 type Cmd = { label: string; desc: string; glyph: string; run: (e: any) => void };
 const CMDS: Cmd[] = [
   { label: 'Heading 1', desc: 'Big section title', glyph: 'H1', run: e => e.chain().focus().toggleHeading({ level: 1 }).run() },
@@ -38,6 +59,7 @@ const CMDS: Cmd[] = [
   { label: 'Code block', desc: 'Code with monospace font', glyph: '</>', run: e => e.chain().focus().toggleCodeBlock().run() },
   { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', run: () => document.getElementById('img-pick')?.click() },
   { label: 'Meeting note', desc: 'Insert attendees, agenda, notes and action items here', glyph: '✎', run: e => e.chain().focus().insertContent(meetingBody()).run() },
+  { label: 'Link', desc: 'Web link with the words you want to show (Ctrl+L)', glyph: '🔗', run: () => window.dispatchEvent(new Event('memoraine:addlink')) },
   { label: 'Link to page', desc: 'Connect to another page (or type [[)', glyph: '↗', run: e => e.chain().focus().insertContent('[[').run() },
   { label: 'Toggle list', desc: 'Collapsible heading with hidden content', glyph: '▸', run: e => e.chain().focus().toggleToggle().run() },
   ...[1, 2, 3].map((n): Cmd => ({ label: `Toggle heading ${n}`, desc: 'Collapsible heading, fold sections away', glyph: 'H' + n + '▸', run: e => e.chain().focus().setNode('heading', { level: n }).wrapIn('toggle', { open: true }).run() })),
@@ -67,6 +89,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const [picker, setPicker] = useState(false);
   const [strip, setStrip] = useState<{ ev: Ev[]; tasks: Task[] }>({ ev: [], tasks: [] }); // a daily note shows that day's schedule
   const [confirmDel, setConfirmDel] = useState(false);
+  const [linkDlg, setLinkDlg] = useState<{ text: string; href: string; editing: boolean; from: number; to: number } | null>(null);
   const day = page?.kind === 'daily' ? page.day ?? null : null; // set when this page is a daily note
   const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
   const timer = useRef<any>(null), dirty = useRef(false); // dirty: typed but not saved yet (timer stays set after it fires, so it cannot tell)
@@ -87,7 +110,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const imagesIn = (list?: FileList | null) => Array.from(list ?? []).filter(f => f.type.startsWith('image/'));
 
   const editor = useEditor({
-    extensions: [StarterKit, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
+    extensions: [StarterKit.configure({ link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: 'noopener noreferrer', title: 'Ctrl+click to open' } } }), PlainUrls, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
       Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, PageLink, Toggle, Image.configure({ allowBase64: true }),
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
@@ -95,7 +118,16 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
       attributes: { spellcheck: 'false' }, // no red squiggles under names, code and mixed-language notes
       handlePaste: (_v, e) => { const f = imagesIn(e.clipboardData?.files); if (!f.length) return false; e.preventDefault(); addImages(f); return true; },
       handleDrop: (_v, e) => { const f = imagesIn((e as DragEvent).dataTransfer?.files); if (!f.length) return false; e.preventDefault(); addImages(f); return true; },
+      handleClick: (view, pos, e) => { // Ctrl+click (Cmd+click on a Mac) opens a link, or a web address typed as plain text
+        if (!(e.ctrlKey || e.metaKey)) return false;
+        const a = (e.target as HTMLElement).closest?.('a[href]') as HTMLAnchorElement | null;
+        let url = a?.getAttribute('href') || null;
+        if (!url) { const $p = view.state.doc.resolve(pos); url = urlAt($p.parent.textBetween(0, $p.parent.content.size, undefined, '\u0001'), $p.parentOffset); }
+        if (!url) return false;
+        e.preventDefault(); openUrl(url); return true;
+      },
       handleKeyDown: (_v, e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); window.dispatchEvent(new Event('memoraine:addlink')); return true; }
         const m = menuRef.current; if (!m || !m.items.length) return false;
         if (e.key === 'ArrowDown') { setMenu(s => s && { ...s, sel: (s.sel + 1) % m.items.length }); return true; }
         if (e.key === 'ArrowUp') { setMenu(s => s && { ...s, sel: (s.sel - 1 + m.items.length) % m.items.length }); return true; }
@@ -172,6 +204,29 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   }
   useEffect(() => () => { if (dirty.current) { clearTimeout(timer.current); save(); } }, [editor]); // flush on leave
 
+  useEffect(() => { // open the link dialog (Ctrl+L, the Link command or the bubble button); fill it from the selection or the link under the cursor
+    if (!editor) return;
+    const open = () => {
+      const { state } = editor; let { from, to } = state.selection; const link = editor.isActive('link');
+      if (link) { editor.commands.extendMarkRange('link'); ({ from, to } = editor.state.selection); }
+      const href = link ? (editor.getAttributes('link').href as string) : '';
+      const text = from === to ? '' : editor.state.doc.textBetween(from, to, ' ');
+      setLinkDlg({ text, href: href || (/^(https?:\/\/|www\.)\S+$/i.test(text) ? text : ''), editing: link, from, to });
+    };
+    window.addEventListener('memoraine:addlink', open); return () => window.removeEventListener('memoraine:addlink', open);
+  }, [editor]);
+  useEffect(() => { // show the pointing hand over links only while Ctrl is held
+    const set = (e: KeyboardEvent) => document.body.classList.toggle('mod-down', e.ctrlKey || e.metaKey), off = () => document.body.classList.remove('mod-down');
+    window.addEventListener('keydown', set); window.addEventListener('keyup', set); window.addEventListener('blur', off);
+    return () => { window.removeEventListener('keydown', set); window.removeEventListener('keyup', set); window.removeEventListener('blur', off); off(); };
+  }, []);
+  const saveLink = (text: string, href: string) => {
+    if (!editor || !linkDlg) return;
+    editor.chain().focus().insertContentAt({ from: linkDlg.from, to: linkDlg.to }, { type: 'text', text, marks: [{ type: 'link', attrs: { href } }] }).run();
+    setLinkDlg(null);
+  };
+  const removeLink = () => { if (!editor || !linkDlg) return; editor.chain().focus().setTextSelection({ from: linkDlg.from, to: linkDlg.to }).unsetLink().run(); setLinkDlg(null); };
+
   pickRef.current = (c: Cmd) => {
     if (!editor) return;
     const { $from } = editor.state.selection;
@@ -233,7 +288,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
       .replace(/<img[^>]*>/g, '[image]\n\n')
       .replace(/<div[^>]*data-db="([^"]*)"[^>]*><\/div>/g, (_, j) => dbToMarkdown(parseDb(unesc(j))))
       .replace(/<h([1-3])>(.*?)<\/h\1>/g, (_, n, t) => '#'.repeat(+n) + ' ' + t + '\n\n')
-      .replace(/<strong>(.*?)<\/strong>/g, '**$1**').replace(/<em>(.*?)<\/em>/g, '*$1*').replace(/<code>(.*?)<\/code>/g, '`$1`'); // before the lists, so bold stays bold inside list items
+      .replace(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g, '[$2]($1)').replace(/<strong>(.*?)<\/strong>/g, '**$1**').replace(/<em>(.*?)<\/em>/g, '*$1*').replace(/<code>(.*?)<\/code>/g, '`$1`'); // before the lists, so bold stays bold inside list items
     h = listsToMarkdown(h).replace(/<p>(.*?)<\/p>/g, '$1\n\n').replace(/<[^>]+>/g, '');
     h = unesc(h); // text had &amp; &lt; &gt; from the HTML
     await db.save(`${title || 'Untitled'}.md`, `# ${title}\n\n${h}`);
@@ -291,6 +346,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
             {fmt('Strikethrough', 'strike', () => editor.chain().focus().toggleStrike().run(), <s>S</s>)}
             {fmt('Code', 'code', () => editor.chain().focus().toggleCode().run(), <span>{'</>'}</span>)}
             {fmt('Toggle', 'toggle', () => editor.chain().focus().toggleToggle().run(), <span>▸</span>)}
+            {fmt('Link (Ctrl+L)', 'link', () => window.dispatchEvent(new Event('memoraine:addlink')), <span>🔗</span>)}
             {fmt('Highlight', 'highlight', () => editor.chain().focus().toggleHighlight().run(), <span>🖍</span>)}
           </div>
         </BubbleMenu>}
@@ -323,6 +379,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
           {b.icon ? <span className="emoji">{b.icon}</span> : <Icon name="file" />}{b.title || 'Untitled'}</div>)}
       </div>}
       {showActions && <ActionItemsDialog items={actionItems} onClose={() => setShowActions(false)} onCreate={createTasks} />}
+      {linkDlg && <LinkDialog text={linkDlg.text} href={linkDlg.href} editing={linkDlg.editing} onSave={saveLink} onRemove={removeLink} onCancel={() => { setLinkDlg(null); editor?.commands.focus(); }} />}
       {confirmDel && <Confirm title="Delete this daily note?" message={`The note for ${dayLabel(day!)} will be removed for good.`} confirmLabel="Delete" onCancel={() => setConfirmDel(false)}
         onConfirm={async () => { clearTimeout(timer.current); timer.current = null; await db.run('DELETE FROM pages WHERE id=?', [id]); setView({ kind: 'calendar', day: day! }); }} />}
       {!day && <div className="subpages">

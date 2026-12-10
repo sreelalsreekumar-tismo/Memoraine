@@ -10,6 +10,7 @@ export const SHORTCUTS: [string, string][] = [
   ['Ctrl 3', 'Calendar'],
   ['Ctrl ,', 'Settings'],
   ['Ctrl J', 'Show or hide the Today panel'],
+  ['Ctrl L', 'Add or edit a link in a page (select text first to link it)'],
   ['Ctrl Shift F', 'Focus mode (Esc to leave)'],
   ['Ctrl /', 'Show this list'],
   ['Ctrl Alt N', 'Quick capture from any program, even when Memoraine is closed'],
