@@ -32,10 +32,13 @@ export async function launch() {
     while (Date.now() < end) { if (await ev(`!!(${expr})`)) return true; await sleep(60); }
     throw new Error('timed out waiting for: ' + what);
   };
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // blur/focus events fire even when the window is behind others
   await until('document.querySelector("#root") && document.querySelector("#root").children.length', 'the app to draw');
   await ev(`(() => { window.__q = (sel, text) => [...document.querySelectorAll(sel)].find(e => !text || e.textContent.trim() === text || e.getAttribute('aria-label') === text || e.title === text); })()`);
   const api = {
-    ev, until, sleep, dir, send,
+    ev, until, sleep, dir, send, port,
+    /** Every debugging target (pages, including pop-up windows). */
+    targets: async () => (await fetch(`http://127.0.0.1:${port}/json`)).json(),
     /** Pretend the computer is in light or dark mode. */
     emulateScheme: v => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] }),
     q: (sel, text) => `window.__q(${JSON.stringify(sel)}, ${text === undefined ? 'undefined' : JSON.stringify(text)})`,

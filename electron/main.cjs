@@ -54,7 +54,9 @@ ipcMain.handle('export:save', async (_e, name, data) => {
 });
 
 ipcMain.handle('app:setTheme', (_e, t) => {
-  nativeTheme.themeSource = t === 'dark' ? 'dark' : t === 'light' ? 'light' : 'system'; // native title bar, scrollbars and menus follow the app theme; "system" (Auto) follows the computer
+  const src = t === 'dark' ? 'dark' : t === 'light' ? 'light' : 'system';
+  saveSettings({ appTheme: src }); // remembered so pop-ups match the app even while it sits in the tray after a restart
+  nativeTheme.themeSource = src; // native title bar, scrollbars and menus follow the app theme; "system" (Auto) follows the computer
   if (alive(win)) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#161513' : '#f4f1ec');
 });
 ipcMain.handle('mcp:info', () => ({ script: path.join(__dirname, 'mcp.cjs'), exe: process.execPath, packaged: app.isPackaged }));
@@ -128,7 +130,7 @@ function showToast({ title, sub, color, icon }) {
 /** Small settings the main process itself needs (the renderer keeps its look-and-feel prefs in localStorage). */
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
-  const defaults = { popups: true, taskLead: 10, taskDayTime: '09:00' };
+  const defaults = { popups: true, taskLead: 10, taskDayTime: '09:00', appTheme: 'system' };
   try { return { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return defaults; }
 }
 function saveSettings(patch) {
@@ -218,6 +220,7 @@ else {
   app.whenReady().then(() => {
     if (dropLegacyAutostart()) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); // upgrade from the old start-up entry without losing the choice
     initDb(); Menu.setApplicationMenu(null);
+    { const t = loadSettings().appTheme; nativeTheme.themeSource = t === 'dark' || t === 'light' ? t : 'system'; } // before any window or pop-up, so they match the app's theme
     // a new install starts with Start with Windows ON so reminders work from day one; it can be turned off in Settings and is never forced back on
     if (firstRun && app.isPackaged) { try { setAutostart(true); } catch { /* the registry may be locked down: leave it off */ } }
     createWindow(); createTray();
