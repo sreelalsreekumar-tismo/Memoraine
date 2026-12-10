@@ -28,7 +28,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <h1>Settings</h1>
       <p className="muted" style={{ margin: 0 }}>Make Memoraine comfortable for long working days.</p>
       <h3>Appearance</h3>
-      <div className="setting"><div className="info"><b>Theme</b><span>Auto uses the warm Evening theme after 7 PM.</span></div>{seg('theme', [['light', 'Light'], ['dark', 'Evening'], ['auto', 'Auto']])}</div>
+      <div className="setting"><div className="info"><b>Theme</b><span>Auto follows your computer's light or dark setting. Night is the dark theme.</span></div>{seg('theme', [['light', 'Light'], ['dark', 'Night'], ['auto', 'Auto']])}</div>
       <div className="setting"><div className="info"><b>Editor font</b><span>Serif reads like a book; Sans is more compact.</span></div>{seg('font', [['serif', 'Serif'], ['sans', 'Sans']])}</div>
       <div className="setting"><div className="info"><b>Text size</b></div>{seg('size', [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']])}</div>
       <div className="setting"><div className="info"><b>Page width</b><span>Applies to every screen. Full uses all the space; narrower lines are easier to read.</span></div>{seg('width', [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide'], ['full', 'Full']])}</div>

@@ -54,8 +54,8 @@ ipcMain.handle('export:save', async (_e, name, data) => {
 });
 
 ipcMain.handle('app:setTheme', (_e, t) => {
-  nativeTheme.themeSource = t === 'dark' ? 'dark' : 'light'; // native title bar, scrollbars and menus follow the app theme
-  if (alive(win)) win.setBackgroundColor(t === 'dark' ? '#161513' : '#f4f1ec');
+  nativeTheme.themeSource = t === 'dark' ? 'dark' : t === 'light' ? 'light' : 'system'; // native title bar, scrollbars and menus follow the app theme; "system" (Auto) follows the computer
+  if (alive(win)) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#161513' : '#f4f1ec');
 });
 ipcMain.handle('mcp:info', () => ({ script: path.join(__dirname, 'mcp.cjs'), exe: process.execPath, packaged: app.isPackaged }));
 const LOGIN = { args: ['--hidden'] }; // Windows compares the start-up arguments too, so read the setting back with the same ones
