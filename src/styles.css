@@ -468,3 +468,14 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .tips{border:1px solid var(--line);background:var(--surface-2);border-radius:var(--r-md);padding:6px 20px 14px;color:var(--fg-2)}
 .tips ol{margin:0;padding-left:20px;display:grid;gap:10px}.tips li{line-height:1.5}.tips b{color:var(--fg)}
 .kbd{white-space:nowrap}
+
+/* ---------- page list: show the whole page name, with less empty space ---------- */
+.tree{padding:8px 2px 8px 4px}
+.tree .item{position:relative;gap:6px;padding-right:8px;margin:1px 2px}
+.tree .item .label{min-width:0}
+/* the row buttons (move to section, add subpage) float over the right end of the row on hover instead of reserving room, so the name gets the full width */
+.tree .item .plus{position:absolute;right:4px;top:50%;transform:translateY(-50%);margin:0;background:var(--hover)}
+.tree .item .plus + .plus{right:28px}
+.tree .item.active .plus{background:var(--accent-soft)}
+.tree .item .plus:hover{background:var(--line)}
+.caret{width:14px}

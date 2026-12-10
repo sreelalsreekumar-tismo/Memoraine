@@ -94,3 +94,8 @@ test('Theme: Auto follows the computer (not the clock), and the dark theme is ca
   assert.match(main, /t === 'light' \? 'light' : 'system'/);
   assert.match(set, /\['dark', 'Night'\]/); assert.doesNotMatch(set + app + readFileSync('README.md', 'utf8'), /Evening theme|'Evening'|evening theme/);
 });
+
+test('page list: the hover buttons float over the row instead of taking room, so page names are not cut short', () => {
+  assert.match(css, /\.tree \.item \.plus\{position:absolute;right:4px;top:50%/);
+  assert.match(css, /\.tree \.item\{position:relative;gap:6px/);
+});
