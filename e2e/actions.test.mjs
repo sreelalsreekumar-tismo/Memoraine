@@ -18,7 +18,7 @@ const hasText = async s => (await text()).includes(s);
 const doc = () => a.ev("document.querySelector('.doc').innerText");
 const tab = name => a.click('.seg button', name).then(() => a.sleep(200));
 const enter = sel => a.ev(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
-const pick = async (current, option) => { await a.click('button.sel-btn', current); await a.click('.mopt', option); await a.sleep(200); };
+const pick = async (current, option, scope = '') => { await a.click((scope + ' button.sel-btn').trim(), current); await a.click('.mopt', option); await a.sleep(200); };
 const openPage = title => a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === ${JSON.stringify(title)}).click()`).then(() => a.sleep(500));
 const closeModal = () => a.ev(`document.querySelector('.overlay') && document.querySelector('.overlay').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`).then(() => a.sleep(200));
 const confirmIfAsked = async () => { await a.sleep(250); if (await a.ev(`!!document.querySelector('.modal .btn.danger')`)) { await a.ev(`document.querySelector('.modal .btn.danger').click()`); await a.sleep(300); } };
@@ -55,7 +55,7 @@ test('Task editor: Save keeps every change; Cancel and clicking outside do not; 
   const open = name => a.ev(`[...document.querySelectorAll('.doc span')].find(e => e.textContent.trim() === ${JSON.stringify(name)}).click()`).then(() => a.until(`document.querySelector('.modal.form')`, 'the task editor'));
   await open('Edit me');
   await a.type('.modal input[placeholder="Task title"]', 'Edited'); await a.type('.modal textarea', 'new notes');
-  await pick('No priority', 'Medium priority'); await pick('No repeat', 'Every month'); await pick('To do', 'In progress');
+  await pick('No priority', 'Medium priority', '.modal'); await pick('No repeat', 'Every month', '.modal'); await pick('To do', 'In progress', '.modal');
   await a.click('.modal .btn.primary', 'Save'); await a.sleep(400);
   assert.deepEqual({ ...(await a.sql('SELECT title,notes,priority,repeat,status FROM tasks'))[0] }, { title: 'Edited', notes: 'new notes', priority: 2, repeat: 'monthly', status: 'doing' });
   await open('Edited'); await a.type('.modal input[placeholder="Task title"]', 'Nope'); await a.click('.modal .btn', 'Cancel'); await a.sleep(300);
@@ -69,7 +69,7 @@ test('Task editor: Save keeps every change; Cancel and clicking outside do not; 
 test('Task editor: setting the status to Done queues the next repeat', async () => {
   await reset(); await a.run("INSERT INTO tasks(title,due,repeat) VALUES('Loop',?,'daily')", [day()]); await refresh(); await go('Tasks'); await tab('All');
   await a.ev(`[...document.querySelectorAll('.doc span')].find(e => e.textContent.trim() === 'Loop').click()`); await a.until(`document.querySelector('.modal.form')`, 'editor');
-  await pick('To do', 'Done'); await a.click('.modal .btn.primary', 'Save'); await a.sleep(500);
+  await pick('To do', 'Done', '.modal'); await a.click('.modal .btn.primary', 'Save'); await a.sleep(500);
   const rows = await a.sql('SELECT status,due FROM tasks ORDER BY id'); assert.deepEqual(rows.map(x => x.status), ['done', 'todo']); assert.equal(rows[1].due, day(1));
 });
 
@@ -151,7 +151,7 @@ test('Pages: the title is editable and saved, and shows in the tree', async () =
 test('Sections: create in the sidebar, drag a page into it, then drag it back out', async () => {
   await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Notes A','<p>a</p>')"); await refresh(); await go('Home');
   await a.ev(`document.querySelector('.tree [title="New section"]').click()`); await a.until(`document.querySelector('.tree input.sname')`, 'the section name box');
-  await a.type('.tree input.sname', 'Study'); await enter('.tree input.sname'); await a.sleep(500);
+  await a.type('.tree input.sname', 'Study'); await a.ev("document.querySelector('.tree input.sname').focus()"); await enter('.tree input.sname'); for (let i = 0; i < 40 && !(await a.sql('SELECT id FROM sections')).length; i++) await a.sleep(100);
   const sec = (await a.sql('SELECT id,name FROM sections'))[0]; assert.equal(sec.name, 'Study');
   const pid = (await a.sql('SELECT id FROM pages'))[0].id;
   const drag = target => a.ev(`(() => { const dt = new DataTransfer(); dt.setData('text/page', '${pid}');
@@ -183,7 +183,7 @@ test('Side bar: Pages hides the list, Ctrl+1/2/3 and Ctrl+comma switch screens, 
   await a.key('2', { ctrl: true }); await a.sleep(250); assert.ok(await a.ev(`!!document.querySelector('input.grow')`));
   await a.key('3', { ctrl: true }); await a.sleep(250); assert.ok(await a.ev(`document.querySelectorAll('.cell').length >= 28`));
   await a.key('1', { ctrl: true }); await a.sleep(250); assert.ok(await hasText('open tasks'));
-  await a.key(',', { ctrl: true }); await a.sleep(250); assert.ok(await hasText('Appearance'));
+  await a.key(',', { ctrl: true }); await a.sleep(250); assert.ok(/appearance/i.test(await text()));
   await a.click('.rail button', 'Focus'); await a.sleep(250); assert.ok(await a.ev(`document.querySelector('.app').className.includes('focus')`));
   await a.key('Escape'); await a.sleep(250); assert.equal(await a.ev(`document.querySelector('.app').className.includes('focus')`), false);
 });
@@ -255,4 +255,26 @@ test('Editor: typing "> " makes a toggle and the text is saved with it', async (
   await typeInEditor('> '); await a.sleep(250); assert.equal(await a.ev(`!!document.querySelector('.ProseMirror .toggle')`), true);
   await typeInEditor('Heading line'); await a.sleep(1300);
   assert.ok((await a.sql("SELECT content FROM pages WHERE COALESCE(kind,'')=''"))[0].content.includes('data-toggle'));
+});
+
+test('Page list: a name like "Project 2" shows in full even with the list at its narrowest, and the hover buttons appear on top', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Project 2','<p>p</p>'),('Todo','<p>t</p>')"); await refresh(); await go('Home');
+  await a.ev(`localStorage.setItem('treeW', '160'); location.reload()`); await a.sleep(1200); await a.until(`document.querySelector('.tree .item')`, 'the page list', 10000);
+  const m = await a.ev(`(() => { const l = [...document.querySelectorAll('.tree .item .label')].find(x => x.textContent.trim() === 'Project 2'); return { full: l.scrollWidth <= l.clientWidth + 1, w: l.getBoundingClientRect().width, treeW: document.querySelector('.tree').getBoundingClientRect().width }; })()`);
+  assert.ok(m.treeW <= 165, 'the list really is at its narrowest: ' + m.treeW); assert.ok(m.full, 'the whole name fits: ' + JSON.stringify(m));
+  const pos = await a.ev(`(() => { const i = [...document.querySelectorAll('.tree .item')].find(x => x.textContent.includes('Project 2')); return { plus: getComputedStyle(i.querySelector('.plus')).position, itemH: i.getBoundingClientRect().height }; })()`);
+  assert.equal(pos.plus, 'absolute'); assert.ok(pos.itemH < 40);
+  await a.ev(`localStorage.removeItem('treeW'); location.reload()`); await a.sleep(1000); await a.until('document.querySelector("#root").children.length');
+  await a.ev(`window.__q = (sel, text) => [...document.querySelectorAll(sel)].find(e => !text || e.textContent.trim() === text || e.getAttribute('aria-label') === text || e.title === text)`); // the reload dropped the harness helper
+});
+
+test('Pop-up notifications use the same light or night theme as the app', async () => {
+  for (const [label, want] of [['Night', 'dark'], ['Light', 'light']]) {
+    await go('Settings'); await a.click('.seg button', label); await a.sleep(300);
+    await a.ev(`window.native.toast({ title: 'Theme check ${want}', sub: 'sub' })`);
+    let url = '';
+    for (let i = 0; i < 40 && !url; i++) { url = (await a.targets()).map(t => t.url).find(u => /toast\.html/.test(u) && u.includes('Theme%20check%20' + want)) || ''; if (!url) await a.sleep(100); }
+    assert.ok(url, 'the pop-up opened');
+    assert.match(url, new RegExp('theme=' + want), `${label}: pop-up should be ${want}`);
+  }
 });
