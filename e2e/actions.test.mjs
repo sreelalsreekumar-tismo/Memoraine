@@ -288,7 +288,7 @@ test('Links: Ctrl+L adds a link with text, Ctrl+click opens links and plain addr
   await click('.ProseMirror .plain-url', false); assert.deepEqual(await a.ev('window.__opened'), []); // a plain click only places the cursor
   await click('.ProseMirror .plain-url', true); assert.deepEqual(await a.ev('window.__opened'), ['https://twain.org/about/']);
   // select the word "Docs" and add a link to it with Ctrl+L
-  await a.ev(`(() => { const p = [...document.querySelectorAll('.ProseMirror p')].find(x => x.textContent === 'Docs'); const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.querySelector('.ProseMirror').focus(); })()`);
+  await a.ev(`(() => { const p = [...document.querySelectorAll('.ProseMirror p')].find(x => x.textContent === 'Docs'); const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.querySelector('.ProseMirror').focus(); })()`).then(() => a.sleep(200)); // let the editor notice the caret
   await a.ev(`document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown', { key: 'l', ctrlKey: true, bubbles: true, cancelable: true }))`); await a.until(`document.querySelector('.linkdlg')`, 'the Add link box');
   assert.equal(await a.ev(`document.querySelector('.linkdlg [aria-label="Text to show"]').value`), 'Docs');
   await a.type('.linkdlg [aria-label="Link address"]', 'not an address with spaces'); await a.click('.linkdlg button', 'Add link');
@@ -299,4 +299,36 @@ test('Links: Ctrl+L adds a link with text, Ctrl+click opens links and plain addr
   assert.equal(await a.ev(`document.querySelector('.ProseMirror a').getAttribute('href')`), 'https://learn.microsoft.com/wia');
   await click('.ProseMirror a', true); assert.equal((await a.ev('window.__opened')).pop(), 'https://learn.microsoft.com/wia');
   await a.sleep(1300); assert.match((await a.sql("SELECT content FROM pages WHERE title='Links'"))[0].content, /<a [^>]*href="https:\/\/learn\.microsoft\.com\/wia"[^>]*>Project docs<\/a>/);
+});
+
+test('Move blocks: Ctrl+Shift+Up/Down moves a block, a toggle heading stays put, and a drag handle appears on hover and drags a block', async () => {
+  await reset();
+  const html = '<p>Alpha</p><p>Beta</p><div data-toggle="" data-open="true"><p>Fold</p><p>Inside one</p><p>Inside two</p></div><ul><li><p>one</p></li><li><p>two</p></li></ul><p>Gamma</p>';
+  await a.run("INSERT INTO pages(title,content) VALUES('Move',?)", [html]); await refresh(); await go('Home'); await openPage('Move');
+  await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
+  const order = () => a.ev(`[...document.querySelectorAll('.ProseMirror p')].map(p => p.textContent).join('|')`);
+  const caretIn = text => a.ev(`(() => { const p = [...document.querySelectorAll('.ProseMirror p')].find(x => x.textContent === ${JSON.stringify(text)}); document.querySelector('.ProseMirror').focus(); const r = document.createRange(); r.setStart(p.firstChild, 1); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.dispatchEvent(new Event('selectionchange')); })()`).then(() => a.sleep(200)); // let the editor notice the caret
+  const keys = k => a.ev(`document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))`).then(() => a.sleep(150));
+  assert.equal(await order(), 'Alpha|Beta|Fold|Inside one|Inside two|one|two|Gamma');
+  await caretIn('Beta'); await keys('ArrowUp'); assert.equal(await order(), 'Beta|Alpha|Fold|Inside one|Inside two|one|two|Gamma');
+  await keys('ArrowUp'); assert.equal(await order(), 'Beta|Alpha|Fold|Inside one|Inside two|one|two|Gamma'); // already first: stays
+  await caretIn('Inside one'); await keys('ArrowDown'); assert.equal(await order(), 'Beta|Alpha|Fold|Inside two|Inside one|one|two|Gamma');
+  await keys('ArrowDown'); assert.equal(await order(), 'Beta|Alpha|Fold|Inside two|Inside one|one|two|Gamma'); // last inside the toggle: it does not leave it
+  await caretIn('Inside two'); await keys('ArrowUp'); assert.equal(await order(), 'Beta|Alpha|Fold|Inside two|Inside one|one|two|Gamma'); // the heading never swaps with its content
+  await caretIn('one'); await keys('ArrowDown'); assert.equal(await order(), 'Beta|Alpha|Fold|Inside two|Inside one|two|one|Gamma');
+  await caretIn('Fold'); await keys('ArrowDown'); assert.equal(await order(), 'Beta|Alpha|two|one|Fold|Inside two|Inside one|Gamma'); // the toggle moves as one piece, with its content
+  // the handle
+  await a.ev(`(() => { const p = [...document.querySelectorAll('.ProseMirror p')].find(x => x.textContent === 'Gamma'); const r = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r.left + 10, clientY: r.top + r.height / 2 })); })()`);
+  await a.until(`(() => { const h = document.querySelector('.block-handle'); return h && getComputedStyle(h).visibility !== 'hidden' && getComputedStyle(h).display !== 'none'; })()`, 'the drag handle on hover');
+  assert.ok(await a.ev(`!!document.querySelector('.block-handle .grip')`));
+  // drag Gamma (by its handle) to the top of the page, above "Beta"
+  await a.ev(`(() => {
+    const dt = new DataTransfer(), handle = document.querySelector('.block-handle'), ed = document.querySelector('.ProseMirror');
+    handle.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    const t = [...ed.querySelectorAll('p')].find(x => x.textContent === 'Beta'), r = t.getBoundingClientRect(), o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 20, clientY: r.top + 2 };
+    t.dispatchEvent(new DragEvent('dragenter', o)); t.dispatchEvent(new DragEvent('dragover', o)); t.dispatchEvent(new DragEvent('drop', o));
+    handle.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+  })()`);
+  await a.sleep(300);
+  assert.equal((await order()).replace(/\|$/, ''), 'Gamma|Beta|Alpha|two|one|Fold|Inside two|Inside one', 'dragging the handle moved Gamma to the top');
 });

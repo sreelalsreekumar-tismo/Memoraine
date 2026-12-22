@@ -35,7 +35,7 @@ Most note apps want you to sign in, sync to a server and learn a lot of menus. M
 ## What you can do
 
 ### Write pages
-Pages are rich documents: headings, lists, checklists, quotes, tables, images, and collapsible **toggle lists** (type `> ` and a space). Type `/` on any line to insert a block, or `[[` to link to another page. Pages can have subpages, and everything saves as you type.
+Pages are rich documents: headings, lists, checklists, quotes, tables, images, and collapsible **toggle lists** (type `> ` and a space). Type `/` on any line to insert a block, or `[[` to link to another page. Pages can have subpages, and everything saves as you type. Hover any block and drag the dots on its left (or press Ctrl+Shift+Up / Down) to move it, including into or out of a toggle or list.
 
 <p align="center">
   <img src="docs/screenshots/page.png" alt="A page with headings, a bullet list and toggle lists" width="900">

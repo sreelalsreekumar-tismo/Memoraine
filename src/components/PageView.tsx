@@ -8,6 +8,8 @@ import { Plugin, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { findUrls, urlAt } from '../links';
 import LinkDialog from './LinkDialog';
+import { DragHandle } from '@tiptap/extension-drag-handle-react';
+import { moveBlock } from '../moveBlock';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -110,7 +112,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const imagesIn = (list?: FileList | null) => Array.from(list ?? []).filter(f => f.type.startsWith('image/'));
 
   const editor = useEditor({
-    extensions: [StarterKit.configure({ link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: 'noopener noreferrer', title: 'Ctrl+click to open' } } }), PlainUrls, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
+    extensions: [StarterKit.configure({ dropcursor: { color: 'var(--accent)', width: 3 }, link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: 'noopener noreferrer', title: 'Ctrl+click to open' } } }), PlainUrls, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
       Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, PageLink, Toggle, Image.configure({ allowBase64: true }),
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
@@ -127,6 +129,9 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
         e.preventDefault(); openUrl(url); return true;
       },
       handleKeyDown: (_v, e) => {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { // Notion's Ctrl+Shift+Up/Down: move the block you are in
+          e.preventDefault(); if (editorRef.current) moveBlock(editorRef.current, e.key === 'ArrowUp' ? -1 : 1); return true;
+        }
         if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); window.dispatchEvent(new Event('memoraine:addlink')); return true; }
         const m = menuRef.current; if (!m || !m.items.length) return false;
         if (e.key === 'ArrowDown') { setMenu(s => s && { ...s, sel: (s.sel + 1) % m.items.length }); return true; }
@@ -364,6 +369,9 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
             <button className="del" onClick={() => editor.chain().focus().deleteTable().run()}><Icon name="trash" size={13} />Delete table</button>
           </div>
         )}
+        {editor && <DragHandle editor={editor} className="block-handle" nested={{ rules: [{ id: 'toggleTitle', evaluate: ({ parent, isFirst }) => (parent?.type.name === 'toggle' && isFirst ? 1000 : 0) }] }}>
+          <span className="grip" title="Drag to move" aria-label="Drag to move this block"><svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor">{[3, 9, 15].map(y => [4, 10].map(x => <circle key={x + '-' + y} cx={x} cy={y} r="1.5" />))}</svg></span>
+        </DragHandle>}
         <EditorContent editor={editor} />
         {menu && filtered.length > 0 && <div className="slash" style={menuPos}>
           {filtered.map((c, i) => (
