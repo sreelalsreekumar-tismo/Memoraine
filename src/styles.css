@@ -493,3 +493,5 @@ body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointe
 .ProseMirror .ProseMirror-dropcursor{border-radius:2px}
 /* To-do circles line up with the middle of the first line of text: paragraph margin (.4em) + half the line height (1.75em / 2), minus half the circle */
 .ProseMirror ul[data-type=taskList] input{margin-top:calc(1.275em - 9.5px)}
+/* The editor reaches 48px further left, so hovering the margin in front of a line (where the handle sits) keeps the handle showing */
+.ProseMirror{padding-left:48px;margin-left:-48px}

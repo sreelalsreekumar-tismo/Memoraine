@@ -46,6 +46,14 @@ const PlainUrls = Extension.create({
     } } })];
   },
 });
+/** Put the drag handle level with the middle of the block's first line of text (list items and to-dos have space above their text, headings are taller). */
+function alignHandle(el: any) {
+  const h = document.querySelector<HTMLElement>('.block-handle'); if (!h) return;
+  const blk: HTMLElement | null = el?.matches?.('p,h1,h2,h3,h4,h5,h6') ? el : el?.querySelector?.('p,h1,h2,h3,h4,h5,h6') ?? null;
+  if (!el || !blk) { h.style.marginTop = ''; return; }
+  const r = blk.getBoundingClientRect(), lh = parseFloat(getComputedStyle(blk).lineHeight) || r.height;
+  h.style.marginTop = `${r.top + lh / 2 - el.getBoundingClientRect().top - h.offsetHeight / 2}px`;
+}
 /** Open a web address in the browser (the main process only lets http(s) through). */
 const openUrl = (u: string) => { window.open(/^www\./i.test(u) ? 'https://' + u : u, '_blank'); };
 
@@ -369,7 +377,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
             <button className="del" onClick={() => editor.chain().focus().deleteTable().run()}><Icon name="trash" size={13} />Delete table</button>
           </div>
         )}
-        {editor && <DragHandle editor={editor} className="block-handle" nested={{ rules: [{ id: 'toggleTitle', evaluate: ({ parent, isFirst }) => (parent?.type.name === 'toggle' && isFirst ? 1000 : 0) }] }}>
+        {editor && <DragHandle editor={editor} className="block-handle" onNodeChange={({ node, pos }) => alignHandle(node ? editor.view.nodeDOM(pos) : null)} nested={{ edgeDetection: 'none', rules: [{ id: 'toggleTitle', evaluate: ({ parent, isFirst }) => (parent?.type.name === 'toggle' && isFirst ? 1000 : 0) }] }}>
           <span className="grip" title="Drag to move" aria-label="Drag to move this block"><svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor">{[3, 9, 15].map(y => [4, 10].map(x => <circle key={x + '-' + y} cx={x} cy={y} r="1.5" />))}</svg></span>
         </DragHandle>}
         <EditorContent editor={editor} />

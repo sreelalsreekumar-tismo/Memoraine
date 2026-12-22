@@ -342,3 +342,21 @@ test('To-do items: the circle is level with the middle of the text line (every f
     for (const d of off) assert.ok(d <= 1.5, `${size}: circle is ${d.toFixed(1)}px off the text centre`);
   }
 });
+
+test('Drag handle: level with the first line of every kind of block, and it shows when you hover anywhere on the line, including just before the text', async () => {
+  await reset();
+  const html = '<p>Alpha paragraph</p><ul data-type="taskList"><li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>Review the code</p></div></li></ul><h2>Heading two</h2><ul><li><p>bullet item</p></li></ul><div data-toggle="" data-open="true"><p>Fold title</p><p>Inside text</p></div>';
+  await a.run("INSERT INTO pages(title,content) VALUES('Handle',?)", [html]); await refresh(); await go('Home'); await openPage('Handle');
+  await a.until(`document.querySelector('.ProseMirror p')`, 'the editor');
+  const hover = (text, dx) => a.ev(`(() => { const p = [...document.querySelectorAll('.ProseMirror p, .ProseMirror h2')].find(x => x.textContent === ${JSON.stringify(text)}); const r = p.getBoundingClientRect();
+    document.querySelector('.ProseMirror').dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+    const x = ${dx === 'right' ? 'r.right - 4' : 'r.left + ' + dx}, y = r.top + r.height / 2; (document.elementFromPoint(x, y) || document.body).dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y })); return y; })()`).then(async y => { await a.sleep(300); return y; });
+  const state = () => a.ev(`(() => { const h = document.querySelector('.block-handle'); if (!h) return null; const r = h.getBoundingClientRect(); return { shown: getComputedStyle(h).visibility !== 'hidden', mid: r.top + r.height / 2, right: r.right }; })()`);
+  for (const text of ['Alpha paragraph', 'Review the code', 'Heading two', 'bullet item', 'Fold title']) {
+    for (const dx of [4, 40, 'right', -8, -30]) {
+      const y = await hover(text, dx), h = await state();
+      assert.ok(h?.shown, `"${text}": handle should show when hovering at ${dx}`);
+      assert.ok(Math.abs(h.mid - y) <= 3, `"${text}": handle is ${(h.mid - y).toFixed(1)}px off the line centre (hover ${dx})`);
+    }
+  }
+});
