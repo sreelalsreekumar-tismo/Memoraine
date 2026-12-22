@@ -484,3 +484,10 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .ProseMirror a,.ProseMirror .plain-url{color:var(--accent);text-decoration:underline;text-underline-offset:2px;cursor:text}
 body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointer}
 .modal.form.linkdlg{width:440px}
+
+/* Drag handle: hover any block and grab the dots on its left to move it (Notion-style) */
+.block-handle{display:flex;align-items:center;justify-content:center;width:22px;height:26px;margin-right:4px;border-radius:6px;color:var(--muted);cursor:grab;z-index:5}
+.block-handle:hover{background:var(--hover);color:var(--fg)}
+.block-handle:active{cursor:grabbing}
+.block-handle .grip{display:flex}
+.ProseMirror .ProseMirror-dropcursor{border-radius:2px}
