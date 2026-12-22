@@ -491,3 +491,5 @@ body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointe
 .block-handle:active{cursor:grabbing}
 .block-handle .grip{display:flex}
 .ProseMirror .ProseMirror-dropcursor{border-radius:2px}
+/* To-do circles line up with the middle of the first line of text: paragraph margin (.4em) + half the line height (1.75em / 2), minus half the circle */
+.ProseMirror ul[data-type=taskList] input{margin-top:calc(1.275em - 9.5px)}

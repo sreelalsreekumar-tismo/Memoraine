@@ -332,3 +332,13 @@ test('Move blocks: Ctrl+Shift+Up/Down moves a block, a toggle heading stays put,
   await a.sleep(300);
   assert.equal((await order()).replace(/\|$/, ''), 'Gamma|Beta|Alpha|two|one|Fold|Inside two|Inside one', 'dragging the handle moved Gamma to the top');
 });
+
+test('To-do items: the circle is level with the middle of the text line (every font size, ticked or not)', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Todos',?)", ['<ul data-type="taskList"><li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>Review the code</p></div></li><li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked><span></span></label><div><p>Done thing</p></div></li></ul>']);
+  await refresh(); await go('Home'); await openPage('Todos'); await a.until(`document.querySelector('.ProseMirror li input')`, 'the to-do list');
+  for (const size of ['15px', '17px', '20px']) {
+    await a.ev(`document.documentElement.style.setProperty('--editor-size', '${size}')`); await a.sleep(150);
+    const off = await a.ev(`[...document.querySelectorAll('.ProseMirror li')].map(li => { const c = li.querySelector('input').getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(li.querySelector('p')); const t = r.getBoundingClientRect(); return Math.abs((c.top + c.height / 2) - (t.top + t.height / 2)); })`);
+    for (const d of off) assert.ok(d <= 1.5, `${size}: circle is ${d.toFixed(1)}px off the text centre`);
+  }
+});
