@@ -9,6 +9,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { findUrls, urlAt } from '../links';
 import LinkDialog from './LinkDialog';
 import History from './History';
+import FindBar, { FindExtension } from './FindInPage';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import { moveBlock } from '../moveBlock';
 import TaskList from '@tiptap/extension-task-list';
@@ -101,6 +102,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const [strip, setStrip] = useState<{ ev: Ev[]; tasks: Task[] }>({ ev: [], tasks: [] }); // a daily note shows that day's schedule
   const [confirmDel, setConfirmDel] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [linkDlg, setLinkDlg] = useState<{ text: string; href: string; editing: boolean; from: number; to: number } | null>(null);
   const day = page?.kind === 'daily' ? page.day ?? null : null; // set when this page is a daily note
   const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
@@ -122,7 +124,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const imagesIn = (list?: FileList | null) => Array.from(list ?? []).filter(f => f.type.startsWith('image/'));
 
   const editor = useEditor({
-    extensions: [StarterKit.configure({ dropcursor: { color: 'var(--accent)', width: 3 }, link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: 'noopener noreferrer', title: 'Ctrl+click to open' } } }), PlainUrls, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
+    extensions: [StarterKit.configure({ dropcursor: { color: 'var(--accent)', width: 3 }, link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: 'noopener noreferrer', title: 'Ctrl+click to open' } } }), PlainUrls, FindExtension, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
       Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, PageLink, Toggle, Image.configure({ allowBase64: true }),
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
@@ -230,6 +232,11 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
     };
     window.addEventListener('memoraine:addlink', open); return () => window.removeEventListener('memoraine:addlink', open);
   }, [editor]);
+  useEffect(() => { // Ctrl+F finds text in this page
+    const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFinding(true); } };
+    const open = () => setFinding(true); window.addEventListener('keydown', h); window.addEventListener('memoraine:find', open);
+    return () => { window.removeEventListener('keydown', h); window.removeEventListener('memoraine:find', open); };
+  }, []);
   useEffect(() => { const open = () => setShowHistory(true); window.addEventListener('memoraine:history', open); return () => window.removeEventListener('memoraine:history', open); }, []);
   useEffect(() => { // show the pointing hand over links only while Ctrl is held
     const set = (e: KeyboardEvent) => document.body.classList.toggle('mod-down', e.ctrlKey || e.metaKey), off = () => document.body.classList.remove('mod-down');
@@ -314,6 +321,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
 
   return (
     <div className="page">
+      {finding && editor && <FindBar editor={editor} close={() => { setFinding(false); editor.commands.focus(); }} />}
       <input id="img-pick" type="file" accept="image/*" multiple hidden onChange={e => { addImages(imagesIn(e.target.files)); e.target.value = ''; }} />
       <div className="toolbar">
         {day ? <div className="grow dnav">

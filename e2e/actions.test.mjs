@@ -378,3 +378,21 @@ test('History: older copies are listed, previewed and restored from the page, an
   assert.equal((await a.sql("SELECT content FROM pages WHERE title='Hist'"))[0].content, '<p>first draft</p>');
   assert.equal((await a.sql("SELECT COUNT(*) n FROM page_versions WHERE source='before restore'"))[0].n, 1);
 });
+
+test('Find in page: Ctrl+F opens the bar, matches are counted and highlighted, Enter / Shift+Enter move between them, Esc closes', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Find',?)", ['<p>Twain is the bridge</p><p>Many twain drivers; <strong>TWA</strong>IN split</p><p>Nothing here</p>']); await refresh(); await go('Home'); await openPage('Find');
+  await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
+  await a.key('f', { ctrl: true }); await a.until(`document.querySelector('.findbar input')`, 'the find bar');
+  await a.type('.findbar input', 'twain'); await a.sleep(200);
+  assert.equal(await a.ev(`document.querySelector('.find-count').textContent`), '1 of 3');
+  assert.equal(await a.ev(`document.querySelectorAll('.ProseMirror .find-hit').length`) >= 3, true);
+  assert.equal(await a.ev(`document.querySelectorAll('.ProseMirror .find-current').length >= 1 && document.querySelector('.ProseMirror .find-current').textContent`), 'Twain');
+  const press = (k, shift) => a.ev(`document.querySelector('.findbar input').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, shiftKey: ${!!shift}, bubbles: true, cancelable: true }))`).then(() => a.sleep(150));
+  await press('Enter'); assert.equal(await a.ev(`document.querySelector('.find-count').textContent`), '2 of 3');
+  await press('Enter'); await press('Enter'); assert.equal(await a.ev(`document.querySelector('.find-count').textContent`), '1 of 3'); // wraps round
+  await press('Enter', true); assert.equal(await a.ev(`document.querySelector('.find-count').textContent`), '3 of 3');
+  await a.type('.findbar input', 'qqq'); await a.sleep(150); assert.equal(await a.ev(`document.querySelector('.find-count').textContent`), 'No matches');
+  await press('Escape'); await a.sleep(150);
+  assert.equal(await a.ev(`!!document.querySelector('.findbar')`), false); assert.equal(await a.ev(`document.querySelectorAll('.ProseMirror .find-hit').length`), 0);
+  assert.equal((await a.sql("SELECT content FROM pages WHERE title='Find'"))[0].content.includes('find-hit'), false, 'highlights are never saved into the page');
+});
