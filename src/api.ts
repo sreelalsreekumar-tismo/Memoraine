@@ -76,7 +76,7 @@ export async function openDailyNote(day: string): Promise<number> {
   try { return (await db.run("INSERT INTO pages(title,kind,day) VALUES(?,'daily',?)", [day, day])).id; }
   catch { return (await find())!; } // created by someone else a moment ago: the unique index refused a second one
 }
-export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string; anchor?: string };
+export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string; anchor?: string; spent?: number };
 export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; ext?: string };
 
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

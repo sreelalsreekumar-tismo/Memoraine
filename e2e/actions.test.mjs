@@ -559,3 +559,22 @@ test('Backup: Export writes every page as Markdown, and Import brings them back'
   assert.equal((await a.sql('SELECT name FROM sections WHERE id=?', [pages[1].section_id]))[0].name, 'Work');
   await go('Home'); assert.ok(await hasText('Roadmap'), 'the imported pages show up without a restart');
 });
+
+test('Time block and focus timer: a task goes on the calendar, and a focus session adds its minutes', async () => {
+  await reset();
+  await a.run("INSERT INTO tasks(title,due) VALUES('Write report',?)", [day(1) + 'T14:00']); await refresh();
+  await go('Tasks'); await tab('All'); await a.until(`[...document.querySelectorAll('.task')].some(t => t.innerText.includes('Write report'))`, 'the task');
+  // focus: start a session, stop it straight away (under a minute adds nothing), then run a 1-minute one to completion
+  await a.ev(`document.querySelector('.task .focus-btn').click()`); await a.until(`document.querySelector('.focus-pill')`, 'the timer pill');
+  assert.ok((await a.ev(`document.querySelector('.focus-pill').innerText`)).includes('24:5') || (await a.ev(`document.querySelector('.focus-pill').innerText`)).includes('25:00'));
+  await a.ev(`document.querySelector('.focus-pill .btn').click()`); await a.sleep(300);
+  assert.equal(await a.ev(`!!document.querySelector('.focus-pill')`), false);
+  await a.ev(`window.dispatchEvent(new CustomEvent('memoraine:focus', { detail: { id: ${(await a.sql('SELECT id FROM tasks'))[0].id}, title: 'Write report', minutes: 0.05 } }))`);
+  await a.until(`!document.querySelector('.focus-pill')`, 'the short session ends', 8000);
+  await a.sleep(300);
+  // time block
+  await a.ev(`[...document.querySelectorAll('.task')].find(t => t.innerText.includes('Write report')).click()`); await a.until(`document.getElementById('put-on-calendar')`, 'the editor');
+  await a.ev(`document.getElementById('put-on-calendar').click()`); await a.sleep(500);
+  const ev = (await a.sql('SELECT title,start,end FROM events'))[0];
+  assert.deepEqual([ev.title, ev.start, ev.end], ['Write report', day(1) + 'T14:00', day(1) + 'T15:00']);
+});

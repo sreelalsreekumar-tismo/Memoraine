@@ -549,3 +549,10 @@ body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointe
 [data-theme=dark] .ProseMirror div[data-callout=danger]{--callout-bg:#3d2623;--callout-line:#63393a}
 .ProseMirror .date-mention{display:inline-block;background:var(--hover);border-radius:6px;padding:0 7px;font-size:.92em;cursor:pointer;color:var(--fg)}
 .ProseMirror .date-mention:hover{background:var(--accent-soft);color:var(--accent-strong)}
+
+/* focus timer + time block */
+.focus-pill { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 16px; background: var(--panel, #fff); border: 1px solid var(--line, #ddd); border-radius: 999px; box-shadow: 0 6px 24px rgba(0,0,0,.18); max-width: calc(100vw - 24px); }
+.focus-pill .fp-time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; color: var(--accent, #2f7f73); }
+.focus-pill .fp-title { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-btn { opacity: 0; font-size: 12px; } .task:hover .focus-btn, .focus-btn:focus-visible { opacity: 1; }
+.timeblock { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

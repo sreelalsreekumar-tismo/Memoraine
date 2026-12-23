@@ -7,6 +7,7 @@ import Tasks from './components/Tasks';
 import Calendar from './components/Calendar';
 import Search from './components/Search';
 import TodayDock from './components/TodayDock';
+import FocusPill from './components/FocusPill';
 import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
 import Confirm from './components/Confirm';
@@ -195,6 +196,7 @@ export default function App() {
       </main>
       {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} openToday={() => openDaily(iso(new Date()))} /></>}
       <Tooltip />
+      <FocusPill />
       {picking && <TemplatePicker close={() => setPicking(false)} onUse={fromTemplate} />}
       {searching && <Search initial={searchQ} close={() => { setSearching(false); setSearchQ(''); }} open={v => { setView(v); setSearching(false); setSearchQ(''); }} actions={actions} />}
       {showKeys && <ShortcutsModal close={() => setShowKeys(false)} />}
