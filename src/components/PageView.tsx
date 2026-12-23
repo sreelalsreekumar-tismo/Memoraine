@@ -11,6 +11,7 @@ import LinkDialog from './LinkDialog';
 import History from './History';
 import FindBar, { FindExtension } from './FindInPage';
 import { Cover, TagBar } from './PageExtras';
+import { Callout, CALLOUTS, DateMention, EmojiShortcodes } from './editorExtras';
 import { parseQuickTask } from '../nlp';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import { moveBlock } from '../moveBlock';
@@ -75,6 +76,10 @@ const CMDS: Cmd[] = [
   { label: 'Meeting note', desc: 'Insert attendees, agenda, notes and action items here', glyph: '✎', run: e => e.chain().focus().insertContent(meetingBody()).run() },
   { label: 'Make a task', desc: 'Turn this line into a task (Ctrl+Shift+T). Words like tomorrow 5pm !high set the date.', glyph: '✅', run: () => window.dispatchEvent(new Event('memoraine:maketask')) },
   { label: 'Link', desc: 'Web link with the words you want to show (Ctrl+L)', glyph: '🔗', run: () => window.dispatchEvent(new Event('memoraine:addlink')) },
+  ...Object.entries({ info: ['Callout', 'A tinted box for a tip or note'], warning: ['Warning callout', 'A box that stands out, for cautions'], success: ['Success callout', 'A green box for good news or done'], danger: ['Danger callout', 'A red box for things not to do'] })
+    .map(([kind, [label, desc]]): Cmd => ({ label, desc, glyph: CALLOUTS[kind], run: e => e.chain().focus().toggleCallout(kind).run() })),
+  { label: "Today's date", desc: 'A date you can click to open in the Calendar (or type @today)', glyph: '📅', run: e => e.chain().focus().insertDate(iso(new Date())).run() },
+  { label: "Tomorrow's date", desc: 'A clickable date for tomorrow (or type @tomorrow)', glyph: '📆', run: e => e.chain().focus().insertDate(iso(addDays(new Date(), 1))).run() },
   { label: 'Link to page', desc: 'Connect to another page (or type [[)', glyph: '↗', run: e => e.chain().focus().insertContent('[[').run() },
   { label: 'Toggle list', desc: 'Collapsible heading with hidden content', glyph: '▸', run: e => e.chain().focus().toggleToggle().run() },
   ...[1, 2, 3].map((n): Cmd => ({ label: `Toggle heading ${n}`, desc: 'Collapsible heading, fold sections away', glyph: 'H' + n + '▸', run: e => e.chain().focus().setNode('heading', { level: n }).wrapIn('toggle', { open: true }).run() })),
@@ -126,6 +131,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const menuRef = useRef<{ items: Cmd[]; sel: number } | null>(null);
   const pickRef = useRef<(c: Cmd) => void>(() => {});
   const editorRef = useRef<any>(null);
+  const setViewRef = useRef(setView); setViewRef.current = setView;
   const addImages = async (files: File[]) => {
     for (const f of files) {
       try {
@@ -138,7 +144,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const imagesIn = (list?: FileList | null) => Array.from(list ?? []).filter(f => f.type.startsWith('image/'));
 
   const editor = useEditor({
-    extensions: [StarterKit.configure({ dropcursor: { color: 'var(--accent)', width: 3 }, link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: 'noopener noreferrer', title: 'Ctrl+click to open' } } }), PlainUrls, FindExtension, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
+    extensions: [StarterKit.configure({ dropcursor: { color: 'var(--accent)', width: 3 }, link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: 'noopener noreferrer', title: 'Ctrl+click to open' } } }), PlainUrls, FindExtension, Callout, DateMention, EmojiShortcodes, Focus.configure({ className: 'has-focus', mode: 'shallowest' }), TaskList, TaskItem.extend({ addAttributes() { return { ...this.parent?.(), taskId: { default: null, parseHTML: (el: HTMLElement) => el.getAttribute('data-task-id'), renderHTML: (a: any) => (a.taskId ? { 'data-task-id': a.taskId } : {}) } }; } }).configure({ nested: true }), Highlight,
       Table.configure({ resizable: true }), TableRow, TableCell, TableHeader, DatabaseNode, PageLink, Toggle, Image.configure({ allowBase64: true }),
       Placeholder.configure({ placeholder: "Write something, or type '/' for commands…" })],
     content: '',
@@ -146,7 +152,9 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
       attributes: { spellcheck: 'false' }, // no red squiggles under names, code and mixed-language notes
       handlePaste: (_v, e) => { const f = imagesIn(e.clipboardData?.files); if (!f.length) return false; e.preventDefault(); addImages(f); return true; },
       handleDrop: (_v, e) => { const f = imagesIn((e as DragEvent).dataTransfer?.files); if (!f.length) return false; e.preventDefault(); addImages(f); return true; },
-      handleClick: (view, pos, e) => { // Ctrl+click (Cmd+click on a Mac) opens a link, or a web address typed as plain text
+      handleClick: (view, pos, e) => {
+        const dm = (e.target as HTMLElement).closest?.('[data-date]') as HTMLElement | null; // a date in the text opens that day in the Calendar
+        if (dm?.getAttribute('data-date')) { e.preventDefault(); setViewRef.current({ kind: 'calendar', day: dm.getAttribute('data-date')! }); return true; } // Ctrl+click (Cmd+click on a Mac) opens a link, or a web address typed as plain text
         if (!(e.ctrlKey || e.metaKey)) return false;
         const a = (e.target as HTMLElement).closest?.('a[href]') as HTMLAnchorElement | null;
         let url = a?.getAttribute('href') || null;

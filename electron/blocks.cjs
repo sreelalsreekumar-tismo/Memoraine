@@ -52,6 +52,7 @@ function typeOf(n) {
   if (n.tag === 'ul' || n.tag === 'ol') return 'list';
   if (n.tag === 'li') return 'list_item';
   if (isToggle(n)) return 'toggle';
+  if (n.tag === 'div' && /\bdata-callout\b/.test(n.attrs)) return 'callout';
   return { table: 'table', pre: 'code', blockquote: 'quote', hr: 'rule', img: 'image' }[n.tag] || n.tag;
 }
 

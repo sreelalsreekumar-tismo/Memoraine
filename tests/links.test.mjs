@@ -32,7 +32,7 @@ test('Add link box: what counts as an address (https:// is added, mail works, sc
 test('editor wiring: Ctrl+click opens links, Ctrl+L and "/Link" add one, plain addresses look like links, only web addresses leave the app', () => {
   const view = readFileSync('src/components/PageView.tsx', 'utf8'), main = readFileSync('electron/main.cjs', 'utf8'), css = readFileSync('src/styles.css', 'utf8');
   assert.match(view, /openOnClick: false/); assert.match(view, /autolink: true/); assert.match(view, /linkOnPaste: true/);
-  assert.match(view, /handleClick: [^\n]*\n[^\n]*ctrlKey \|\| e\.metaKey/); assert.match(view, /label: 'Link'/); assert.match(view, /key\.toLowerCase\(\) === 'l'/);
+  assert.match(view, /handleClick: [\s\S]*?ctrlKey \|\| e\.metaKey/); assert.match(view, /label: 'Link'/); assert.match(view, /key\.toLowerCase\(\) === 'l'/);
   assert.match(view, /'\[\$2\]\(\$1\)'/); // Markdown export keeps links
   assert.match(css, /\.plain-url/); assert.match(css, /body\.mod-down/);
   assert.match(main, /\^\(https\?:\|mailto:\)/);
