@@ -512,3 +512,7 @@ body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointe
 .find-count{min-width:62px;text-align:right}
 .ProseMirror .find-hit{background:var(--accent-soft);border-radius:3px;box-shadow:0 0 0 1px var(--accent-soft)}
 .ProseMirror .find-current{background:var(--accent);color:var(--on-accent)}
+
+.heard{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-2px 0 4px}
+.heard .chip{background:var(--accent-soft);color:var(--accent-strong);border-radius:999px;padding:1px 9px;font-weight:500}
+[data-theme=dark] .heard .chip{color:var(--accent)}

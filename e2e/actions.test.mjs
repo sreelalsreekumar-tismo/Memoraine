@@ -396,3 +396,38 @@ test('Find in page: Ctrl+F opens the bar, matches are counted and highlighted, E
   assert.equal(await a.ev(`!!document.querySelector('.findbar')`), false); assert.equal(await a.ev(`document.querySelectorAll('.ProseMirror .find-hit').length`), 0);
   assert.equal((await a.sql("SELECT content FROM pages WHERE title='Find'"))[0].content.includes('find-hit'), false, 'highlights are never saved into the page');
 });
+
+test('Quick tasks: typing plain words in the add bar sets date, time, priority and repeat, and the boxes still win', async () => {
+  await reset(); await go('Tasks'); await tab('All');
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, tomorrow = iso(new Date(Date.now() + 864e5));
+  await a.type('.addbar input.grow', 'call Ravi tomorrow 5pm !high weekly'); await a.sleep(200);
+  const heard = await a.ev(`document.querySelector('.heard')?.textContent`);
+  assert.ok(/High priority/.test(heard) && /Repeats weekly/.test(heard) && /5 PM/.test(heard), heard);
+  await a.click('.addbar button', 'Add'); await a.sleep(500);
+  const row = (await a.sql('SELECT title,due,priority,repeat FROM tasks'))[0];
+  assert.deepEqual({ ...row }, { title: 'call Ravi', due: tomorrow + 'T17:00', priority: 3, repeat: 'weekly' });
+  await a.type('.addbar input.grow', 'plain task'); await a.sleep(150);
+  assert.equal(await a.ev(`!!document.querySelector('.heard')`), false, 'nothing is shown when no words were understood');
+  await a.click('.addbar button', 'Add'); await a.sleep(400);
+  assert.equal((await a.sql("SELECT due,priority,repeat FROM tasks WHERE title='plain task'"))[0].due, null);
+});
+
+test('Make a task: Ctrl+Shift+T turns a line into a linked task, and ticking either one ticks the other', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Tk',?)", ['<p>Intro</p><p>Send invoice tomorrow !high</p>']); await refresh(); await go('Home'); await openPage('Tk');
+  await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
+  await a.ev(`(() => { document.querySelector('.ProseMirror').focus(); const p = [...document.querySelectorAll('.ProseMirror p')].find(x => x.textContent.startsWith('Send invoice')); const r = document.createRange(); r.setStart(p.firstChild, 3); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.dispatchEvent(new Event('selectionchange')); })()`); await a.sleep(250);
+  await a.ev(`document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown', { key: 't', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))`); await a.sleep(900);
+  const t = (await a.sql('SELECT id,title,priority,due,notes,status FROM tasks'))[0];
+  assert.equal(t.title, 'Send invoice'); assert.equal(t.priority, 3); assert.ok(t.due && t.due.length === 10); assert.ok(t.notes.includes('Tk'));
+  assert.equal(await a.ev(`!!document.querySelector('.ProseMirror li[data-task-id="${'$'}{0}"]') || !!document.querySelector('.ProseMirror li[data-task-id]')`), true, 'the line is now a to-do linked to the task');
+  assert.equal(await a.ev(`document.querySelectorAll('.ProseMirror li[data-task-id]').length`), 1);
+  // tick the task elsewhere (Tasks / Claude): the page's to-do follows
+  await a.run("UPDATE tasks SET status='done' WHERE id=?", [t.id]); await refresh(); await a.sleep(500);
+  assert.equal(await a.ev(`document.querySelector('.ProseMirror li[data-task-id]').getAttribute('data-checked')`), 'true');
+  // untick it in the page: the task follows
+  await a.ev(`document.querySelector('.ProseMirror li[data-task-id] input').click()`); await a.sleep(1400);
+  assert.equal((await a.sql('SELECT status FROM tasks WHERE id=?', [t.id]))[0].status, 'todo');
+  await a.ev(`document.querySelector('.ProseMirror li[data-task-id] input').click()`); await a.sleep(1400);
+  assert.equal((await a.sql('SELECT status FROM tasks WHERE id=?', [t.id]))[0].status, 'done');
+  assert.equal((await a.sql('SELECT COUNT(*) n FROM tasks'))[0].n, 1, 'no duplicate tasks came out of the syncing');
+});

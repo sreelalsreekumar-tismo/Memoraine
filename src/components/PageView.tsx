@@ -10,6 +10,7 @@ import { findUrls, urlAt } from '../links';
 import LinkDialog from './LinkDialog';
 import History from './History';
 import FindBar, { FindExtension } from './FindInPage';
+import { parseQuickTask } from '../nlp';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import { moveBlock } from '../moveBlock';
 import TaskList from '@tiptap/extension-task-list';
@@ -22,7 +23,7 @@ import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
 import { listsToMarkdown } from '../markdown';
-import { db, restorePage, Page, Section, movePageToSection, Ev, Task, graphemes, trashPage, onPageChanged, openDailyNote, dayLabel, iso, addDays, occurs } from '../api';
+import { db, emitData, restorePage, Page, Section, movePageToSection, Ev, Task, graphemes, trashPage, onPageChanged, onData, toggleTask, openDailyNote, dayLabel, iso, addDays, occurs } from '../api';
 import Confirm from './Confirm';
 import { Select } from './Pickers';
 import { imageToDataUrl } from '../images';
@@ -71,6 +72,7 @@ const CMDS: Cmd[] = [
   { label: 'Code block', desc: 'Code with monospace font', glyph: '</>', run: e => e.chain().focus().toggleCodeBlock().run() },
   { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', run: () => document.getElementById('img-pick')?.click() },
   { label: 'Meeting note', desc: 'Insert attendees, agenda, notes and action items here', glyph: '✎', run: e => e.chain().focus().insertContent(meetingBody()).run() },
+  { label: 'Make a task', desc: 'Turn this line into a task (Ctrl+Shift+T). Words like tomorrow 5pm !high set the date.', glyph: '✅', run: () => window.dispatchEvent(new Event('memoraine:maketask')) },
   { label: 'Link', desc: 'Web link with the words you want to show (Ctrl+L)', glyph: '🔗', run: () => window.dispatchEvent(new Event('memoraine:addlink')) },
   { label: 'Link to page', desc: 'Connect to another page (or type [[)', glyph: '↗', run: e => e.chain().focus().insertContent('[[').run() },
   { label: 'Toggle list', desc: 'Collapsible heading with hidden content', glyph: '▸', run: e => e.chain().focus().toggleToggle().run() },
@@ -103,6 +105,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const [confirmDel, setConfirmDel] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [finding, setFinding] = useState(false);
+  const linked = useRef(new Map<string, boolean>()); // to-do items that are tasks: task id -> ticked, as last seen in the page
   const [linkDlg, setLinkDlg] = useState<{ text: string; href: string; editing: boolean; from: number; to: number } | null>(null);
   const day = page?.kind === 'daily' ? page.day ?? null : null; // set when this page is a daily note
   const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
@@ -144,6 +147,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
         if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { // Notion's Ctrl+Shift+Up/Down: move the block you are in
           e.preventDefault(); if (editorRef.current) moveBlock(editorRef.current, e.key === 'ArrowUp' ? -1 : 1); return true;
         }
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') { e.preventDefault(); window.dispatchEvent(new Event('memoraine:maketask')); return true; }
         if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); window.dispatchEvent(new Event('memoraine:addlink')); return true; }
         const m = menuRef.current; if (!m || !m.items.length) return false;
         if (e.key === 'ArrowDown') { setMenu(s => s && { ...s, sel: (s.sel + 1) % m.items.length }); return true; }
@@ -214,6 +218,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
     await absorb(); // never write over a change made elsewhere
     dirty.current = false;
     const html = editor.getHTML();
+    syncToTasks(editor);
     await db.run('UPDATE pages SET title=?, icon=?, content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?',
       [titleRef.current, iconRef.current, html, editor.getText(), id]);
     known.current = html;
@@ -232,6 +237,61 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
     };
     window.addEventListener('memoraine:addlink', open); return () => window.removeEventListener('memoraine:addlink', open);
   }, [editor]);
+  /** To-do items that are tasks follow the task: ticked in Tasks (or by Claude) means ticked here. */
+  const syncFromTasks = async () => {
+    const ed = editorRef.current; if (!ed) return;
+    const items: { pos: number; node: any }[] = []; ed.state.doc.descendants((n: any, pos: number) => { if (n.type.name === 'taskItem' && n.attrs.taskId) items.push({ pos, node: n }); });
+    linked.current = new Map(items.map(i => [String(i.node.attrs.taskId), !!i.node.attrs.checked]));
+    if (!items.length) return;
+    const rows = await db.all(`SELECT id,status FROM tasks WHERE id IN (${items.map(i => Number(i.node.attrs.taskId) || 0).join(',')})`);
+    const status = new Map(rows.map((r: any) => [String(r.id), r.status === 'done']));
+    const tr = ed.state.tr; let changed = false;
+    for (const it of items) {
+      const done = status.get(String(it.node.attrs.taskId)); if (done === undefined || done === !!it.node.attrs.checked) continue;
+      tr.setNodeMarkup(it.pos, undefined, { ...it.node.attrs, checked: done }); linked.current.set(String(it.node.attrs.taskId), done); changed = true;
+    }
+    if (changed) { tr.setMeta('addToHistory', false); ed.view.dispatch(tr); }
+  };
+  /** Ticking a to-do that is a task ticks the task. */
+  const syncToTasks = async (ed: any) => {
+    const seen: [string, boolean][] = []; ed.state.doc.descendants((n: any) => { if (n.type.name === 'taskItem' && n.attrs.taskId) seen.push([String(n.attrs.taskId), !!n.attrs.checked]); });
+    for (const [tid, checked] of seen) {
+      if (linked.current.get(tid) === checked) continue; linked.current.set(tid, checked);
+      const t = (await db.all('SELECT * FROM tasks WHERE id=?', [Number(tid)]))[0] as Task | undefined;
+      if (t && (t.status === 'done') !== checked) await toggleTask(t);
+    }
+  };
+  useEffect(() => { if (!editor) return; syncFromTasks(); return onData(syncFromTasks); }, [editor, id, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Turn the line you are on (or each selected line) into a task, understanding words like "tomorrow 5pm !high". The line becomes a to-do linked to it. */
+  const makeTask = async () => {
+    const ed = editorRef.current; if (!ed) return;
+    const { from, to } = ed.state.selection, blocks: { pos: number; node: any }[] = [];
+    ed.state.doc.nodesBetween(from, to, (n: any, pos: number) => { if (n.isTextblock && n.textContent.trim()) blocks.push({ pos, node: n }); return true; });
+    if (!blocks.length) { db.toast({ title: 'Nothing to turn into a task', sub: 'Put the cursor on a line with some text', icon: '☑️' }); return; }
+    const made: { text: string; id: number }[] = [];
+    for (const b of blocks.slice(0, 20)) {
+      const text = b.node.textContent.trim(), q = parseQuickTask(text);
+      const r = await db.run('INSERT INTO tasks(title,notes,due,priority,repeat) VALUES(?,?,?,?,?)', [q.title || text, `From: ${titleRef.current || 'Untitled'}`, q.due ? q.due + (q.time ? 'T' + q.time : '') : null, q.priority, q.repeat]);
+      made.push({ text, id: r.id });
+    }
+    // find the lines again (the page may have changed while the tasks were saved)
+    const used = new Set<number>();
+    for (const m of made) {
+      let target: { pos: number; node: any } | null = null;
+      ed.state.doc.descendants((n: any, pos: number) => { if (!target && !used.has(pos) && n.isTextblock && n.textContent.trim() === m.text) { target = { pos, node: n }; used.add(pos); } return !target; });
+      if (!target) continue;
+      const t = target as { pos: number; node: any };
+      const $p = ed.state.doc.resolve(t.pos), parent = $p.parent;
+      if (parent.type.name === 'taskItem') { const itemPos = $p.before(); ed.view.dispatch(ed.state.tr.setNodeMarkup(itemPos, undefined, { ...parent.attrs, taskId: String(m.id) })); }
+      else if (t.node.type.name === 'paragraph') {
+        ed.chain().setTextSelection(t.pos + 1).toggleTaskList().run();
+        const $q = ed.state.selection.$from; for (let d = $q.depth; d > 0; d--) if ($q.node(d).type.name === 'taskItem') { ed.view.dispatch(ed.state.tr.setNodeMarkup($q.before(d), undefined, { ...$q.node(d).attrs, taskId: String(m.id) })); break; }
+      } else { ed.view.dispatch(ed.state.tr); db.toast({ title: 'Task created', sub: 'Headings stay as they are; find it in Tasks', icon: '✅' }); continue; }
+    }
+    linked.current = new Map(); syncFromTasks(); schedule(); emitData();
+    db.toast({ title: `${made.length} ${made.length === 1 ? 'task' : 'tasks'} created`, sub: 'Find ' + (made.length === 1 ? 'it' : 'them') + ' in Tasks', icon: '✅' });
+  };
+  useEffect(() => { window.addEventListener('memoraine:maketask', makeTask); return () => window.removeEventListener('memoraine:maketask', makeTask); }); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { // Ctrl+F finds text in this page
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFinding(true); } };
     const open = () => setFinding(true); window.addEventListener('keydown', h); window.addEventListener('memoraine:find', open);
@@ -371,6 +431,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
             {fmt('Strikethrough', 'strike', () => editor.chain().focus().toggleStrike().run(), <s>S</s>)}
             {fmt('Code', 'code', () => editor.chain().focus().toggleCode().run(), <span>{'</>'}</span>)}
             {fmt('Toggle', 'toggle', () => editor.chain().focus().toggleToggle().run(), <span>▸</span>)}
+            {fmt('Make a task (Ctrl+Shift+T)', 'maketask', () => window.dispatchEvent(new Event('memoraine:maketask')), <span>✅</span>)}
             {fmt('Link (Ctrl+L)', 'link', () => window.dispatchEvent(new Event('memoraine:addlink')), <span>🔗</span>)}
             {fmt('Highlight', 'highlight', () => editor.chain().focus().toggleHighlight().run(), <span>🖍</span>)}
           </div>

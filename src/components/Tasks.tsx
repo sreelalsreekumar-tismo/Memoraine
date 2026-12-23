@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, Task, iso, toggleTask, onData, queueNext } from '../api';
 import { Icon } from './Icons';
 import { DatePicker, Select, timeOptions } from './Pickers';
+import { parseQuickTask } from '../nlp';
 
+const timeLabel = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 const PRI = ['None', 'Low', 'Medium', 'High'];
 const COLS = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
 const TABS = [['all', 'All'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['done', 'Done']] as const;
@@ -35,11 +37,17 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
   useEffect(() => { load(); return onData(load); }, [load]);
   const today = iso(new Date());
 
+  /** What the typed words mean (date, time, priority, repeat). The boxes next to the title win when you filled them in. */
+  const quick = parseQuickTask(title);
+  const plan = { title: quick.title || title.trim(), due: due || quick.due, time: due ? time : (time || quick.time), pri: pri || quick.priority, rep: rep || quick.repeat };
+  const heard = [plan.due && !due ? new Date(plan.due + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + (plan.time && !time ? ' ' + timeLabel(plan.time) : '') : '',
+    pri ? '' : quick.priority ? PRI[quick.priority] + ' priority' : '', rep ? '' : quick.repeat ? 'Repeats ' + quick.repeat : ''].filter(Boolean);
   async function add() {
     if (!title.trim()) return;
-    await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [title.trim(), due ? due + (time ? 'T' + time : '') : null, pri, rep]);
+    const { due: d, time: tm, pri: pr, rep: rp } = plan;
+    await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [plan.title, d ? d + (tm ? 'T' + tm : '') : null, pr, rp]);
     // show the new task: if the tab you are on would hide it, move to the one that lists it
-    const where = !due ? 'all' : due <= today ? 'today' : 'upcoming';
+    const where = !d ? 'all' : d <= today ? 'today' : 'upcoming';
     if (filter !== 'all' && filter !== where) setFilter(where);
     setTitle(''); setDue(''); setTime(''); setPri(0); setRep('');
   }
@@ -85,6 +93,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
         <Select value={rep} options={REPEAT_OPTS} onChange={setRep} className="w140" />
         <button className="btn primary" onClick={add}><Icon name="plus" size={15} />Add</button>
       </div>
+      {heard.length > 0 && title.trim() && <div className="heard muted small" aria-live="polite">Understood: {heard.map(h => <span key={h} className="chip">{h}</span>)}<span> · the boxes above override this</span></div>}
       <div className="tabrow">
       <div className="seg">
         {TABS.map(([f, label]) => <button key={f} className={!q && filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{label}</button>)}
