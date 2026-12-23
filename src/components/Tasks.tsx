@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { db, Task, iso, toggleTask, onData, queueNext, emitData } from '../api';
-import { timeBlock, spentLabel } from '../timeblock';
+import { db, Task, iso, toggleTask, onData, queueNext } from '../api';
 import { Icon } from './Icons';
 import { DatePicker, Select, timeOptions } from './Pickers';
 import { parseQuickTask } from '../nlp';
@@ -75,8 +74,6 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
           <span className={t.status === 'done' ? 'done' : ''}>{hl(t.title, q)}</span>
           {t.notes && <small className="tnotes">{q && !t.title.toLowerCase().includes(q) && t.notes.toLowerCase().includes(q) ? hl(t.notes.split('\n').find(l => l.toLowerCase().includes(q)) ?? '', q) : t.notes.split('\n')[0]}</small>}
         </span>
-        {!!t.spent && <span className="tag" title="Time spent in focus sessions">⏱ {spentLabel(t.spent)}</span>}
-        {t.status !== 'done' && <button className="x focus-btn" title="Focus for 25 minutes on this task" onClick={e => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('memoraine:focus', { detail: { id: t.id, title: t.title, minutes: 25 } })); }}>▶</button>}
         {t.repeat && <span className="tag"><Icon name="repeat" size={12} />{t.repeat}</span>}
         {t.priority > 0 && <span className={'tag p' + t.priority}>{PRI[t.priority]}</span>}
         {d && <span className={'tag' + (late ? ' late' : d === today ? ' today' : '')}>{d === today ? 'Today' : d}{t.due!.length > 10 && ` · ${t.due!.slice(11, 16)}`}</span>}
@@ -133,13 +130,6 @@ function TaskEditor({ task, close }: { task: Task; close: () => void }) {
   const date = t.due.slice(0, 10), time = t.due.slice(11, 16);
   const setDate = (d: string) => setT({ ...t, due: d ? d + (time ? 'T' + time : '') : '' });
   const setTime = (tm: string) => setT({ ...t, due: date ? date + (tm ? 'T' + tm : '') : '' });
-  const [blockMin, setBlockMin] = useState(60);
-  const blocked = timeBlock(t.due, blockMin);
-  async function putOnCalendar() {
-    if (!blocked) return;
-    await db.run('INSERT INTO events(title,start,end,all_day,color,reminder,repeat) VALUES(?,?,?,0,?,10,?)', [t.title.trim() || task.title, blocked.start, blocked.end, '#2f7f73', '']);
-    emitData(); db.toast({ title: 'Added to your calendar', sub: `${t.title.trim()} · ${blocked.start.slice(11)}–${blocked.end.slice(11)}`, icon: '📅' }); close();
-  }
   async function save() {
     if (!t.title.trim()) return;
     const moved = (t.due || '').slice(0, 10) !== (task.due || '').slice(0, 10) || t.repeat !== task.repeat; // a new date or repeat starts a new series
@@ -158,7 +148,6 @@ function TaskEditor({ task, close }: { task: Task; close: () => void }) {
         <textarea placeholder="Notes (optional)" rows={3} value={t.notes} onChange={e => setT({ ...t, notes: e.target.value })} />
         <div className="frow"><span>Due date</span><DatePicker value={date} onChange={setDate} /></div>
         <div className="frow"><span>Time</span><Select value={time} options={timeOptions(time || undefined, true)} onChange={setTime} disabled={!date} placeholder="No time" /></div>
-        <div className="frow"><span>Time block</span><span className="timeblock"><Select value={blockMin} options={[[15, '15 min'], [30, '30 min'], [60, '1 hour'], [90, '1.5 hours'], [120, '2 hours']].map(([value, label]) => ({ value: value as number, label: label as string }))} onChange={setBlockMin} /><button className="btn" id="put-on-calendar" disabled={!blocked} onClick={putOnCalendar} title={blocked ? 'Add this task to the calendar as an event' : 'Give the task a due date first'}>Put on calendar</button></span></div>
         <div className="frow"><span>Priority</span><Select value={t.priority} options={PRI_OPTS} onChange={v => setT({ ...t, priority: v })} /></div>
         <div className="frow"><span>Repeat</span><Select value={t.repeat} options={REPEAT_OPTS} onChange={v => setT({ ...t, repeat: v })} /></div>
         <div className="frow"><span>Status</span><Select value={t.status} options={STATUS_OPTS} onChange={v => setT({ ...t, status: v })} /></div>

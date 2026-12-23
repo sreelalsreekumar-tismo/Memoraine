@@ -366,24 +366,6 @@ test('Drag handle: level with the first line of every kind of block, and it show
   }
 });
 
-test('History: older copies are listed, previewed and restored from the page, and Claude\'s edits are marked', async () => {
-  await reset(); await a.run("INSERT INTO pages(title,content,text) VALUES('Hist','<p>first draft</p>','first draft')"); await refresh(); await go('Home'); await openPage('Hist');
-  await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
-  await a.run("UPDATE pages SET content='<p>second draft</p>', text='second draft' WHERE title='Hist'"); // an edit: the first draft is kept
-  await a.run("INSERT INTO page_versions(page_id,title,content,source,saved_at) SELECT id,title,content,'claude',updated_at FROM pages WHERE title='Hist'"); // and one made before a Claude change
-  await a.click('button', 'History'); await a.until(`document.querySelector('.history .hist-row')`, 'the history list');
-  const rows = await a.ev(`[...document.querySelectorAll('.hist-row')].map(r => r.textContent)`);
-  assert.equal(rows.length, 2); assert.ok(rows[0].includes('Before Claude’s change')); assert.ok(rows[1].includes('Earlier copy'));
-  assert.ok((await a.ev(`document.querySelector('.hist-view').textContent`)).includes('second draft'));
-  await a.ev(`document.querySelectorAll('.hist-row')[1].click()`); await a.sleep(150);
-  assert.ok((await a.ev(`document.querySelector('.hist-view').textContent`)).includes('first draft'));
-  await a.click('.history button', 'Restore this copy'); await a.sleep(800);
-  assert.equal(await a.ev(`!!document.querySelector('.history')`), false);
-  assert.ok((await a.ev(`document.querySelector('.ProseMirror').innerText`)).includes('first draft'), 'the editor shows the restored text');
-  assert.equal((await a.sql("SELECT content FROM pages WHERE title='Hist'"))[0].content, '<p>first draft</p>');
-  assert.equal((await a.sql("SELECT COUNT(*) n FROM page_versions WHERE source='before restore'"))[0].n, 1);
-});
-
 test('Find in page: Ctrl+F opens the bar, matches are counted and highlighted, Enter / Shift+Enter move between them, Esc closes', async () => {
   await reset(); await a.run("INSERT INTO pages(title,content) VALUES('Find',?)", ['<p>Twain is the bridge</p><p>Many twain drivers; <strong>TWA</strong>IN split</p><p>Nothing here</p>']); await refresh(); await go('Home'); await openPage('Find');
   await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
@@ -558,25 +540,6 @@ test('Backup: Export writes every page as Markdown, and Import brings them back'
   assert.equal(pages[1].tags, ',plan,');
   assert.equal((await a.sql('SELECT name FROM sections WHERE id=?', [pages[1].section_id]))[0].name, 'Work');
   await go('Home'); assert.ok(await hasText('Roadmap'), 'the imported pages show up without a restart');
-});
-
-test('Time block and focus timer: a task goes on the calendar, and a focus session adds its minutes', async () => {
-  await reset();
-  await a.run("INSERT INTO tasks(title,due) VALUES('Write report',?)", [day(1) + 'T14:00']); await refresh();
-  await go('Tasks'); await tab('All'); await a.until(`[...document.querySelectorAll('.task')].some(t => t.innerText.includes('Write report'))`, 'the task');
-  // focus: start a session, stop it straight away (under a minute adds nothing), then run a 1-minute one to completion
-  await a.ev(`document.querySelector('.task .focus-btn').click()`); await a.until(`document.querySelector('.focus-pill')`, 'the timer pill');
-  assert.ok((await a.ev(`document.querySelector('.focus-pill').innerText`)).includes('24:5') || (await a.ev(`document.querySelector('.focus-pill').innerText`)).includes('25:00'));
-  await a.ev(`document.querySelector('.focus-pill .btn').click()`); await a.sleep(300);
-  assert.equal(await a.ev(`!!document.querySelector('.focus-pill')`), false);
-  await a.ev(`window.dispatchEvent(new CustomEvent('memoraine:focus', { detail: { id: ${(await a.sql('SELECT id FROM tasks'))[0].id}, title: 'Write report', minutes: 0.05 } }))`);
-  await a.until(`!document.querySelector('.focus-pill')`, 'the short session ends', 8000);
-  await a.sleep(300);
-  // time block
-  await a.ev(`[...document.querySelectorAll('.task')].find(t => t.innerText.includes('Write report')).click()`); await a.until(`document.getElementById('put-on-calendar')`, 'the editor');
-  await a.ev(`document.getElementById('put-on-calendar').click()`); await a.sleep(500);
-  const ev = (await a.sql('SELECT title,start,end FROM events'))[0];
-  assert.deepEqual([ev.title, ev.start, ev.end], ['Write report', day(1) + 'T14:00', day(1) + 'T15:00']);
 });
 
 test('Responsive: no screen scrolls sideways at any width down to the smallest the window allows (720px)', async () => {

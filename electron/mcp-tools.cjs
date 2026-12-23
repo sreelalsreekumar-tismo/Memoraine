@@ -56,16 +56,7 @@ function create(db) {
   const sectionName = id => (id ? one('SELECT name FROM sections WHERE id=?', [id])?.name ?? null : null);
   const live = "trashed=0 AND COALESCE(kind,'')=''";
 
-  /** Keep the page as it is now, before Claude changes it, so the user can bring it back from History. */
-  function snapshot(id, source = 'claude') {
-    const p = one('SELECT title,content,updated_at FROM pages WHERE id=?', [id]);
-    if (!p || !p.content) return;
-    run('INSERT INTO page_versions(page_id,title,content,source,saved_at) VALUES(?,?,?,?,?)', [id, p.title, p.content, source, p.updated_at]);
-    run('DELETE FROM page_versions WHERE page_id=? AND id NOT IN (SELECT id FROM page_versions WHERE page_id=? ORDER BY id DESC LIMIT 50)', [id, id]);
-  }
-
   function appendHtml(id, html, text) {
-    snapshot(id);
     const p = one('SELECT content,text FROM pages WHERE id=?', [id]);
     run("UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", [(p.content || '') + html, ((p.text || '') + ' ' + text).trim(), id]);
   }
@@ -123,7 +114,6 @@ function create(db) {
       if (p.trashed) throw new Error('That page is in the Trash');
       if (!['markdown', 'html'].includes(format)) throw new Error('format must be markdown or html');
       const html = format === 'html' ? String(content) : toHtml(content);
-      snapshot(id);
       run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [html, stripTags(html), id]);
       return { id, replaced: true };
     },
@@ -135,7 +125,6 @@ function create(db) {
       if (p.trashed) throw new Error('That page is in the Trash');
       const r = edit.replaceText(p.content || '', find, replacement, all);
       if (!r.count) throw new Error(`"${find}" was not found on the page (it must sit inside one paragraph, heading or list item)`);
-      snapshot(id);
       run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [r.html, stripTags(r.html), id]);
       return { id, replaced: r.count };
     },
@@ -152,7 +141,6 @@ function create(db) {
       else if (position === 'start') next = html + cur;
       else if (position === 'end') next = cur + html;
       else throw new Error('position must be start or end');
-      snapshot(id);
       run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [next, stripTags(next), id]);
       return { id, inserted: true };
     },
@@ -170,7 +158,6 @@ function create(db) {
       if (!p) throw new Error(`No page with id ${id}`);
       if (p.trashed) throw new Error('That page is in the Trash');
       const r = fn(p.content || ''), html = typeof r === 'string' ? r : r.html;
-      snapshot(id);
       run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [html, stripTags(html), id]);
       return r;
     },
@@ -181,21 +168,6 @@ function create(db) {
     deleteBlock(id, block, expect) {
       const r = this._editBlocks(id, h => blocks.deleteBlock(h, block, expect));
       return { id, deleted: block, type: r.type, text: r.text, undo_html: r.removed, undo: 'insert_blocks with format "html" and this undo_html puts it back' };
-    },
-
-    /** Older copies of a page (made automatically, and before each change Claude makes). */
-    listPageVersions(id) {
-      if (!one('SELECT 1 x FROM pages WHERE id=?', [id])) throw new Error(`No page with id ${id}`);
-      return all('SELECT id,source,saved_at,created_at,length(content) AS size FROM page_versions WHERE page_id=? ORDER BY id DESC LIMIT 50', [id]);
-    },
-    /** Bring an older copy back (the current text is kept as a version first). */
-    restorePageVersion(id, version) {
-      const v = one('SELECT content FROM page_versions WHERE id=? AND page_id=?', [version, id]);
-      if (!v) throw new Error(`Page ${id} has no version ${version}`);
-      if (one('SELECT trashed FROM pages WHERE id=?', [id])?.trashed) throw new Error('That page is in the Trash');
-      snapshot(id, 'before restore');
-      run('UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [v.content, stripTags(v.content), id]);
-      return { id, restored: version };
     },
 
     /** Rename, re-icon, favorite, file in a section (name, or null for none) or move under another page (parent_id, or null for top level). */
