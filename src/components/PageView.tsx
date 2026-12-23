@@ -24,7 +24,8 @@ import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Focus } from '@tiptap/extensions';
 import { listsToMarkdown } from '../markdown';
-import { db, emitData, restorePage, Page, Section, movePageToSection, Ev, Task, graphemes, trashPage, onPageChanged, onData, toggleTask, openDailyNote, dayLabel, iso, addDays, occurs } from '../api';
+import { db, emitData, restorePage, Page, Section, movePageToSection, Ev, Task, graphemes, trashPage, onPageChanged, onData, toggleTask, openDailyNote, dayLabel, iso, addDays, occurs, ANY_PAGE } from '../api';
+import { mergeBlocks } from '../mergeBlocks';
 import Confirm from './Confirm';
 import { Select } from './Pickers';
 import { imageToDataUrl } from '../images';
@@ -207,21 +208,26 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   useEffect(() => { // this page was changed outside the editor (quick capture): reload so autosave cannot overwrite it
     if (!editor) return;
     return onPageChanged(changed => {
-      if (changed !== id) return;
+      if (changed !== id && changed !== ANY_PAGE) return;
       absorb(); // merges text added elsewhere with what is being typed, instead of dropping the unsaved typing
     });
   }, [id, editor]);
-  /** If the stored page changed behind the editor's back, take that change in. Text added at the end is merged with what is being typed; any other change replaces the editor's copy, unless you have unsaved typing, which always wins. */
+  /** If the stored page changed behind the editor's back, take that change in. Without unsaved typing it simply replaces the editor's copy. With unsaved typing, which always wins, a change in another part of the page is merged in; when both changed the same part, the other version is kept as a separate page. */
   async function absorb() {
     if (!editor) return;
-    const r = await db.all('SELECT content FROM pages WHERE id=?', [id]);
+    const r = await db.all('SELECT content,parent_id,section_id,kind,day FROM pages WHERE id=?', [id]);
     const now: string = r[0]?.content ?? '';
     if (!r[0] || now === known.current) return;
-    const added = now.startsWith(known.current) ? now.slice(known.current.length) : null;
+    const base = known.current, added = now.startsWith(base) ? now.slice(base.length) : null;
     const pending = dirty.current;
     known.current = now;
     if (added !== null && pending) editor.commands.insertContentAt(editor.state.doc.content.size, added);
-    else if (pending) { /* changed in another way while you are typing: keep what you are typing (it is saved next), never throw it away */ }
+    else if (pending) { // changed in another way while you are typing: never throw the typing away, and never drop the other change either
+      if (mergeBlocks(editor, base, now)) return;
+      const name = `${titleRef.current || r[0].day || 'Untitled'} (other version)`;
+      await db.run('INSERT INTO pages(parent_id,section_id,title,icon,content,text) VALUES(?,?,?,?,?,?)', [r[0].parent_id, r[0].section_id, name, iconRef.current, now, now.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()]);
+      notify(`This page was also changed somewhere else. That version is kept as “${name}”.`);
+    }
     else { clearTimeout(timer.current); timer.current = null; editor.commands.setContent(now, { emitUpdate: false }); }
   }
   useEffect(() => { window.addEventListener('focus', absorb); return () => window.removeEventListener('focus', absorb); }); // runs again each render so it uses the current editor
@@ -238,13 +244,19 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   function schedule() { dirty.current = true; clearTimeout(timer.current); timer.current = setTimeout(save, 500); }
   async function save() {
     if (!editor) return;
-    await absorb(); // never write over a change made elsewhere
-    dirty.current = false;
-    const html = editor.getHTML();
-    syncToTasks(editor);
-    await db.run('UPDATE pages SET title=?, icon=?, content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?',
-      [titleRef.current, iconRef.current, html, editor.getText(), id]);
-    known.current = html;
+    try {
+      await absorb(); // never write over a change made elsewhere
+      dirty.current = false;
+      const html = editor.getHTML();
+      syncToTasks(editor);
+      await db.run('UPDATE pages SET title=?, icon=?, content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?',
+        [titleRef.current, iconRef.current, html, editor.getText(), id]);
+      known.current = html;
+    } catch (e) { // the data folder is not reachable at the moment: keep the typing and try again
+      console.error('saving the page failed', e);
+      if (!editor.isDestroyed) { dirty.current = true; clearTimeout(timer.current); timer.current = setTimeout(save, 3000); }
+      return;
+    }
     reload();
   }
   useEffect(() => () => { if (dirty.current) { clearTimeout(timer.current); save(); } }, [editor]); // flush on leave

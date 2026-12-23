@@ -2,24 +2,36 @@
 /** Memoraine MCP server (stdio). Works on the app's database file, whether or not the app is open. */
 const path = require('path');
 const fs = require('fs');
-const { DatabaseSync } = require('node:sqlite');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { z } = require('zod');
 const { migrate } = require('./schema.cjs');
 const { create } = require('./mcp-tools.cjs');
+const df = require('./datafolder.cjs');
+const { markEdited } = require('./store.cjs');
 
-const file = process.env.MEMORAINE_DB || require('./datafolder.cjs').resolve(path.join(process.env.APPDATA || path.join(require('os').homedir(), 'AppData', 'Roaming'), 'memoraine')).file; // the app's data folder (or the one the user chose in Settings)
-if (!fs.existsSync(file)) { console.error(`Memoraine database not found at ${file}. Open Memoraine once, or set MEMORAINE_DB.`); process.exit(1); }
-const db = new DatabaseSync(file);
-db.exec('PRAGMA busy_timeout = 5000'); // the app may be writing at the same moment
-migrate(db);
-const t = create(db);
+// The app's data folder, or the one the user chose in Settings. Looked up again for every tool call: this program runs as long as the Claude session does,
+// and the user can move the data in the meantime. The file is closed again after each call, so the app and the sync tools can replace it.
+const userData = path.join(process.env.APPDATA || path.join(require('os').homedir(), 'AppData', 'Roaming'), 'memoraine');
+const place = () => (process.env.MEMORAINE_DB ? { file: process.env.MEMORAINE_DB } : df.active(userData));
+{ const w = place(); if (!w.shared && !fs.existsSync(w.file)) { console.error(`Memoraine database not found at ${w.file}. Open Memoraine once, or set MEMORAINE_DB.`); process.exit(1); } }
+let t = null; // the operations, on the database that is open for the current call
+function withData(fn) {
+  const w = place();
+  if (!fs.existsSync(w.file) || (w.shared && !fs.statSync(w.file).size)) throw new Error(`The Memoraine data is not available right now (${w.file}). Check that the folder or drive is there and has finished syncing.`);
+  const db = df.openExisting(w.file);
+  try {
+    migrate(db); t = create(db);
+    const count = () => db.prepare('SELECT total_changes() AS n').get().n, before = count(), out = fn();
+    if (w.fallback && count() !== before) markEdited(userData);
+    return out;
+  } finally { t = null; db.close(); }
+}
 
 const server = new McpServer({ name: 'memoraine', version: '0.1.0' });
 const reply = v => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }] });
 const tool = (name, description, shape, fn) => server.registerTool(name, { description, inputSchema: shape }, async args => {
-  try { return reply(fn(args)); } catch (e) { return { isError: true, content: [{ type: 'text', text: e.message }] }; }
+  try { return reply(withData(() => fn(args))); } catch (e) { return { isError: true, content: [{ type: 'text', text: e.message }] }; }
 });
 const day = z.string().describe('Date as YYYY-MM-DD');
 

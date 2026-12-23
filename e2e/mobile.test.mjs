@@ -55,23 +55,28 @@ test('Phone: Search opens as a screen over the tabs, and a typed page title is f
 });
 
 // Android's folder picker is replaced by a fake that keeps the files in the browser's storage (so they survive a reload).
+// fakeAnswers: what the next questions are answered with (default OK); fakeLog: what was asked or told; fakeFail: "write" or "all" makes the folder fail; loads: how often the page started.
 const FAKE_FOLDER = `(() => {
   const key = 'fakeSaf', load = () => JSON.parse(localStorage.getItem(key) || '{}'), save = o => localStorage.setItem(key, JSON.stringify(o));
-  window.confirm = () => true; window.alert = () => {};
+  const log = m => localStorage.setItem('fakeLog', JSON.stringify([...JSON.parse(localStorage.getItem('fakeLog') || '[]'), m]));
+  window.confirm = m => { log(m); const a = JSON.parse(localStorage.getItem('fakeAnswers') || '[]'), r = a.length ? a.shift() : true; localStorage.setItem('fakeAnswers', JSON.stringify(a)); return r; }; window.alert = log;
+  localStorage.setItem('loads', String(Number(localStorage.getItem('loads') || 0) + 1));
+  const failing = what => { const f = localStorage.getItem('fakeFail'); if (f === 'all' || f === what) throw new Error('the folder is offline'); };
   window.__safFolder = {
     pickFolder: async () => ({ tree: 'tree://drive', name: 'Drive/Memoraine' }),
-    readFile: async ({ tree, name }) => { const f = load()[tree + '/' + name]; return f ? { exists: true, data: f.data, modified: f.m } : { exists: false }; },
-    writeFile: async ({ tree, name, data }) => { const o = load(), m = Date.now(); o[tree + '/' + name] = { data, m }; save(o); return { modified: m }; },
-    stat: async ({ tree, name }) => { const f = load()[tree + '/' + name]; return f ? { exists: true, modified: f.m } : { exists: false }; },
+    readFile: async ({ tree, name }) => { failing('read'); const f = load()[tree + '/' + name]; return f ? { exists: true, data: f.data, modified: f.m } : { exists: false }; },
+    writeFile: async ({ tree, name, data }) => { failing('write'); const o = load(), m = Date.now(); o[tree + '/' + name] = { data, m }; save(o); return { modified: m }; },
+    stat: async ({ tree, name }) => { failing('read'); const f = load()[tree + '/' + name]; return f ? { exists: true, modified: f.m } : { exists: false }; },
     deleteFile: async ({ tree, name }) => { const o = load(); delete o[tree + '/' + name]; save(o); },
   };
 })()`;
+let faked = false; const fakeFolder = async () => { if (!faked) await m.beforeLoad(FAKE_FOLDER); faked = true; };
 const folderFile = name => m.ev(`(() => { const f = JSON.parse(localStorage.getItem('fakeSaf') || '{}')['tree://drive/${name}']; return f ? f.data : null; })()`);
 const asDb = b64 => { const f = path.join(mkdtempSync(path.join(tmpdir(), 'mem-m-db-')), 'memoraine.db'); fs.writeFileSync(f, Buffer.from(b64, 'base64')); return new DatabaseSync(f); };
 
 test('Phone: keeping the data in a chosen folder writes the computer app\'s own database file, and picks up changes made there', opts, async () => {
   await m.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await m.beforeLoad(FAKE_FOLDER); await m.nav();
+  await fakeFolder(); await m.nav();
   await m.run("DELETE FROM pages"); await m.run("INSERT INTO pages(title) VALUES('Made on the phone')");
   await tab('Settings'); await m.until(`document.getElementById('data-change')`, 'the data folder row');
   assert.ok((await m.text()).includes('Inside the app, on this phone'));
@@ -97,4 +102,73 @@ test('Phone: keeping the data in a chosen folder writes the computer app\'s own 
   await tab('Settings'); await m.until(`document.getElementById('data-default')`, 'the "use the default" button'); await m.ev(`document.getElementById('data-default').click()`);
   await m.until(`!document.getElementById('data-default')`, 'back on the phone only');
   assert.equal(await m.ev(`localStorage.getItem('mem.folder')`), null);
+});
+
+// ---- the shared folder when things go wrong ----
+const titles = async () => (await m.sql('SELECT title FROM pages ORDER BY id')).map(r => r.title);
+const titlesOf = b64 => { const db = asDb(b64); try { return db.prepare('SELECT title FROM pages ORDER BY id').all().map(r => r.title); } finally { db.close(); } };
+const set = (k, v) => m.ev(`localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(typeof v === 'string' ? v : JSON.stringify(v))})`);
+const asked = async () => JSON.parse(await m.ev(`localStorage.getItem('fakeLog') || '[]'`)).join('\n');
+const names = () => m.ev(`Object.keys(JSON.parse(localStorage.getItem('fakeSaf') || '{}')).map(k => k.replace('tree://drive/', ''))`);
+/** Put a file in the folder the way another device or a sync tool would. */
+const put = (name, b64, later = 5000) => m.ev(`(() => { const o = JSON.parse(localStorage.getItem('fakeSaf') || '{}'); o['tree://drive/${name}'] = { data: ${JSON.stringify(b64)}, m: Date.now() + ${later} }; localStorage.setItem('fakeSaf', JSON.stringify(o)); })()`);
+const computerFile = (...pages) => { const f = path.join(mkdtempSync(path.join(tmpdir(), 'mem-m-c-')), 'memoraine.db'), db = new DatabaseSync(f); db.exec("CREATE TABLE pages(id INTEGER PRIMARY KEY AUTOINCREMENT, parent_id INTEGER, title TEXT NOT NULL DEFAULT '', icon TEXT DEFAULT '', content TEXT DEFAULT '', text TEXT DEFAULT '', favorite INTEGER DEFAULT 0, trashed INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)"); for (const p of pages) db.prepare('INSERT INTO pages(title) VALUES(?)').run(p); db.close(); return fs.readFileSync(f).toString('base64'); };
+const addPage = async t => { await m.run('INSERT INTO pages(title) VALUES(?)', [t]); await m.sleep(900); };
+/** A phone with one page of its own; with `files`, a folder that already has them. */
+async function fresh(files = {}) {
+  await fakeFolder();
+  await m.ev(`new Promise(r => { localStorage.clear(); const q = indexedDB.deleteDatabase('memoraine'); q.onsuccess = q.onerror = q.onblocked = () => r(); })`);
+  await m.nav(); await m.ev(`localStorage.removeItem('fakeSaf')`); await m.run('DELETE FROM pages'); await addPage('phone note');
+  for (const [n, d] of Object.entries(files)) await put(n, d);
+}
+const choose = async () => { await m.ev(`window.native.dataFolder.choose().then(() => {}, () => {})`).catch(() => {}); await m.sleep(900); await m.until('window.native && document.querySelector("#root").children.length', 'the app after choosing'); };
+const useDefault = async () => { await m.ev(`window.native.dataFolder.useDefault().then(() => {}, () => {})`).catch(() => {}); await m.sleep(900); await m.until('window.native && document.querySelector("#root").children.length', 'the app after going back'); };
+const info = () => m.ev('window.native.dataFolder.info()');
+
+test('Phone folder: using the data of a folder sets the phone\'s own notes aside, and "Use the default" brings them back', opts, async () => {
+  await fresh({ 'memoraine.db': computerFile('computer note') }); await choose();
+  assert.deepEqual(await titles(), ['computer note']); await addPage('added on the phone');
+  assert.deepEqual(titlesOf(await folderFile('memoraine.db')), ['computer note', 'added on the phone']);
+  await useDefault(); assert.deepEqual(await titles(), ['phone note']); assert.equal((await info()).shared, false);
+  assert.equal(await folderFile('memoraine.lock'), null, 'the phone lets go of the folder');
+  assert.deepEqual(titlesOf(await folderFile('memoraine.db')), ['computer note', 'added on the phone'], 'the folder keeps its copy');
+});
+test('Phone folder: what is written while the folder is offline is kept over a restart and sent later', opts, async () => {
+  await fresh(); await choose(); await set('fakeFail', 'all'); await addPage('written offline');
+  assert.match(await asked(), /could not be saved/); await m.nav(); await m.sleep(400);
+  assert.deepEqual(await titles(), ['phone note', 'written offline']); assert.equal((await info()).fallback, true); await addPage('still offline');
+  await set('fakeFail', ''); await m.nav(); await m.sleep(900);
+  assert.deepEqual(await titles(), ['phone note', 'written offline', 'still offline']); assert.deepEqual(titlesOf(await folderFile('memoraine.db')), ['phone note', 'written offline', 'still offline']);
+});
+test('Phone folder: newer notes that arrive in the folder are never overwritten unasked, and the version that is not used is kept', opts, async () => {
+  for (const useFolder of [true, false]) {
+    await fresh(); await choose(); await put('memoraine.db', computerFile('phone note', 'new on the computer')); await set('fakeAnswers', [useFolder]);
+    await m.run("INSERT INTO pages(title) VALUES('typed on the phone')"); await m.sleep(1600);
+    assert.match(await asked(), /changed on another device/);
+    const mine = ['phone note', 'typed on the phone'], theirs = ['phone note', 'new on the computer'];
+    assert.deepEqual(await titles(), useFolder ? theirs : mine); assert.deepEqual(titlesOf(await folderFile('memoraine.db')), useFolder ? theirs : mine);
+    const kept = (await names()).find(n => (useFolder ? /^memoraine-from-phone/ : /^memoraine-before-replace/).test(n)); assert.ok(kept, 'the other version is in the folder');
+    assert.deepEqual(titlesOf(await folderFile(kept)), useFolder ? mine : theirs);
+  }
+});
+test('Phone folder: with a cut-off or empty data file the app still starts, does not reload in a loop, and can repair the file', opts, async () => {
+  for (const damage of [b => b.subarray(0, Math.floor(b.length * 0.4)), () => Buffer.alloc(0)]) {
+    await fresh(); await choose(); const bad = damage(Buffer.from(await folderFile('memoraine.db'), 'base64')).toString('base64');
+    await put('memoraine.db', bad); await set('fakeAnswers', [false]); await set('loads', '0'); await m.nav(); await m.sleep(1500);
+    assert.equal(await m.ev(`localStorage.getItem('loads')`), '1', 'started once'); assert.deepEqual(await titles(), ['phone note']);
+    await addPage('meanwhile'); assert.equal(await folderFile('memoraine.db'), bad, 'left alone, as the user chose');
+    await m.nav(); await m.sleep(900); assert.deepEqual(titlesOf(await folderFile('memoraine.db')), ['phone note', 'meanwhile']); // answered OK: repaired
+  }
+});
+test('Phone folder: a damaged lock counts as none, another device\'s lock is respected and left in place', opts, async () => {
+  await fresh(); await choose(); await put('memoraine.lock', Buffer.from('{"device":"off').toString('base64')); await m.nav(); await m.sleep(500);
+  assert.equal((await info()).fallback, false); assert.doesNotMatch(await asked(), /could not be reached/);
+  const lock = Buffer.from(JSON.stringify({ device: 'office', at: Date.now() })).toString('base64');
+  await put('memoraine.lock', lock); await set('fakeAnswers', [false]); await m.nav(); await m.sleep(500);
+  assert.match(await asked(), /office/); assert.equal((await info()).fallback, true); await addPage('kept back');
+  assert.deepEqual(titlesOf(await folderFile('memoraine.db')), ['phone note']); assert.equal(await folderFile('memoraine.lock'), lock);
+});
+test('Phone folder: a folder that cannot be written is not taken into use, and the user is told', opts, async () => {
+  await fresh(); await set('fakeFail', 'write'); await choose();
+  assert.match(await asked(), /folder was not changed/); assert.equal((await info()).shared, false); assert.equal(await m.ev(`localStorage.getItem('mem.folder')`), null);
 });

@@ -6,27 +6,7 @@ import { migrate } from '../../electron/schema.cjs';
 import { exportEntries, importEntries } from '../../electron/backup-core.cjs';
 import { zipStore, unzip } from './zip';
 import { planReminders } from './plan';
-import { registerPlugin } from '@capacitor/core';
-
-// A folder chosen in Settings (for example a Google Drive or OneDrive folder) can hold the database file, so the same notes open on the computer.
-// The file is the computer app's own memoraine.db; Android's folder picker is reached through the SafFolder plugin (android/.../SafFolderPlugin.java).
-type Saf = {
-  pickFolder(): Promise<{ tree: string; name: string }>;
-  readFile(o: { tree: string; name: string }): Promise<{ exists: boolean; data?: string; modified?: number }>;
-  writeFile(o: { tree: string; name: string; data: string }): Promise<{ modified: number }>;
-  stat(o: { tree: string; name: string }): Promise<{ exists: boolean; modified?: number }>;
-  deleteFile(o: { tree: string; name: string }): Promise<void>;
-};
-const saf = (): Saf => (window as any).__safFolder ?? registerPlugin<Saf>('SafFolder');
-const DB_FILE = 'memoraine.db', LOCK_FILE = 'memoraine.lock', BACKUP_FILE = 'memoraine-before-replace.db', LOCK_FRESH = 90_000;
-const ls = { get: (k: string) => localStorage.getItem('mem.' + k) || '', set: (k: string, v: string) => (v ? localStorage.setItem('mem.' + k, v) : localStorage.removeItem('mem.' + k)) };
-const me = (() => { let d = ls.get('device'); if (!d) { d = 'phone-' + Math.random().toString(36).slice(2, 8); ls.set('device', d); } return d; })();
-const fromB64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-
-const IDB = 'memoraine', STORE = 'kv', KEY = 'db';
-const idb = () => new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open(IDB, 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-const idbGet = async (): Promise<Uint8Array | null> => { const d = await idb(); return new Promise((res, rej) => { const q = d.transaction(STORE).objectStore(STORE).get(KEY); q.onsuccess = () => res(q.result ?? null); q.onerror = () => rej(q.error); }); };
-const idbPut = async (bytes: Uint8Array) => { const d = await idb(); return new Promise<void>((res, rej) => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(bytes, KEY); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); };
+import { openPhoneData, b64 } from './folder';
 
 /** sql.js behind the small subset of the node:sqlite API that the shared code (schema, backup) uses. */
 export function adapt(sdb: any) {
@@ -49,7 +29,6 @@ const settings = {
 };
 const cap = () => (window as any).Capacitor;
 const isApp = () => !!cap()?.isNativePlatform?.();
-const b64 = (bytes: Uint8Array) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 
 /** Hand a file over: the phone's share sheet inside the app, a download in a browser. */
 async function shareFile(name: string, bytes: Uint8Array, mime: string) {
@@ -68,35 +47,16 @@ const pickFiles = (accept: string) => new Promise<File[]>(res => {
 
 export async function installMobile() {
   const SQL = await initSqlJs({ locateFile: () => wasmUrl });
-  let saved = await idbGet();
-  // a chosen data folder: its file is the source of truth (another device may have changed it since this phone last looked)
-  let shared = !!ls.get('folder');
-  if (shared) {
+  /** Open a database file and bring it up to date; null when it is damaged. Without bytes: a new, empty one. */
+  const load = (bytes: Uint8Array | null) => {
+    let d: any = null;
     try {
-      const tree = ls.get('folder'), f = await saf().readFile({ tree, name: DB_FILE });
-      if (f.exists && f.data) { saved = fromB64(f.data); ls.set('stamp', String(f.modified ?? 0)); }
-      const l = await saf().readFile({ tree, name: LOCK_FILE });
-      if (l.exists && l.data) { const lock = JSON.parse(atob(l.data)); if (lock.device && lock.device !== me && Date.now() - lock.at < LOCK_FRESH && !confirm('Memoraine looks open on another device (' + lock.device + '). Using the same data on two devices at the same time can lose changes.\n\nOK = open it here anyway. Cancel = keep this phone out of the shared folder for now.')) shared = false; }
-    } catch (e) { console.error('data folder', e); shared = false; alert('The data folder could not be reached, so this phone is using its own copy for now.'); }
-  }
-  const sdb = new SQL.Database(saved ?? undefined), db = adapt(sdb);
-  migrate(db);
-  let timer: any = null, flushing: Promise<void> = Promise.resolve();
-  const putFolder = async (bytes: Uint8Array) => { const r = await saf().writeFile({ tree: ls.get('folder'), name: DB_FILE, data: b64(bytes) }); ls.set('stamp', String(r.modified ?? 0)); };
-  const flush = () => { clearTimeout(timer); timer = null; flushing = flushing.then(async () => { const bytes = sdb.export(); await idbPut(bytes); if (shared) await putFolder(bytes); }).catch(e => console.error('saving failed', e)); return flushing; };
-  const dirty = () => { if (!timer) timer = setTimeout(flush, 400); };
-  // shared folder: say this phone has the data open while it is in front, let go when it is not, and pick up what another device changed meanwhile
-  const lock = (on: boolean) => { if (!shared) return; const o = { tree: ls.get('folder'), name: LOCK_FILE }; (on ? saf().writeFile({ ...o, data: b64(new TextEncoder().encode(JSON.stringify({ device: me, at: Date.now() }))) }) : saf().deleteFile(o)).catch(() => {}); };
-  let beat: any = null;
-  const front = async () => {
-    if (!shared) return;
-    lock(true); clearInterval(beat); beat = setInterval(() => lock(true), 30000);
-    try { const st = await saf().stat({ tree: ls.get('folder'), name: DB_FILE }); if (st.exists && (st.modified ?? 0) > Number(ls.get('stamp') || 0)) location.reload(); } catch { /* folder not reachable now */ }
+      d = new SQL.Database(bytes ?? undefined);
+      if (bytes && (d.exec('PRAGMA quick_check(1)')[0]?.values[0][0] !== 'ok' || !d.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pages'").length)) throw new Error('not a complete Memoraine database');
+      migrate(adapt(d)); return d;
+    } catch (e) { console.error('a data file could not be opened', e); try { d?.close(); } catch { /* never opened */ } return null; }
   };
-  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { clearInterval(beat); (timer ? flush() : flushing).then(() => lock(false)); } else front(); });
-  front();
-  addEventListener('pagehide', () => { if (timer) flush(); });
-  if (!saved) await flush();
+  const store = await openPhoneData<any>(load), db = adapt(store.db), { dirty, flush } = store; // the phone's copy, kept in step with the chosen folder (folder.ts)
   document.documentElement.classList.add('mobile'); (window as any).__mobile = true;
 
   // reminders: plan the next two weeks and hand them to Android's alarm clock (they ring with the app closed)
@@ -145,26 +105,7 @@ export async function installMobile() {
     setTheme: async () => {}, getAutostart: async () => false, setAutostart: async () => false,
     mcpInfo: async () => ({ script: '', exe: '', packaged: false }),
     toast: async () => {},
-    dataFolder: {
-      info: async () => ({ dir: ls.get('folderName'), defaultDir: '', shared: !!ls.get('folder'), fallback: !!ls.get('folder') && !shared, file: '' }),
-      choose: async () => {
-        let pick; try { pick = await saf().pickFolder(); } catch { return null; } // cancelled
-        const exists = (await saf().stat({ tree: pick.tree, name: DB_FILE })).exists;
-        const bytes = sdb.export();
-        if (exists) {
-          if (confirm('"' + pick.name + '" already has Memoraine data.\n\nOK = use the data in that folder (this phone\'s own notes stay on the phone).\nCancel = more choices.')) { ls.set('folder', pick.tree); ls.set('folderName', pick.name); ls.set('stamp', ''); location.reload(); return null; }
-          if (!confirm('Replace the data in "' + pick.name + '" with this phone\'s data? A copy of what is there is kept in the same folder.')) return null;
-          const old = await saf().readFile({ tree: pick.tree, name: DB_FILE }); if (old.data) await saf().writeFile({ tree: pick.tree, name: BACKUP_FILE, data: old.data });
-        } else if (!confirm('Move your data to "' + pick.name + '"? It is used from there from now on.')) return null;
-        ls.set('folder', pick.tree); ls.set('folderName', pick.name); shared = true; await putFolder(bytes); front();
-        return { dir: pick.name, defaultDir: '', shared: true, fallback: false, file: '' };
-      },
-      useDefault: async () => {
-        if (!confirm('Keep the data only on this phone again? The folder keeps its copy, and this phone stops updating it.')) return null;
-        shared = false; lock(false); ls.set('folder', ''); ls.set('folderName', ''); ls.set('stamp', ''); await idbPut(sdb.export());
-        return { dir: '', defaultDir: '', shared: false, fallback: false, file: '' };
-      },
-    },
+    dataFolder: store.dataFolder,
     flush,
   };
 }

@@ -77,7 +77,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     db.onNavigate(v => setView({ kind: v } as View));
-    const offCapture = db.onDataChanged(pageId => { // quick capture saved something
+    const offCapture = db.onDataChanged(pageId => { // quick capture saved something, or another device changed the shared data (then pageId is ANY_PAGE)
       emitData();
       if (pageId) emitPageChanged(pageId);
       reload();
