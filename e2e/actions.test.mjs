@@ -2,6 +2,8 @@
 // Run: npm run test:e2e
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { launch } from './harness.mjs';
 
 const pad = n => String(n).padStart(2, '0');
@@ -430,4 +432,45 @@ test('Make a task: Ctrl+Shift+T turns a line into a linked task, and ticking eit
   await a.ev(`document.querySelector('.ProseMirror li[data-task-id] input').click()`); await a.sleep(1400);
   assert.equal((await a.sql('SELECT status FROM tasks WHERE id=?', [t.id]))[0].status, 'done');
   assert.equal((await a.sql('SELECT COUNT(*) n FROM tasks'))[0].n, 1, 'no duplicate tasks came out of the syncing');
+});
+
+const toastUrl = async pattern => { for (let i = 0; i < 90; i++) { const u = (await a.targets()).map(t => t.url).find(x => /toast\.html/.test(x) && pattern.test(decodeURIComponent(x))); if (u) return u; await a.sleep(250); } return ''; };
+const settingsFile = () => JSON.parse(readFileSync(path.join(a.dir, 'settings.json'), 'utf8'));
+
+test('Snooze: a reminder pop-up has 10 min / Tomorrow buttons, snoozing saves it, and it comes back when the time is up', async () => {
+  await reset();
+  const soon = new Date(Date.now() + 3 * 60000), p2 = n => String(n).padStart(2, '0');
+  const start = `${soon.getFullYear()}-${p2(soon.getMonth() + 1)}-${p2(soon.getDate())}T${p2(soon.getHours())}:${p2(soon.getMinutes())}`;
+  await a.run("INSERT INTO events(title,start,reminder) VALUES('Snooze me',?,5)", [start]);
+  const url = await toastUrl(/title=Snooze me/); assert.ok(url, 'the reminder pop-up appeared'); assert.match(url, /snooze=1/);
+  for (let i = 0; i < 30 && !(await a.evalIn(/title=Snooze/, `document.querySelectorAll('#snz button').length`)); i++) await a.sleep(150); // the pop-up page is still loading
+  assert.equal(await a.evalIn(/title=Snooze/, `[...document.querySelectorAll('#snz button')].map(b => b.textContent).join(',')`), '10 min,Tomorrow');
+  assert.equal(await a.evalIn(/title=Snooze/, `document.getElementById('snz').hidden`), false);
+  const before = Date.now();
+  await a.evalIn(/title=Snooze/, `document.querySelector('#snz button[data-m="10"]').click()`); await a.sleep(600);
+  const s1 = settingsFile().snoozed; assert.equal(s1.length, 1); assert.equal(s1[0].title, 'Snooze me');
+  assert.ok(s1[0].at >= before + 9.9 * 60000 && s1[0].at <= Date.now() + 10.1 * 60000, 'ten minutes from now');
+  // pretend the ten minutes passed
+  await a.ev(`window.native.settings.set({ snoozed: [{ ...${JSON.stringify(s1[0])}, at: Date.now() - 1000 }] })`);
+  for (let i = 0; i < 40 && settingsFile().snoozed.length; i++) await a.sleep(250);
+  assert.equal(settingsFile().snoozed.length, 0, 'the due snooze was used up');
+  assert.ok(await toastUrl(/title=Snooze me.*snooze=1|snooze=1.*Snooze me/), 'it popped up again');
+});
+
+test('Morning brief: shows once a day from the chosen time with the day\'s counts, and the Settings switch controls it', async () => {
+  await reset();
+  const now = new Date(), hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const options = ['06:30', '07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00'], usable = options.filter(t => t <= hhmm).pop();
+  const d = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  await a.run("INSERT INTO tasks(title,due) VALUES('Brief task',?)", [d]);
+  await a.ev(`window.native.settings.set({ dailyBrief: false, lastBrief: '' })`); await a.sleep(400);
+  assert.equal(settingsFile().dailyBrief, false);
+  if (!usable) return; // earlier than the first offered time (06:30): the brief cannot be due yet, so there is nothing to check
+  await a.ev(`window.native.settings.set({ dailyBrief: true, briefTime: ${JSON.stringify(usable)} })`);
+  const url = await toastUrl(/title=Good (morning|afternoon|evening)/); assert.ok(url, 'the brief popped up');
+  assert.match(decodeURIComponent(url), /1 task due/);
+  assert.equal(settingsFile().lastBrief, d, 'it remembers it showed today');
+  const urls = (await a.targets()).filter(t => /toast\.html/.test(t.url) && /title=Good/.test(t.url)).length;
+  await a.ev(`window.native.settings.set({ briefTime: ${JSON.stringify(usable)} })`); await a.sleep(1500);
+  assert.equal((await a.targets()).filter(t => /toast\.html/.test(t.url) && /title=Good/.test(t.url)).length, urls, 'not shown a second time');
 });

@@ -17,8 +17,9 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
   const mcpCmd = !mcp ? '' : mcp.packaged ? `claude mcp add memoraine --scope user -e ELECTRON_RUN_AS_NODE=1 -- "${mcp.exe}" "${mcp.script}"` : `claude mcp add memoraine -- node "${mcp.script}"`;
   const [popups, setPopups] = useState(true);
   const [taskLead, setTaskLead] = useState(10);
+  const [brief, setBrief] = useState(true), [briefTime, setBriefTime] = useState('08:30');
   const [dayTime, setDayTime] = useState('09:00');
-  useEffect(() => { db.settings.get().then(s => { setPopups(s.popups); setTaskLead(s.taskLead); setDayTime(s.taskDayTime); }); }, []);
+  useEffect(() => { db.settings.get().then(s => { setPopups(s.popups); setTaskLead(s.taskLead); setDayTime(s.taskDayTime); setBrief(s.dailyBrief); setBriefTime(s.briefTime); }); }, []);
   const run = async (p: Promise<IcsStatus>) => { setBusy(true); try { setIcs(await p); } finally { setBusy(false); } };
   const connect = () => run(db.ics.set(url)).then(() => setUrl(''));
   const seg = <K extends keyof Prefs>(key: K, opts: [Prefs[K], string][]) => (
@@ -46,6 +47,11 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <div className="setting"><div className="info"><b>Reminder time for tasks without a time</b><span>A task that only has a date reminds you at this time that day.</span></div>
         <Select value={dayTime} className="w150" onChange={async v => setDayTime((await db.settings.set({ taskDayTime: v })).taskDayTime)}
           options={['06:00', '07:00', '08:00', '09:00', '10:00', '12:00'].map(t => ({ value: t, label: t }))} /></div>
+      <div className="setting"><div className="info"><b>Morning brief</b><span>A pop-up once a day with how many events and tasks you have today and what is overdue.</span></div>
+        <input type="checkbox" className="switch" aria-label="Morning brief" checked={brief} onChange={async e => setBrief((await db.settings.set({ dailyBrief: e.target.checked })).dailyBrief)} /></div>
+      <div className="setting"><div className="info"><b>Morning brief time</b><span>It shows from this time on, the first time Memoraine is running that day.</span></div>
+        <Select value={briefTime} className="w150" disabled={!brief} onChange={async v => setBriefTime((await db.settings.set({ briefTime: v })).briefTime)}
+          options={['06:30', '07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00'].map(t => ({ value: t, label: t }))} /></div>
       <h3>Google Calendar</h3>
       {ics?.connected ? (<>
         <div className="setting"><div className="info"><b>Connected</b>

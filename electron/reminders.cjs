@@ -56,6 +56,35 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
   return out;
 }
 
+const BRIEF_TIMES = ['06:30', '07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00'];
+const hhmm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+
+/** The morning summary: how many events and tasks today, and what is overdue. */
+function buildBrief(db, now) {
+  const today = iso(now);
+  const events = db.prepare('SELECT * FROM events').all().filter(e => occursToday(e, now)).sort((a, b) => (a.all_day ? '' : a.start.slice(11, 16)).localeCompare(b.all_day ? '' : b.start.slice(11, 16)));
+  const due = Number(db.prepare("SELECT COUNT(*) n FROM tasks WHERE status!='done' AND substr(due,1,10)=?").get(today).n);
+  const late = Number(db.prepare("SELECT COUNT(*) n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?").get(today).n);
+  const h = now.getHours(), greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  const parts = [];
+  if (events.length) parts.push(`${events.length} ${events.length === 1 ? 'event' : 'events'}`);
+  if (due) parts.push(`${due} ${due === 1 ? 'task' : 'tasks'} due`);
+  if (late) parts.push(`${late} overdue`);
+  const first = events.find(e => !e.all_day && e.start.slice(11, 16) > hhmm(now));
+  let sub = parts.length ? parts.join(' · ') : 'Nothing scheduled today. Enjoy the open time';
+  if (first) sub += ` · first at ${first.start.slice(11, 16)}`;
+  return { title: greet, sub, color: '#2f7f73', icon: '☀️', counts: { events: events.length, due, late } };
+}
+/** Should the morning brief show now? Once a day, from the chosen time on. */
+const briefDue = (s, now) => !!s.dailyBrief && BRIEF_TIMES.includes(s.briefTime) && hhmm(now) >= s.briefTime && s.lastBrief !== iso(now);
+/** Snoozed pop-ups whose time has come: [{ due: [...], rest: [...] }]. */
+const splitSnoozed = (list, nowMs) => ({ due: list.filter(x => x.at <= nowMs), rest: list.filter(x => x.at > nowMs) });
+/** When a snooze choice ends: 'tomorrow' is 09:00 the next day (the day reminder time), anything else is that many minutes. */
+function snoozeAt(choice, now, dayTime = '09:00') {
+  if (choice === 'tomorrow') { const d = new Date(now); d.setDate(d.getDate() + 1); const [h, m] = (DAY_TIMES.includes(dayTime) ? dayTime : '09:00').split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime(); }
+  const mins = Number(choice); return now.getTime() + ([5, 10, 30, 60].includes(mins) ? mins : 10) * 60000;
+}
+
 /** `taskLead` is a function so a change in Settings applies at once. */
 function start(db, notify, taskLead = () => 10, dayTime = () => '09:00') {
   const fired = new Set();
@@ -66,4 +95,4 @@ function start(db, notify, taskLead = () => 10, dayTime = () => '09:00') {
   tick();
   return setInterval(tick, 15000);
 }
-module.exports = { start, check, TASK_LEADS, DAY_TIMES };
+module.exports = { start, check, TASK_LEADS, DAY_TIMES, BRIEF_TIMES, buildBrief, briefDue, splitSnoozed, snoozeAt, occursToday };

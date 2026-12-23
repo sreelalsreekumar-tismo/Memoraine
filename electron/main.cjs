@@ -4,6 +4,7 @@ const fs = require('fs');
 const { DatabaseSync } = require('node:sqlite');
 const { migrate, purgeTrash } = require('./schema.cjs');
 const reminders = require('./reminders.cjs');
+const { iso } = require('./dates.cjs');
 const icsLib = require('./ics.cjs');
 
 let db, win, tray, capWin, quitting = false;
@@ -112,7 +113,8 @@ function layoutToasts() {
     x: Math.round(workArea.x + (workArea.width - TOAST_W) / 2), y: workArea.y + 4 + i * (TOAST_H - 4),
     width: TOAST_W, height: TOAST_H }));
 }
-function showToast({ title, sub, color, icon }) {
+const toastData = new WeakMap(); // what each pop-up window shows, so Snooze can show the same thing later
+function showToast({ title, sub, color, icon, snooze }) {
   if (!toasts.length) toastArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; // on the monitor you are working on
   const t = new BrowserWindow({
     width: TOAST_W, height: TOAST_H, frame: false, transparent: true, resizable: false, movable: false,
@@ -121,7 +123,8 @@ function showToast({ title, sub, color, icon }) {
   });
   t.setAlwaysOnTop(true, 'screen-saver');
   toasts.push(t); layoutToasts();
-  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
+  toastData.set(t.webContents, { title, sub, color, icon });
+  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), snooze: snooze ? '1' : '0', theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
   t.once('ready-to-show', () => t.showInactive());
   const close = () => { if (!t.isDestroyed()) t.destroy(); };
   t.on('closed', () => { const i = toasts.indexOf(t); if (i >= 0) toasts.splice(i, 1); layoutToasts(); });
@@ -130,15 +133,17 @@ function showToast({ title, sub, color, icon }) {
 /** Small settings the main process itself needs (the renderer keeps its look-and-feel prefs in localStorage). */
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
-  const defaults = { popups: true, taskLead: 10, taskDayTime: '09:00', appTheme: 'system' };
+  const defaults = { popups: true, taskLead: 10, taskDayTime: '09:00', appTheme: 'system', dailyBrief: true, briefTime: '08:30', lastBrief: '', snoozed: [] };
   try { return { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return defaults; }
 }
 function saveSettings(patch) {
   if (patch.taskLead !== undefined && !reminders.TASK_LEADS.includes(patch.taskLead)) delete patch.taskLead; // only the offered choices
   if (patch.taskDayTime !== undefined && !reminders.DAY_TIMES.includes(patch.taskDayTime)) delete patch.taskDayTime;
+  if (patch.briefTime !== undefined && !reminders.BRIEF_TIMES.includes(patch.briefTime)) delete patch.briefTime;
+  if (patch.dailyBrief !== undefined) patch.dailyBrief = !!patch.dailyBrief;
   const s = { ...loadSettings(), ...patch }; fs.writeFileSync(settingsFile(), JSON.stringify(s)); return s; }
 ipcMain.handle('settings:get', () => loadSettings());
-ipcMain.handle('settings:set', (_e, patch) => saveSettings(patch));
+ipcMain.handle('settings:set', (_e, patch) => { const s = saveSettings(patch); setTimeout(housekeeping, 200); return s; });
 
 /** Every reminder that fires is written to reminders.log (kept small) so a missed pop-up can be traced. */
 function logReminder(t, muted) {
@@ -148,6 +153,22 @@ function logReminder(t, muted) {
     fs.appendFileSync(f, `${new Date().toLocaleString()}  ${muted ? '(pop-ups off) ' : ''}${t.title} | ${t.sub}
 `);
   } catch { /* logging must never break a reminder */ }
+}
+ipcMain.on('toast:snooze', (e, choice) => { // "10 min" or "Tomorrow" on a reminder: show it again later (kept in settings.json, so it survives a restart)
+  const t = toastData.get(e.sender); if (!t) return;
+  const s = loadSettings(); saveSettings({ snoozed: [...(s.snoozed || []), { ...t, at: reminders.snoozeAt(choice, new Date(), s.taskDayTime) }].slice(-50) });
+  const w = BrowserWindow.fromWebContents(e.sender); if (w && !w.isDestroyed()) w.destroy();
+});
+/** Every few seconds: pop-ups whose snooze ended, and the morning brief. */
+function housekeeping() {
+  try {
+    const s = loadSettings(), { due, rest } = reminders.splitSnoozed(s.snoozed || [], Date.now());
+    if (due.length) { saveSettings({ snoozed: rest }); if (s.popups) due.forEach(x => showToast({ ...x, snooze: true })); }
+    if (db && reminders.briefDue(s, new Date())) {
+      saveSettings({ lastBrief: iso(new Date()) });
+      if (s.popups) showToast(reminders.buildBrief(db, new Date()));
+    }
+  } catch (err) { console.error('housekeeping failed', err); }
 }
 ipcMain.on('toast:click', () => { showMain('calendar'); toasts.slice().forEach(t => !t.isDestroyed() && t.destroy()); });
 
@@ -225,8 +246,9 @@ else {
     if (firstRun && app.isPackaged) { try { setAutostart(true); } catch { /* the registry may be locked down: leave it off */ } }
     createWindow(); createTray();
     if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');
-    reminders.start(() => db, t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast(t); }, () => loadSettings().taskLead, () => loadSettings().taskDayTime);
+    reminders.start(() => db, t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast({ ...t, snooze: true }); }, () => loadSettings().taskLead, () => loadSettings().taskDayTime);
     ics.start();
+    setInterval(housekeeping, 15000); setTimeout(housekeeping, 3000);
     // the app can stay open in the tray for days: look for pages past their 30 days every 6 hours
     setInterval(() => { try { if (purgeTrash(db)) sendToWin('data-changed'); } catch { /* database busy, try again next time */ } }, 6 * 3600 * 1000);
   });

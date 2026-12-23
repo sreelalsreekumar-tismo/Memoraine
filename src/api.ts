@@ -1,4 +1,4 @@
-export type AppSettings = { popups: boolean; taskLead: number; taskDayTime: string };
+export type AppSettings = { popups: boolean; taskLead: number; taskDayTime: string; dailyBrief: boolean; briefTime: string };
 export type IcsStatus = { connected: boolean; last: string; count: number; error: string; reminder: number };
 declare global { interface Window { native: {
   all: (sql: string, p?: any[]) => Promise<any[]>;
