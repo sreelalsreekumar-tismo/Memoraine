@@ -10,6 +10,7 @@ export const SHORTCUTS: [string, string][] = [
   ['Ctrl 3', 'Calendar'],
   ['Ctrl ,', 'Settings'],
   ['Ctrl J', 'Show or hide the Today panel'],
+  ['Ctrl F', 'Find text in the page you are on (Enter: next, Shift Enter: previous, Esc: close)'],
   ['Ctrl L', 'Add or edit a link in a page (select text first to link it)'],
   ['Ctrl Shift Up / Down', 'Move the block you are in up or down (or drag the dots that appear on its left)'],
   ['Ctrl Shift F', 'Focus mode (Esc to leave)'],

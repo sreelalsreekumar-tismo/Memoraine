@@ -136,6 +136,7 @@ export default function App() {
   const actions = [
     { label: 'New page', keys: 'Ctrl N', run: () => newPage(null) },
     { label: 'New meeting note', run: () => newMeeting() },
+    ...(view.kind === 'page' ? [{ label: 'Find in this page', keys: 'Ctrl F', run: () => window.dispatchEvent(new Event('memoraine:find')) }] : []),
     ...(view.kind === 'page' ? [{ label: 'Show page history', run: () => window.dispatchEvent(new Event('memoraine:history')) }] : []),
     { label: "Open today's daily note", keys: 'Ctrl D', run: () => openDaily(iso(new Date())) },
     { label: 'Go to Home', keys: 'Ctrl 1', run: () => setView({ kind: 'home' }) },
