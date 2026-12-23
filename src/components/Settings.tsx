@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { db, IcsStatus } from '../api';
+import { db, IcsStatus, DataFolder } from '../api';
 import { Select } from './Pickers';
 import { ShortcutList } from './Shortcuts';
 
@@ -16,6 +16,8 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
   useEffect(() => { db.mcpInfo().then(setMcp); }, []);
   // the installed app runs the server itself (Electron as Node), so no separate Node or project folder is needed
   const mcpCmd = !mcp ? '' : mcp.packaged ? `claude mcp add memoraine --scope user -e ELECTRON_RUN_AS_NODE=1 -- "${mcp.exe}" "${mcp.script}"` : `claude mcp add memoraine -- node "${mcp.script}"`;
+  const [folder, setFolder] = useState<DataFolder | null>(null);
+  useEffect(() => { db.dataFolder.info().then(setFolder); }, []);
   const [popups, setPopups] = useState(true);
   const [taskLead, setTaskLead] = useState(10);
   const [brief, setBrief] = useState(true), [briefTime, setBriefTime] = useState('08:30');
@@ -80,6 +82,11 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
         <button className="btn" onClick={() => navigator.clipboard.writeText(mcpCmd).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? 'Copied' : 'Copy'}</button></div>
       </>}
       <h3>Backup</h3>
+      {folder && <div className="setting"><div className="info"><b>Where your data is kept</b>
+        <span>{folder.shared ? 'A folder you chose: ' : MOBILE ? 'Inside the app, on this phone' : 'The default folder for this computer: '}{(folder.shared || !MOBILE) && <code id="data-dir">{folder.dir}</code>}</span>
+        <span>Pick a folder that Google Drive, OneDrive or Dropbox keeps in sync to open the same notes on your computer and phone. Use Memoraine on one device at a time, and let the sync finish before opening it on the other.{folder.fallback ? ' The folder you chose is not available right now, so this computer\'s own folder is in use.' : ''}</span></div>
+        <span className="row-actions"><button className="btn" id="data-change" onClick={async () => setFolder(await db.dataFolder.choose() ?? folder)}>Change folder…</button>
+        {folder.shared && <button className="btn ghost" id="data-default" onClick={async () => setFolder(await db.dataFolder.useDefault() ?? folder)}>Use the default</button>}</span></div>}
       <div className="setting"><div className="info"><b>Export all pages</b><span>{MOBILE ? 'Saves every page as Markdown files in one .zip you can send to your computer (unzip it there and use Import). ' : 'Saves every page as a Markdown file in a folder you pick (sections and subpages become folders). Opens in any editor.'}</span></div>
         <button className="btn" id="export-all" onClick={() => db.backup.export()}>Export…</button></div>
       <div className="setting"><div className="info"><b>Import pages</b><span>Add pages from a folder of Markdown or HTML files, including a Notion export. Nothing is overwritten.</span></div>

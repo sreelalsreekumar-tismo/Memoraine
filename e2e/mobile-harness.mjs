@@ -34,6 +34,8 @@ export async function launchMobile({ width = 390, height = 844 } = {}) {
   await nav();
   const api = {
     ev, until, sleep, send, url, nav,
+    /** Run this script in the page before the app starts, on every load (used to stand in for Android's folder picker). */
+    beforeLoad: source => send('Page.addScriptToEvaluateOnNewDocument', { source }),
     q: (sel, text) => `[...document.querySelectorAll(${JSON.stringify(sel)})].find(e => ${text === undefined ? 'true' : `e.textContent.trim() === ${JSON.stringify(text)} || e.getAttribute('aria-label') === ${JSON.stringify(text)}`})`,
     click: async (sel, text) => { const q = api.q(sel, text); await until(q, `${sel} "${text ?? ''}"`); await ev(`(${q}).click()`); },
     sql: (s, p = []) => ev(`window.native.all(${JSON.stringify(s)}, ${JSON.stringify(p)})`),

@@ -1,7 +1,6 @@
 /** Creates the tables and applies every migration. Shared by the app and the tests. */
 function migrate(db) {
   db.exec(`
-    PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS pages(
       id INTEGER PRIMARY KEY AUTOINCREMENT, parent_id INTEGER, title TEXT NOT NULL DEFAULT '',
       icon TEXT DEFAULT '', content TEXT DEFAULT '', text TEXT DEFAULT '',

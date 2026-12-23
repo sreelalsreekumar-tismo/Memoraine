@@ -227,3 +227,14 @@ npm run mobile:apk      # make android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Copy the `.apk` to the phone and open it (allow installing from this source when Android asks). To work on it in Android Studio: `npx cap open android`. The code is in `src/mobile/` (database, reminders, zip) and `android/`; `e2e/mobile.test.mjs` runs the phone layout in a browser.
+
+### Same notes on the computer and the phone
+
+Settings → Backup → *Where your data is kept* (on both apps) lets you pick a folder for the database file instead of the default. Pick a folder that Google Drive, OneDrive or Dropbox keeps in sync, on each device, and both open the same notes. The default stays as it was until you change it, and *Use the default* goes back.
+
+- Moving the data there copies it first; if the folder already has Memoraine data you choose between using it and replacing it with this device's data (a copy of what was replaced is kept).
+- It is one shared file, not a merge: **use one device at a time** and let the sync finish before opening the other. Each device marks the data as open (a `memoraine.lock` file), and Memoraine warns if another device seems to have it open. The computer app picks up changes made by another device within a few seconds; the phone reloads them when you open the app.
+- In a shared folder the computer app keeps everything in the one file (no `-wal` / `-shm` files, which sync tools mishandle). It still keeps its own daily backups of the file on the computer.
+- If the folder is not reachable (a drive that is unplugged), the computer app says so and uses its own folder for now. Your choice is kept.
+- The Claude helper follows the same choice.
+- On the phone the folder is chosen with Android's folder picker (`android/.../SafFolderPlugin.java`). It has not been run on a real phone yet, so the first thing to check once the app is built is that a Google Drive folder can be picked and written to.
