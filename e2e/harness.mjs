@@ -7,9 +7,11 @@ import { createRequire } from 'node:module';
 const electron = createRequire(import.meta.url)('electron');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-export async function launch() {
+/** prepare(dir): put files in the data folder before the app starts; env: extra settings for it. */
+export async function launch({ prepare, env = {} } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'memoraine-e2e-')), port = 9300 + Math.floor(Math.random() * 500);
-  const child = spawn(electron, ['.', `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`], { cwd: path.resolve(import.meta.dirname, '..'), stdio: 'ignore', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ELECTRON_RUN_AS_NODE')) });
+  prepare?.(dir);
+  const child = spawn(electron, ['.', `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`], { cwd: path.resolve(import.meta.dirname, '..'), stdio: 'ignore', env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ELECTRON_RUN_AS_NODE')), ...env } });
   let target = null;
   for (let i = 0; i < 80 && !target; i++) {
     await sleep(250);

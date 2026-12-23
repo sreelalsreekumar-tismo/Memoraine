@@ -1,6 +1,6 @@
 export type AppSettings = { popups: boolean; taskLead: number; taskDayTime: string; dailyBrief: boolean; briefTime: string };
 export type IcsStatus = { connected: boolean; last: string; count: number; error: string; reminder: number };
-export type DataFolder = { dir: string; defaultDir: string; shared: boolean; fallback: boolean; file: string };
+export type DataFolder = { dir: string; defaultDir: string; shared: boolean; fallback: boolean; chosen?: string; pending?: boolean; file: string }; // fallback: the chosen folder is not available and the device's own copy is in use; pending (phone): changes not yet in the folder
 declare global { interface Window { native: {
   all: (sql: string, p?: any[]) => Promise<any[]>;
   run: (sql: string, p?: any[]) => Promise<{ changes: number; id: number }>;
@@ -24,6 +24,7 @@ export function onData(cb: () => void) { window.addEventListener(DATA_EVENT, cb)
 export const emitData = () => window.dispatchEvent(new Event(DATA_EVENT));
 const PAGE_EVENT = 'memoraine:page';
 /** A page was changed outside its editor (quick capture): an open editor must reload it. */
+export const ANY_PAGE = -1; // stands for "any page": the whole data file was changed by another device
 export const emitPageChanged = (id: number) => window.dispatchEvent(new CustomEvent(PAGE_EVENT, { detail: id }));
 export function onPageChanged(cb: (id: number) => void) {
   const h = (e: Event) => cb((e as CustomEvent<number>).detail);

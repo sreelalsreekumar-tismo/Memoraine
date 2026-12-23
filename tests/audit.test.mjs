@@ -183,7 +183,7 @@ test('the feed size cap keeps the events nearest to today', () => {
 // ---- main process ----
 test('the app database waits for a busy file, links never open inside the app window, and auto-start is read back with its arguments', () => {
   const m = src('electron/main.cjs');
-  assert.match(m, /PRAGMA busy_timeout/);
+  assert.match(src('electron/store.cjs'), /PRAGMA busy_timeout/); assert.match(src('electron/datafolder.cjs'), /PRAGMA busy_timeout/);
   assert.match(m, /setWindowOpenHandler/); assert.match(m, /will-navigate/);
   assert.equal((m.match(/getLoginItemSettings\(\)/g) || []).length, 0);
 });
@@ -215,7 +215,8 @@ test('the Start with Windows switch removes the old start-up entry, so turning i
 test('a fresh install turns Start with Windows on once; an existing install (it already has a database) is left as it was', () => {
   const m = src('electron/main.cjs');
   assert.match(m, /firstRun = !fs\.existsSync\(file\);\n/);
-  assert.ok(m.indexOf('firstRun = !fs.existsSync(file)') < m.indexOf("new DatabaseSync(file)"), 'decided before the database is created');
+  assert.ok(m.indexOf('firstRun = !fs.existsSync(file)') < m.indexOf('store.open(where)'), 'decided before the database is created');
+  assert.match(m, /if \(where\.shared\) firstRun = false/); // a shared folder that has not synced yet is not a fresh install
   assert.match(m, /if \(firstRun && app\.isPackaged\) \{ try \{ setAutostart\(true\)/);
   assert.equal((m.match(/setAutostart\(true\)/g) || []).length, 1); // nothing else ever forces it back on
 });

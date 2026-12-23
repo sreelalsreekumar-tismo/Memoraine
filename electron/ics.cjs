@@ -1,7 +1,7 @@
 // Read-only subscription to an iCal (.ics) feed, e.g. Google Calendar's "secret address in iCal format".
 // Events are expanded (repeats included) for a rolling window and stored in the events table with ext='ics',
 // so the calendar, the Today panel and the reminders work on them with no extra code.
-const fs = require('fs');
+const fs = require('fs'), crypto = require('crypto');
 const { pad, isoMinute: localIso } = require('./dates.cjs');
 const COLOR = '#6f8fbf';
 const DAY = 86400000;
@@ -139,18 +139,38 @@ function expand(events, from, to) {
 const rowMs = start => new Date(start.length === 10 ? start + 'T00:00:00' : start).getTime(); // a date alone is local midnight, like a timed row
 
 /* ---------- sync ---------- */
-function create({ file, getDb, onChange }) {
+/** A short name for a calendar address (the address itself is secret and must not be written into the shared database). */
+const feedId = url => crypto.createHash('sha256').update(url).digest('hex').slice(0, 16);
+/** `use(fn)` runs fn with the open database; `quiet()` is false while another device is working with the same data. */
+function create({ file, getDb, use = fn => fn(getDb()), quiet = () => true, onChange }) {
   const EMPTY = { url: '', last: '', count: 0, error: '' };
-  let state = { ...EMPTY, reminder: 10 }, timer = null, running = null, gen = 0, signature = ''; // gen changes whenever the feed is replaced or removed, so an older fetch can tell it is out of date
+  let state = { ...EMPTY, reminder: 10 }, timer = null, running = null, gen = 0, dropped = []; // gen changes whenever the feed is replaced or removed, so an older fetch can tell it is out of date; dropped: calendars replaced by the current one
   try { state = { ...state, ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; } catch { /* first run */ }
   const save = () => fs.writeFileSync(file(), JSON.stringify(state));
   const status = () => ({ connected: !!state.url, last: state.last, count: state.count, error: state.error, reminder: state.reminder });
 
-  function sync() {
-    if (!state.url) return Promise.resolve(status());
-    return running ??= doSync().finally(() => { running = null; });
+  /** Put the rows in place of the ones this calendar had before. Writes nothing when they are the same: in a synced folder every write can collide with another device's. */
+  function store(db, rows) {
+    const feed = feedId(state.url), old = ['', ...dropped]; // '' = saved before calendars had a name
+    const key = r => JSON.stringify([r.start, r.end, r.title, r.all_day]), marks = old.map(() => '?').join(',');
+    const have = db.prepare("SELECT title,start,end,all_day FROM events WHERE ext='ics' AND feed=?").all(feed);
+    const stale = db.prepare(`SELECT COUNT(*) AS n FROM events WHERE ext='ics' AND feed IN (${marks})`).get(...old).n;
+    if (!stale && JSON.stringify(have.map(key).sort()) === JSON.stringify(rows.map(key).sort())) return false;
+    db.exec('BEGIN');
+    try {
+      db.prepare(`DELETE FROM events WHERE ext='ics' AND feed IN (?,${marks})`).run(feed, ...old);
+      const ins = db.prepare("INSERT INTO events(title,start,end,all_day,color,reminder,repeat,ext,feed) VALUES(?,?,?,?,?,?,'','ics',?)");
+      for (const r of rows) ins.run(r.title, r.start, r.end, r.all_day, COLOR, state.reminder, feed);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    return true;
   }
-  async function doSync() {
+  /** background: started by the timer, not by the user; it waits while another device has the data open. */
+  function sync(background = false) {
+    if (!state.url || (background && !quiet())) return Promise.resolve(status());
+    return running ??= doSync(background).finally(() => { running = null; });
+  }
+  async function doSync(background) {
     const mine = gen;
     try {
       const res = await fetch(state.url.replace(/^webcal:/i, 'https:'), { signal: AbortSignal.timeout(20000) });
@@ -159,15 +179,8 @@ function create({ file, getDb, onChange }) {
       if (!text.includes('BEGIN:VCALENDAR')) throw new Error('That address is not an iCal calendar feed');
       if (mine !== gen) return status(); // the feed was replaced or removed while we were fetching: drop this result
       const now = Date.now(), rows = expand(parseIcs(text), now - 31 * DAY, now + 400 * DAY).sort((a, b) => Math.abs(rowMs(a.start) - now) - Math.abs(rowMs(b.start) - now)).slice(0, 5000).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)); // if the feed is huge keep what is nearest to today, then back in date order
-      const db = getDb();
-      db.exec('BEGIN');
-      try {
-        db.prepare("DELETE FROM events WHERE ext='ics'").run();
-        const ins = db.prepare("INSERT INTO events(title,start,end,all_day,color,reminder,repeat,ext) VALUES(?,?,?,?,?,?,'','ics')");
-        for (const r of rows) ins.run(r.title, r.start, r.end, r.all_day, COLOR, state.reminder);
-        db.exec('COMMIT');
-      } catch (e) { db.exec('ROLLBACK'); throw e; }
-      const changed = JSON.stringify(rows) !== signature; signature = JSON.stringify(rows);
+      if (background && !quiet()) return status(); // another device opened the data while we were fetching
+      const changed = use(db => store(db, rows)); dropped = [];
       state.last = new Date().toISOString(); state.count = rows.length; state.error = ''; save();
       if (changed) onChange(); // do not make the app reload every 15 minutes for an identical calendar
     } catch (e) {
@@ -182,23 +195,23 @@ function create({ file, getDb, onChange }) {
       url = String(url || '').trim();
       if (!/^(https?|webcal):\/\//i.test(url)) return { ...status(), error: 'Paste the full address, starting with https://' };
       gen++; if (running) await running; // let an older fetch finish (its result is dropped) so the new address really gets fetched
-      const prev = { ...state }; state = { ...EMPTY, url, reminder: prev.reminder }; signature = '';
+      const prev = { ...state }; state = { ...EMPTY, url, reminder: prev.reminder }; dropped = prev.url && prev.url !== url ? [feedId(prev.url)] : [];
       const s = await sync();
-      if (s.error) { gen++; state = prev; save(); return { ...status(), error: s.error }; } // keep the previous setup if the new one fails
+      if (s.error) { gen++; state = prev; dropped = []; save(); return { ...status(), error: s.error }; } // keep the previous setup if the new one fails
       return s;
     },
     /** How many minutes before a Google event the pop-up appears. Applies to events already synced and to future syncs. */
     setReminder(min) {
       if (![-1, 0, 5, 10, 15, 30].includes(min)) return status(); // -1 = no pop-up
       state.reminder = min; save();
-      getDb().prepare("UPDATE events SET reminder=? WHERE ext='ics'").run(min);
+      use(db => db.prepare("UPDATE events SET reminder=? WHERE ext='ics' AND feed IN (?,'')").run(min, feedId(state.url)));
       return status();
     },
     remove() {
-      gen++; state = { ...EMPTY, reminder: state.reminder }; signature = ''; save();
-      getDb().prepare("DELETE FROM events WHERE ext='ics'").run(); onChange(); return status();
+      use(db => db.prepare("DELETE FROM events WHERE ext='ics' AND feed IN (?,'')").run(feedId(state.url)));
+      gen++; state = { ...EMPTY, reminder: state.reminder }; save(); onChange(); return status();
     },
-    start() { if (!timer) { setTimeout(sync, 5000); timer = setInterval(sync, 15 * 60000); } }, // first sync after startup has settled
+    start() { if (!timer) { setTimeout(() => sync(true), 5000); timer = setInterval(() => sync(true), 15 * 60000); } }, // first sync after startup has settled
   };
 }
 module.exports = { create, parseIcs, expand };

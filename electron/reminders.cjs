@@ -87,11 +87,11 @@ function snoozeAt(choice, now, dayTime = '09:00') {
   const mins = Number(choice); return now.getTime() + ([5, 10, 30, 60].includes(mins) ? mins : 10) * 60000;
 }
 
-/** `taskLead` is a function so a change in Settings applies at once. */
-function start(db, notify, taskLead = () => 10, dayTime = () => '09:00') {
+/** `use(fn)` runs fn with the open database (and returns nothing while there is none). `taskLead` is a function so a change in Settings applies at once. */
+function start(use, notify, taskLead = () => 10, dayTime = () => '09:00') {
   const fired = new Set();
   const tick = () => {
-    try { for (const n of check(db(), new Date(), fired, taskLead(), dayTime())) notify(n); }
+    try { for (const n of use(db => check(db, new Date(), fired, taskLead(), dayTime())) || []) notify(n); }
     catch (err) { console.error('reminder tick failed', err); }
   };
   tick();
