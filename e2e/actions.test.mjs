@@ -509,3 +509,28 @@ test('Page extras: a cover can be chosen and removed, tags are added and found f
   await a.click('.tpl-row button', 'Delete'); await a.sleep(300);
   assert.equal((await a.sql('SELECT COUNT(*) n FROM templates'))[0].n, 0);
 });
+
+test('Editor extras: :emoji: shortcodes, @today dates that open the Calendar, and callout boxes from the / menu', async () => {
+  await reset(); await go('Home'); await a.key('n', { ctrl: true }); await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
+  const pm = () => a.ev(`document.querySelector('.ProseMirror').innerText`);
+  for (const piece of ['Great ', ':tada:', ' and :nosuchname:', ' here']) { await typeInEditor(piece); await a.sleep(80); } // typed in pieces, like a person does
+  await a.sleep(200);
+  assert.ok((await pm()).includes('Great 🎉 and :nosuchname: here'), await pm());
+  await typeInEditor(' @today '); await a.sleep(250);
+  assert.equal(await a.ev(`document.querySelectorAll('.ProseMirror .date-mention').length`), 1);
+  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  assert.equal(await a.ev(`document.querySelector('.ProseMirror .date-mention').getAttribute('data-date')`), today);
+  // callout from the slash menu
+  await a.ev(`(() => { const e = document.querySelector('.ProseMirror'); e.focus(); document.execCommand('insertParagraph'); })()`); await a.sleep(150);
+  await typeInEditor('/warning'); await a.until(`document.querySelector('.slash .opt')`, 'the slash menu');
+  assert.ok((await a.ev(`document.querySelector('.slash').innerText`)).includes('Warning callout'));
+  await a.ev(`document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`); await a.sleep(250);
+  await typeInEditor('Careful with this'); await a.sleep(1300);
+  assert.equal(await a.ev(`document.querySelector('.ProseMirror div[data-callout="warning"]')?.textContent`), 'Careful with this');
+  const saved = (await a.sql("SELECT content,text FROM pages WHERE COALESCE(kind,'')=''"))[0];
+  assert.ok(saved.content.includes('data-callout="warning"') && saved.content.includes('data-date="' + today + '"') && saved.content.includes('🎉'));
+  assert.ok(saved.text.includes('Careful with this') && saved.text.includes(String(d.getFullYear())), 'the date is part of the searchable text');
+  // clicking the date opens that day in the Calendar
+  await a.ev(`(() => { const el = document.querySelector('.ProseMirror .date-mention'); const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5, view: window }; el.dispatchEvent(new MouseEvent('mousedown', o)); el.dispatchEvent(new MouseEvent('mouseup', o)); el.dispatchEvent(new MouseEvent('click', o)); })()`);
+  await a.until(`document.querySelector('.cal, .calendar, .cell')`, 'the Calendar opens');
+});
