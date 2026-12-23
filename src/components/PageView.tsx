@@ -8,6 +8,7 @@ import { Plugin, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { findUrls, urlAt } from '../links';
 import LinkDialog from './LinkDialog';
+import History from './History';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import { moveBlock } from '../moveBlock';
 import TaskList from '@tiptap/extension-task-list';
@@ -99,6 +100,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const [picker, setPicker] = useState(false);
   const [strip, setStrip] = useState<{ ev: Ev[]; tasks: Task[] }>({ ev: [], tasks: [] }); // a daily note shows that day's schedule
   const [confirmDel, setConfirmDel] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [linkDlg, setLinkDlg] = useState<{ text: string; href: string; editing: boolean; from: number; to: number } | null>(null);
   const day = page?.kind === 'daily' ? page.day ?? null : null; // set when this page is a daily note
   const [, tick] = useState(0); // re-render when the cursor moves, so the table toolbar can appear
@@ -228,6 +230,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
     };
     window.addEventListener('memoraine:addlink', open); return () => window.removeEventListener('memoraine:addlink', open);
   }, [editor]);
+  useEffect(() => { const open = () => setShowHistory(true); window.addEventListener('memoraine:history', open); return () => window.removeEventListener('memoraine:history', open); }, []);
   useEffect(() => { // show the pointing hand over links only while Ctrl is held
     const set = (e: KeyboardEvent) => document.body.classList.toggle('mod-down', e.ctrlKey || e.metaKey), off = () => document.body.classList.remove('mod-down');
     window.addEventListener('keydown', set); window.addEventListener('keyup', set); window.addEventListener('blur', off);
@@ -325,6 +328,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
         {!day && <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>
           <Icon name="star" size={15} />{me?.favorite ? 'Favorited' : 'Favorite'}</button>}
         {actionItems.length > 0 && <button className="btn ghost accent" onClick={() => setShowActions(true)}><Icon name="tasks" size={15} />Action items to Tasks ({actionItems.length})</button>}
+        <button className="btn ghost" onClick={() => setShowHistory(true)} title="Older copies of this page"><Icon name="clock" size={15} />History</button>
         <button className="btn ghost" onClick={exportMd}><Icon name="download" size={15} />Export</button>
         {day ? <button className="btn ghost danger" onClick={() => setConfirmDel(true)}><Icon name="trash" size={15} />Delete note</button>
           : <button className="btn ghost danger" onClick={async () => { await trashPage(id); await reload(); setView({ kind: 'home' }); notify('Moved to Trash', async () => { await restorePage(id); await reload(); setView({ kind: 'page', id }); }); }}><Icon name="trash" size={15} />Trash</button>}
@@ -395,6 +399,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
           {b.icon ? <span className="emoji">{b.icon}</span> : <Icon name="file" />}{b.title || 'Untitled'}</div>)}
       </div>}
       {showActions && <ActionItemsDialog items={actionItems} onClose={() => setShowActions(false)} onCreate={createTasks} />}
+      {showHistory && <History pageId={id} close={() => setShowHistory(false)} onRestored={reload} />}
       {linkDlg && <LinkDialog text={linkDlg.text} href={linkDlg.href} editing={linkDlg.editing} onSave={saveLink} onRemove={removeLink} onCancel={() => { setLinkDlg(null); editor?.commands.focus(); }} />}
       {confirmDel && <Confirm title="Delete this daily note?" message={`The note for ${dayLabel(day!)} will be removed for good.`} confirmLabel="Delete" onCancel={() => setConfirmDel(false)}
         onConfirm={async () => { clearTimeout(timer.current); timer.current = null; await db.run('DELETE FROM pages WHERE id=?', [id]); setView({ kind: 'calendar', day: day! }); }} />}

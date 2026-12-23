@@ -45,6 +45,8 @@ tool('move_blocks', 'Move one or more blocks (cut, not copied) into a toggle or 
   { id: pageId, blocks: z.array(blockId).min(1), to: blockId.describe('The block to move them into or next to'), where: z.enum(['inside', 'before', 'after']).optional(), position: z.enum(['start', 'end']).optional() }, a => t.moveBlocks(a.id, a.blocks, a.to, a));
 tool('delete_block', 'Remove one block from a page. Returns undo_html: pass it to insert_blocks with format "html" to put it back. expect (optional) is text the block must contain, as a safety check.',
   { id: pageId, block: blockId, expect: z.string().optional() }, a => t.deleteBlock(a.id, a.block, a.expect));
+tool('list_page_versions', 'List older copies of a page (made automatically, and before every change Claude makes). Use restore_page_version to bring one back.', { id: pageId }, a => t.listPageVersions(a.id));
+tool('restore_page_version', 'Bring an older copy of a page back. The current text is kept as a version first, so this can be undone too.', { id: pageId, version: z.number().int().describe('Version id from list_page_versions') }, a => t.restorePageVersion(a.id, a.version));
 tool('update_page', 'Rename a page, change its icon, favorite it, file it in a section (section name, or null for none), or move it under another page (parent_id, or null for top level).',
   { id: pageId, title: z.string().optional(), icon: z.string().optional(), favorite: z.boolean().optional(), section: z.string().nullable().optional(), parent_id: z.number().int().nullable().optional() }, a => t.updatePage(a.id, a));
 tool('trash_page', 'Move a page (and its subpages) to the Trash. Nothing is lost: it can be restored for 30 days.', { id: pageId }, a => t.trashPage(a.id));

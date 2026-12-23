@@ -31,6 +31,21 @@ function migrate(db) {
   // when a page was moved to the Trash, so it can be removed after 30 days. Pages already there start their 30 days now.
   addColumn('pages', 'trashed_at TEXT');
   db.exec('UPDATE pages SET trashed_at=CURRENT_TIMESTAMP WHERE trashed>0 AND trashed_at IS NULL');
+  // page history: the content a page had before an editing burst (at most one snapshot per 10 minutes, 50 kept). Claude's edits always snapshot first (source 'claude').
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS page_versions(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, title TEXT DEFAULT '', content TEXT DEFAULT '',
+      source TEXT DEFAULT 'edit', saved_at TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE INDEX IF NOT EXISTS page_versions_page ON page_versions(page_id, id);
+    CREATE TRIGGER IF NOT EXISTS pages_history BEFORE UPDATE OF content ON pages
+    WHEN OLD.content IS NOT NEW.content AND length(COALESCE(OLD.content,''))>0
+      AND NOT EXISTS (SELECT 1 FROM page_versions WHERE page_id=OLD.id AND created_at > datetime('now','-10 minutes'))
+    BEGIN
+      INSERT INTO page_versions(page_id,title,content,source,saved_at) VALUES(OLD.id,OLD.title,OLD.content,'edit',OLD.updated_at);
+      DELETE FROM page_versions WHERE page_id=OLD.id AND id NOT IN (SELECT id FROM page_versions WHERE page_id=OLD.id ORDER BY id DESC LIMIT 50);
+    END;
+    CREATE TRIGGER IF NOT EXISTS pages_history_gone AFTER DELETE ON pages BEGIN DELETE FROM page_versions WHERE page_id=OLD.id; END;
+  `);
 }
 
 /** Permanently remove pages that have been in the Trash for more than `days` days, with their subpages. Returns how many pages were removed. */

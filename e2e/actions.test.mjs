@@ -360,3 +360,21 @@ test('Drag handle: level with the first line of every kind of block, and it show
     }
   }
 });
+
+test('History: older copies are listed, previewed and restored from the page, and Claude\'s edits are marked', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content,text) VALUES('Hist','<p>first draft</p>','first draft')"); await refresh(); await go('Home'); await openPage('Hist');
+  await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
+  await a.run("UPDATE pages SET content='<p>second draft</p>', text='second draft' WHERE title='Hist'"); // an edit: the first draft is kept
+  await a.run("INSERT INTO page_versions(page_id,title,content,source,saved_at) SELECT id,title,content,'claude',updated_at FROM pages WHERE title='Hist'"); // and one made before a Claude change
+  await a.click('button', 'History'); await a.until(`document.querySelector('.history .hist-row')`, 'the history list');
+  const rows = await a.ev(`[...document.querySelectorAll('.hist-row')].map(r => r.textContent)`);
+  assert.equal(rows.length, 2); assert.ok(rows[0].includes('Before Claude’s change')); assert.ok(rows[1].includes('Earlier copy'));
+  assert.ok((await a.ev(`document.querySelector('.hist-view').textContent`)).includes('second draft'));
+  await a.ev(`document.querySelectorAll('.hist-row')[1].click()`); await a.sleep(150);
+  assert.ok((await a.ev(`document.querySelector('.hist-view').textContent`)).includes('first draft'));
+  await a.click('.history button', 'Restore this copy'); await a.sleep(800);
+  assert.equal(await a.ev(`!!document.querySelector('.history')`), false);
+  assert.ok((await a.ev(`document.querySelector('.ProseMirror').innerText`)).includes('first draft'), 'the editor shows the restored text');
+  assert.equal((await a.sql("SELECT content FROM pages WHERE title='Hist'"))[0].content, '<p>first draft</p>');
+  assert.equal((await a.sql("SELECT COUNT(*) n FROM page_versions WHERE source='before restore'"))[0].n, 1);
+});

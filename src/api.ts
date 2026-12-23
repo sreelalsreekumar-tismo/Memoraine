@@ -124,3 +124,15 @@ export async function toggleTask(t: Task) {
     if (t.repeat && t.due) await queueNext(t);
   } else await db.run("UPDATE tasks SET status='todo' WHERE id=?", [t.id]);
 }
+
+export type Version = { id: number; source: string; saved_at: string | null; created_at: string; content: string };
+/** Older copies of a page, newest first. */
+export const listVersions = (pageId: number) => db.all('SELECT id,source,saved_at,created_at,content FROM page_versions WHERE page_id=? ORDER BY id DESC', [pageId]) as Promise<Version[]>;
+/** Put an older copy back. The current text is kept as a version first, so a restore can itself be undone. */
+export async function restoreVersion(pageId: number, versionId: number) {
+  const v = (await db.all('SELECT content FROM page_versions WHERE id=? AND page_id=?', [versionId, pageId]))[0]; if (!v) return false;
+  const cur = (await db.all('SELECT title,content,updated_at FROM pages WHERE id=?', [pageId]))[0]; if (!cur) return false;
+  if (cur.content) await db.run("INSERT INTO page_versions(page_id,title,content,source,saved_at) VALUES(?,?,?,'before restore',?)", [pageId, cur.title, cur.content, cur.updated_at]);
+  await db.run("UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", [v.content, v.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), pageId]);
+  return true;
+}

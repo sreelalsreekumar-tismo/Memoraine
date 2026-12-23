@@ -495,3 +495,12 @@ body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointe
 .ProseMirror ul[data-type=taskList] input{margin-top:calc(1.275em - 9.5px)}
 /* The editor reaches 48px further left, so hovering the margin in front of a line (where the handle sits) keeps the handle showing */
 .ProseMirror{padding-left:48px;margin-left:-48px}
+
+/* Page history */
+.modal.form.history{width:720px;max-width:92vw}
+.hist{display:grid;grid-template-columns:210px 1fr;gap:12px;min-height:260px}
+.hist-list{display:flex;flex-direction:column;gap:4px;max-height:360px;overflow:auto}
+.hist-row{padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font-size:13px;border:1px solid transparent}
+.hist-row span{color:var(--muted);font-size:12px}.hist-row:hover{background:var(--hover)}.hist-row.sel{background:var(--accent-soft);border-color:var(--accent)}
+.hist-row.claude span{color:var(--accent)}
+.hist-view{margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;max-height:360px;overflow:auto;white-space:pre-wrap;font:14px/1.6 var(--sans);color:var(--fg)}
