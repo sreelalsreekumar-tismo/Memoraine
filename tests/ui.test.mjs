@@ -76,7 +76,7 @@ test('the "Moved to Trash" toast follows the theme (surface, text, border) inste
 test('Tasks opens on the Today tab, and adding a task jumps to the tab that shows it', () => {
   const t = readFileSync('src/components/Tasks.tsx', 'utf8');
   assert.match(t, /useState<'all' \| 'today' \| 'upcoming' \| 'done'>\('today'\)/);
-  assert.match(t, /const where = !due \? 'all' : due <= today \? 'today' : 'upcoming';/);
+  assert.match(t, /const where = !d \? 'all' : d <= today \? 'today' : 'upcoming';/);
 });
 
 test('spell-check is off everywhere (no red underlines in notes, titles or quick capture)', () => {
