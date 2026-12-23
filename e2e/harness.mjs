@@ -38,6 +38,13 @@ export async function launch() {
   const api = {
     ev, until, sleep, dir, send, port,
     /** Every debugging target (pages, including pop-up windows). */
+    /** Run JS inside another window (a pop-up) whose address matches `pattern`. */
+    evalIn: async (pattern, expr) => {
+      const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x => pattern.test(x.url)); if (!t) throw new Error('no window matches ' + pattern);
+      const sock = new WebSocket(t.webSocketDebuggerUrl); await new Promise((res, rej) => { sock.onopen = res; sock.onerror = rej; });
+      const out = await new Promise(res => { sock.onmessage = m => res(JSON.parse(m.data)); sock.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: expr, awaitPromise: true, returnByValue: true } })); });
+      sock.close(); return out.result?.result?.value;
+    },
     targets: async () => (await fetch(`http://127.0.0.1:${port}/json`)).json(),
     /** Pretend the computer is in light or dark mode. */
     emulateScheme: v => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] }),
