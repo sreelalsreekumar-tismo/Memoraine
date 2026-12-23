@@ -474,3 +474,38 @@ test('Morning brief: shows once a day from the chosen time with the day\'s count
   await a.ev(`window.native.settings.set({ briefTime: ${JSON.stringify(usable)} })`); await a.sleep(1500);
   assert.equal((await a.targets()).filter(t => /toast\.html/.test(t.url) && /title=Good/.test(t.url)).length, urls, 'not shown a second time');
 });
+
+test('Page extras: a cover can be chosen and removed, tags are added and found from Home and Search, and a page can be saved as a template and used', async () => {
+  await reset(); await a.run("INSERT INTO pages(title,content,icon) VALUES('Plan','<p>body text</p>','🚀')"); await refresh(); await go('Home'); await openPage('Plan');
+  await a.until(`document.querySelector('.ProseMirror')`, 'the editor');
+  // cover
+  await a.click('.cover-add'); await a.until(`document.querySelector('.cover-pop')`, 'the cover choices');
+  await a.ev(`document.querySelector('.cover-grid button[aria-label="Cover ocean"]').click()`); await a.sleep(300);
+  assert.equal((await a.sql("SELECT cover FROM pages WHERE title='Plan'"))[0].cover, 'grad:ocean'); assert.ok(await a.ev(`!!document.querySelector('.cover')`));
+  assert.ok((await a.ev(`getComputedStyle(document.querySelector('.cover')).backgroundImage`)).includes('gradient'));
+  await a.click('.cover-btns button', 'Remove'); await a.sleep(300);
+  assert.equal((await a.sql("SELECT cover FROM pages WHERE title='Plan'"))[0].cover, ''); assert.equal(await a.ev(`!!document.querySelector('.cover')`), false);
+  // tags
+  await a.type('.taginput', '#Project'); await a.ev(`document.querySelector('.taginput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`); await a.sleep(250);
+  await a.type('.taginput', 'urgent, '); await a.sleep(250);
+  assert.equal((await a.sql("SELECT tags FROM pages WHERE title='Plan'"))[0].tags, ',project,urgent,');
+  assert.deepEqual(await a.ev(`[...document.querySelectorAll('.tagbar .tagchip')].map(c => c.textContent.replace('×', ''))`), ['#project', '#urgent']);
+  await a.click('.tagchip button[aria-label="Remove tag urgent"]'); await a.sleep(250);
+  assert.equal((await a.sql("SELECT tags FROM pages WHERE title='Plan'"))[0].tags, ',project,');
+  await go('Home'); await a.until(`document.querySelector('.tagcloud .tagchip')`, 'the tag on Home');
+  await a.click('.tagcloud .tagchip'); await a.until(`document.querySelector('.modal input.q')`, 'search opened');
+  assert.equal(await a.ev(`document.querySelector('.modal input.q').value`), '#project'); await a.sleep(400);
+  assert.ok((await a.ev(`document.querySelector('.modal').innerText`)).includes('Plan'));
+  await a.key('Escape'); await a.sleep(200);
+  // template: save, then start a new page from it
+  await openPage('Plan'); await a.click('button', 'Save as template'); await a.sleep(400);
+  const t = (await a.sql('SELECT name,icon,content FROM templates'))[0]; assert.equal(t.name, 'Plan'); assert.equal(t.icon, '🚀'); assert.ok(t.content.includes('body text'));
+  await go('Home'); await a.click('.quick button', 'From template'); await a.until(`document.querySelector('.tpl')`, 'the template list');
+  const names = await a.ev(`[...document.querySelectorAll('.tpl-row b')].map(b => b.textContent)`); assert.deepEqual(names, ['Plan', 'Weekly review', 'Project plan', 'Bug report']);
+  await a.ev(`document.querySelectorAll('.tpl-row')[2].click()`); await a.sleep(800);
+  const made = (await a.sql("SELECT title,content FROM pages WHERE title='Project plan'"))[0]; assert.ok(made.content.includes('Milestones'));
+  assert.ok((await a.ev(`document.querySelector('.ProseMirror').innerText`)).includes('Milestones'));
+  await go('Home'); await a.click('.quick button', 'From template'); await a.until(`document.querySelector('.tpl')`, 'the template list');
+  await a.click('.tpl-row button', 'Delete'); await a.sleep(300);
+  assert.equal((await a.sql('SELECT COUNT(*) n FROM templates'))[0].n, 0);
+});

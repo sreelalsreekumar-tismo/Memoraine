@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { db, WRITTEN, Page, Task, dayLabel } from '../api';
+import { tagLike } from '../tags';
 import type { View } from '../App';
 import { Icon } from './Icons';
 
 export type Action = { label: string; keys?: string; run: () => void };
 type Hit = { kind: 'page'; page: Page } | { kind: 'task'; task: Task } | { kind: 'action'; action: Action };
 
-export default function Search({ close, open, actions }: { close: () => void; open: (v: View) => void; actions: Action[] }) {
-  const [q, setQ] = useState('');
+export default function Search({ close, open, actions, initial = '' }: { close: () => void; open: (v: View) => void; actions: Action[]; initial?: string }) {
+  const [q, setQ] = useState(initial);
   const [hits, setHits] = useState<Hit[]>([]);
   const [sel, setSel] = useState(0);
   const ref = useRef<HTMLInputElement>(null);
@@ -19,6 +20,10 @@ export default function Search({ close, open, actions }: { close: () => void; op
     // a leading > lists only actions; otherwise an action shows up below the results when what you typed matches its name
     const acts = actions.filter(a => cmd ? a.label.toLowerCase().includes(needle) : needle.length >= 2 && a.label.toLowerCase().includes(needle)).map(action => ({ kind: 'action', action }) as Hit);
     if (cmd) { setHits(acts); setSel(0); return; }
+    if (/^#\S/.test(q)) { // #tag lists the pages with that tag
+      db.all("SELECT id,title,icon,kind,day,tags,'' AS text FROM pages WHERE trashed=0 AND COALESCE(kind,'')='' AND tags LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT 30", [tagLike(q.slice(1))]).then(p => { if (live) { setHits((p as Page[]).map(page => ({ kind: 'page', page }) as Hit)); setSel(0); } });
+      return () => { live = false; };
+    }
     (async () => {
       const pages = await db.all("SELECT id,title,icon,kind,day,substr(text,1,100) AS text FROM pages WHERE trashed=0 AND (title LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\') AND (COALESCE(kind,'')!='daily' OR " + WRITTEN + ") ORDER BY updated_at DESC LIMIT 12", [like, like]) as Page[];
       // tasks only show once you type something (an empty box lists recent pages)
