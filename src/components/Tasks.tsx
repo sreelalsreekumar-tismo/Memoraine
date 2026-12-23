@@ -3,13 +3,13 @@ import { db, Task, iso, toggleTask, onData, queueNext } from '../api';
 import { Icon } from './Icons';
 import { DatePicker, Select, timeOptions } from './Pickers';
 import { parseQuickTask } from '../nlp';
+import RepeatPicker, { repeatLabel } from './RepeatPicker';
 
 const timeLabel = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 const PRI = ['None', 'Low', 'Medium', 'High'];
 const COLS = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
 const TABS = [['all', 'All'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['done', 'Done']] as const;
 const PRI_OPTS = [{ value: 0, label: 'No priority' }, { value: 1, label: 'Low priority' }, { value: 2, label: 'Medium priority' }, { value: 3, label: 'High priority' }];
-const REPEAT_OPTS = [{ value: '', label: 'No repeat' }, { value: 'daily', label: 'Every day' }, { value: 'weekly', label: 'Every week' }, { value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Every year' }];
 const STATUS_OPTS = COLS.map(([value, label]) => ({ value, label }));
 
 /** Wrap the matching part of text in <mark>. */
@@ -43,7 +43,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
   const clash = !!((due && quick.due) || (time && quick.time) || (pri && quick.priority) || (rep && quick.repeat));
   const plan = { title: (clash ? title.trim() : quick.title) || title.trim(), due: due || quick.due, time: time || quick.time, pri: pri || quick.priority, rep: rep || quick.repeat };
   const heard = [plan.due && !due ? new Date(plan.due + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + (plan.time && !time ? ' ' + timeLabel(plan.time) : '') : '',
-    pri ? '' : quick.priority ? PRI[quick.priority] + ' priority' : '', rep ? '' : quick.repeat ? 'Repeats ' + quick.repeat : ''].filter(Boolean);
+    pri ? '' : quick.priority ? PRI[quick.priority] + ' priority' : '', rep ? '' : quick.repeat ? 'Repeats ' + repeatLabel(quick.repeat) : ''].filter(Boolean);
   async function add() {
     if (!title.trim()) return;
     const { due: d, time: tm, pri: pr, rep: rp } = plan;
@@ -76,7 +76,8 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
           <span className={t.status === 'done' ? 'done' : ''}>{hl(t.title, q)}</span>
           {t.notes && <small className="tnotes">{q && !t.title.toLowerCase().includes(q) && t.notes.toLowerCase().includes(q) ? hl(t.notes.split('\n').find(l => l.toLowerCase().includes(q)) ?? '', q) : t.notes.split('\n')[0]}</small>}
         </span>
-        {t.repeat && <span className="tag"><Icon name="repeat" size={12} />{t.repeat}</span>}
+        {t.repeat && <span className="tag"><Icon name="repeat" size={12} />{repeatLabel(t.repeat)}</span>}
+        {late && t.repeat && <button className="skip-btn" title="Skip this missed one. The next one stays on your list." onClick={async e => { e.stopPropagation(); await queueNext(t); await db.run('DELETE FROM tasks WHERE id=?', [t.id]); }}>Skip</button>}
         {t.priority > 0 && <span className={'tag p' + t.priority}>{PRI[t.priority]}</span>}
         {d && <span className={'tag' + (late ? ' late' : d === today ? ' today' : '')}>{d === today ? 'Today' : d}{t.due!.length > 10 && ` · ${t.due!.slice(11, 16)}`}</span>}
         <button className="x" title="Delete" onClick={async e => { e.stopPropagation(); await db.run('DELETE FROM tasks WHERE id=?', [t.id]); }}><Icon name="x" size={15} /></button>
@@ -92,7 +93,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
         <DatePicker value={due} onChange={d => { setDue(d); if (!d) setTime(''); }} placeholder="Due date" />
         <Select value={time} options={timeOptions(time || undefined, true)} onChange={setTime} disabled={!due} placeholder="Time" className="w120" />
         <Select value={pri} options={PRI_OPTS} onChange={setPri} className="w150" />
-        <Select value={rep} options={REPEAT_OPTS} onChange={setRep} className="w140" />
+        <RepeatPicker value={rep} onChange={setRep} className="w150" />
         <button className="btn primary" onClick={add}><Icon name="plus" size={15} />Add</button>
       </div>
       {heard.length > 0 && title.trim() && <div className="heard muted small" aria-live="polite">Understood: {heard.map(h => <span key={h} className="chip">{h}</span>)}<span> · the boxes above override this</span></div>}
@@ -151,7 +152,7 @@ function TaskEditor({ task, close }: { task: Task; close: () => void }) {
         <div className="frow"><span>Due date</span><DatePicker value={date} onChange={setDate} /></div>
         <div className="frow"><span>Time</span><Select value={time} options={timeOptions(time || undefined, true)} onChange={setTime} disabled={!date} placeholder="No time" /></div>
         <div className="frow"><span>Priority</span><Select value={t.priority} options={PRI_OPTS} onChange={v => setT({ ...t, priority: v })} /></div>
-        <div className="frow"><span>Repeat</span><Select value={t.repeat} options={REPEAT_OPTS} onChange={v => setT({ ...t, repeat: v })} /></div>
+        <div className="frow"><span>Repeat</span><RepeatPicker value={t.repeat} onChange={v => setT({ ...t, repeat: v })} /></div>
         <div className="frow"><span>Status</span><Select value={t.status} options={STATUS_OPTS} onChange={v => setT({ ...t, status: v })} /></div>
         <div className="addrow">
           <button className="btn danger" onClick={async () => { await db.run('DELETE FROM tasks WHERE id=?', [t.id]); close(); }}>Delete</button>

@@ -578,3 +578,23 @@ test('Review fixes: / menu synonyms, Esc closes the cover popover, Ctrl+Shift+T 
   await key(); await a.sleep(700); await key(); await a.sleep(700);
   assert.equal((await a.sql("SELECT COUNT(*) n FROM tasks WHERE title LIKE '%dentist%'"))[0].n, 1);
 });
+
+test('Repeat on chosen days, and a missed daily task: next days appear, and Skip removes just the missed one', async () => {
+  await reset();
+  await a.run("INSERT INTO tasks(title,due,repeat) VALUES('Stretch',?, 'daily')", [day(-2)]);
+  await a.ev(`window.native.settings.set({})`); // wakes the background check that carries a repeating series forward
+  await a.until(`true`, 'x'); await a.sleep(1200); await refresh();
+  assert.deepEqual((await a.sql('SELECT due FROM tasks ORDER BY due')).map(r => r.due), [day(-2), day(-1), day(0)]);
+  await go('Tasks'); await tab('All');
+  await a.until(`document.querySelectorAll('.skip-btn').length === 2`, 'a Skip button on each missed one');
+  await a.ev(`document.querySelector('.skip-btn').click()`); await a.sleep(500);
+  assert.deepEqual((await a.sql('SELECT due FROM tasks ORDER BY due')).map(r => r.due), [day(-1), day(0)]);
+  // pick days in the editor
+  await a.ev(`[...document.querySelectorAll('.task')].find(t => t.innerText.includes('Stretch')).click()`); await a.until(`document.querySelector('.modal.form')`, 'editor');
+  await pick('Every day', 'Choose days…', '.modal');
+  await a.until(`document.querySelector('.daychips')`, 'day chips');
+  await a.ev(`[...document.querySelectorAll('.daychips button')].forEach(b => { if (['Wed'].includes(b.textContent) ) b.click(); })`); await a.sleep(150); // Mon Wed Fri -> Mon Fri
+  await a.click('.btn.primary', 'Save'); await a.sleep(400);
+  const rep = (await a.sql('SELECT repeat FROM tasks ORDER BY due'))[0].repeat;
+  assert.equal(rep, 'days:1,5');
+});

@@ -8,18 +8,7 @@ const edit = require('./html-edit.cjs');
 const blocks = require('./blocks.cjs');
 const tagsLib = require('./tags.cjs');
 
-function addMonths(d, n, day = d.getDate()) { // month-end safe: Jan 31 + 1 month is Feb 28, not Mar 3. `day` is the day the series started on, so it returns to the 31st afterwards.
-  d.setDate(1); d.setMonth(d.getMonth() + n);
-  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
-}
-const nextRepeat = (date, repeat, anchor) => {
-  const d = new Date(date.slice(0, 10) + 'T00:00:00'), day = anchor && /^\d{4}-\d{2}-\d{2}/.test(anchor) ? +anchor.slice(8, 10) : d.getDate();
-  if (repeat === 'daily') d.setDate(d.getDate() + 1);
-  else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
-  else if (repeat === 'monthly') addMonths(d, 1, day);
-  else if (repeat === 'yearly') addMonths(d, 12, day);
-  return iso(d) + date.slice(10);
-};
+const { nextRepeat, normRepeat, isDays, daysOf } = require('./repeat.cjs');
 const dimOf = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 /** The last day an event covers: an end at exactly 00:00 belongs to the day before. */
 const lastDay = (e) => { const d = e.end.slice(0, 10); if (e.end.slice(11, 16) !== '00:00') return d; const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - 1); return iso(x); };
@@ -30,6 +19,7 @@ const occurs = (e, d) => {
   if (!e.repeat || d < s) return false;
   if (e.repeat === 'daily') return true;
   if (e.repeat === 'weekly') return d.getDay() === s.getDay();
+  if (isDays(e.repeat)) return daysOf(e.repeat).has(d.getDay());
   const day = Math.min(s.getDate(), dimOf(d)); // a 31st event lands on the last day of shorter months
   if (e.repeat === 'monthly') return d.getDate() === day;
   if (e.repeat === 'yearly') return d.getDate() === day && d.getMonth() === s.getMonth();
@@ -47,7 +37,7 @@ function checkWhen(v, name, { time = 'optional' } = {}) {
   if (hasTime && (+v.slice(11, 13) > 23 || +v.slice(14, 16) > 59)) throw new Error(`${name} has an invalid time: "${v}"`);
   return v;
 }
-const checkRepeat = r => { if (r && !['daily', 'weekly', 'monthly', 'yearly'].includes(r)) throw new Error('repeat must be daily, weekly, monthly or yearly'); return r || ''; };
+const checkRepeat = r => { const n = normRepeat(r); if (n === null) throw new Error("repeat must be daily, weekly, monthly, yearly, weekdays, weekends or days:1,3,5 (0 = Sunday ... 6 = Saturday)"); return n; };
 
 function create(db) {
   const all = (sql, p = []) => db.prepare(sql).all(...p);

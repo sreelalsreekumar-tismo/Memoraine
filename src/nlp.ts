@@ -46,6 +46,8 @@ export function parseQuickTask(input: string, now: Date = new Date()): QuickTask
 
   // repeat
   let weekdayRepeat = -1;
+  take(/\severy\s+week\s?days?\b|\sweekdays\b|\severy\s+weekend\b|\sweekends\b/i, m => { out.repeat = /weekend/i.test(m[0]) ? 'days:0,6' : 'days:1,2,3,4,5'; }) ||
+  take(/\severy\s+((?:sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)[a-z]*(?:(?:\s*(?:,|and|&)\s*|\s+)(?:sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)[a-z]*)+)\b/i, m => { const ds = m[1].split(/\s*(?:,|and|&)\s*|\s+/).map(w => dayIndex(w.toLowerCase().replace(/s$/, ''))); if (ds.some(x => x < 0)) return false; out.repeat = 'days:' + [...new Set(ds)].sort((a, b) => a - b).join(','); }) ||
   take(/\severy\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b/i, m => { out.repeat = 'weekly'; weekdayRepeat = dayIndex(m[1]); }) ||
   take(/\s(?:every\s+day|daily|everyday)\b/i, () => { out.repeat = 'daily'; }) ||
   take(/\s(?:every\s+week|weekly)\b/i, () => { out.repeat = 'weekly'; }) ||
@@ -83,6 +85,7 @@ export function parseQuickTask(input: string, now: Date = new Date()): QuickTask
     let d = new Date(yr || today.getFullYear(), mo, dd); if (d.getMonth() !== mo) return false; if (!yr && d < today) d = new Date(today.getFullYear() + 1, mo, dd); set(d);
   });
   if (!date && weekdayRepeat >= 0) date = nextWeekday(today, weekdayRepeat);
+  if (!date && out.repeat.startsWith('days:')) { const set = new Set(out.repeat.slice(5).split(',').map(Number)); let d = today; for (let i = 0; i < 8 && !set.has(d.getDay()); i++) d = addDays(d, 1); date = d; } // "every weekday": starts today if today qualifies
   if (!date && out.time) date = today; // "call Ravi 5pm" is for today
   if (date) out.due = iso(date);
 

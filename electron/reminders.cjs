@@ -1,5 +1,6 @@
 // Background reminder scheduler: runs in the main process so it works while the window is hidden.
 const { iso } = require('./dates.cjs');
+const { isDays, daysOf } = require('./repeat.cjs');
 
 const WINDOW = 5 * 60000; // still fire if we are up to 5 min late (e.g. after wake from sleep)
 const DAY_TIMES = ['06:00', '07:00', '08:00', '09:00', '10:00', '12:00']; // when a task with only a date reminds you
@@ -12,6 +13,7 @@ function occursToday(e, d) {
   if (!e.repeat || d < s) return false;
   if (e.repeat === 'daily') return true;
   if (e.repeat === 'weekly') return d.getDay() === s.getDay();
+  if (isDays(e.repeat)) return daysOf(e.repeat).has(d.getDay());
   const day = Math.min(s.getDate(), dimOf(d)); // a 31st event lands on the last day of shorter months
   if (e.repeat === 'monthly') return d.getDate() === day;
   if (e.repeat === 'yearly') return d.getDate() === day && d.getMonth() === s.getMonth();
