@@ -578,3 +578,15 @@ test('Time block and focus timer: a task goes on the calendar, and a focus sessi
   const ev = (await a.sql('SELECT title,start,end FROM events'))[0];
   assert.deepEqual([ev.title, ev.start, ev.end], ['Write report', day(1) + 'T14:00', day(1) + 'T15:00']);
 });
+
+test('Responsive: no screen scrolls sideways at any width down to the smallest the window allows (720px)', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title,due,priority) VALUES('A fairly long task title that goes on and on to see how it wraps',?,3)", [day()]);
+  const over = `(() => { const c = document.querySelector('.canvas'); return Math.max(document.documentElement.scrollWidth - innerWidth, c ? c.scrollWidth - c.clientWidth : 0); })()`;
+  try {
+    for (const w of [1280, 900, 720]) {
+      await a.send('Emulation.setDeviceMetricsOverride', { width: w, height: 800, deviceScaleFactor: 1, mobile: false }); await a.sleep(300);
+      for (const v of ['Home', 'Tasks', 'Calendar', 'Settings']) { await go(v); assert.equal(await a.ev(over), 0, `${v} overflows sideways at ${w}px`); }
+    }
+  } finally { await a.send('Emulation.clearDeviceMetricsOverride'); }
+  assert.match(readFileSync(path.resolve(import.meta.dirname, '../electron/main.cjs'), 'utf8'), /minWidth: 720/);
+});
