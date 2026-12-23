@@ -215,6 +215,7 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .searchbox{display:none}
 
 @media (max-width:1100px){.dock{display:none}}
+@media (max-width:780px){.tree{width:176px}.cal-head,.toolbar{flex-wrap:wrap}.focus-pill .fp-title{max-width:120px}}
 @media (max-width:900px){.doc,.page{padding:36px 22px}.board{grid-template-columns:1fr}.tree{width:210px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 

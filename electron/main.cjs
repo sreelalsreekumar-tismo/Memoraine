@@ -102,7 +102,7 @@ function showMain(view) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280, height: 820, title: 'Memoraine', backgroundColor: '#f4f1ec', icon: path.join(__dirname, 'icon.png'),
+    width: 1280, height: 820, minWidth: 720, minHeight: 480, title: 'Memoraine', backgroundColor: '#f4f1ec', icon: path.join(__dirname, 'icon.png'),
     show: !process.argv.includes('--hidden'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, spellcheck: false },
   });
