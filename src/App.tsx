@@ -7,7 +7,6 @@ import Tasks from './components/Tasks';
 import Calendar from './components/Calendar';
 import Search from './components/Search';
 import TodayDock from './components/TodayDock';
-import FocusPill from './components/FocusPill';
 import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
 import Confirm from './components/Confirm';
@@ -145,7 +144,6 @@ export default function App() {
     { label: 'New page from template…', run: () => setPicking(true) },
     ...(view.kind === 'page' ? [{ label: 'Make this line a task', keys: 'Ctrl Shift T', run: () => window.dispatchEvent(new Event('memoraine:maketask')) }] : []),
     ...(view.kind === 'page' ? [{ label: 'Find in this page', keys: 'Ctrl F', run: () => window.dispatchEvent(new Event('memoraine:find')) }] : []),
-    ...(view.kind === 'page' ? [{ label: 'Show page history', run: () => window.dispatchEvent(new Event('memoraine:history')) }] : []),
     { label: "Open today's daily note", keys: 'Ctrl D', run: () => openDaily(iso(new Date())) },
     { label: 'Go to Home', keys: 'Ctrl 1', run: () => setView({ kind: 'home' }) },
     { label: 'Go to Tasks', keys: 'Ctrl 2', run: () => setView({ kind: 'tasks' }) },
@@ -196,7 +194,6 @@ export default function App() {
       </main>
       {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} openToday={() => openDaily(iso(new Date()))} /></>}
       <Tooltip />
-      <FocusPill />
       {picking && <TemplatePicker close={() => setPicking(false)} onUse={fromTemplate} />}
       {searching && <Search initial={searchQ} close={() => { setSearching(false); setSearchQ(''); }} open={v => { setView(v); setSearching(false); setSearchQ(''); }} actions={actions} />}
       {showKeys && <ShortcutsModal close={() => setShowKeys(false)} />}

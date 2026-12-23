@@ -41,3 +41,10 @@ test('subpages of an already-trashed page are moved into the trash on upgrade', 
   migrate(db);
   assert.deepEqual(db.prepare('SELECT trashed FROM pages ORDER BY id').all().map(r => r.trashed), [1, 2, 2]);
 });
+
+test('migrate removes the page-history table and triggers an older version left behind', () => {
+  const db = new DatabaseSync(':memory:'); migrate(db);
+  db.exec('CREATE TABLE page_versions(id INTEGER PRIMARY KEY, page_id INTEGER); CREATE TRIGGER pages_history BEFORE UPDATE OF content ON pages BEGIN SELECT 1; END;');
+  migrate(db);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('page_versions','pages_history')").get().n, 0);
+});

@@ -21,7 +21,6 @@ function migrate(db) {
   for (let i = 0; i < 50; i++) if (!Number(db.prepare('UPDATE pages SET trashed=2 WHERE trashed=0 AND parent_id IN (SELECT id FROM pages WHERE trashed>0)').run().changes)) break;
   const addColumn = (table, col) => { try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`); } catch { /* column already there */ } };
   addColumn('events', "ext TEXT DEFAULT ''");
-  addColumn('tasks', 'spent INTEGER DEFAULT 0'); // minutes spent in focus sessions
   addColumn('tasks', "anchor TEXT DEFAULT ''"); // the day a repeating task series started on (so a monthly one on the 31st returns to the 31st)
   // daily notes are pages with kind='daily' and a day; one per day, hidden from the page lists
   addColumn('pages', "kind TEXT DEFAULT ''");
@@ -36,21 +35,8 @@ function migrate(db) {
   addColumn('pages', "cover TEXT DEFAULT ''");
   addColumn('pages', "tags TEXT DEFAULT ''");
   db.exec("CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT DEFAULT '', content TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
-  // page history: the content a page had before an editing burst (at most one snapshot per 10 minutes, 50 kept). Claude's edits always snapshot first (source 'claude').
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS page_versions(
-      id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, title TEXT DEFAULT '', content TEXT DEFAULT '',
-      source TEXT DEFAULT 'edit', saved_at TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-    CREATE INDEX IF NOT EXISTS page_versions_page ON page_versions(page_id, id);
-    CREATE TRIGGER IF NOT EXISTS pages_history BEFORE UPDATE OF content ON pages
-    WHEN OLD.content IS NOT NEW.content AND length(COALESCE(OLD.content,''))>0
-      AND NOT EXISTS (SELECT 1 FROM page_versions WHERE page_id=OLD.id AND created_at > datetime('now','-10 minutes'))
-    BEGIN
-      INSERT INTO page_versions(page_id,title,content,source,saved_at) VALUES(OLD.id,OLD.title,OLD.content,'edit',OLD.updated_at);
-      DELETE FROM page_versions WHERE page_id=OLD.id AND id NOT IN (SELECT id FROM page_versions WHERE page_id=OLD.id ORDER BY id DESC LIMIT 50);
-    END;
-    CREATE TRIGGER IF NOT EXISTS pages_history_gone AFTER DELETE ON pages BEGIN DELETE FROM page_versions WHERE page_id=OLD.id; END;
-  `);
+  // an earlier version kept a copy-history of pages; that feature is gone, so remove what it left behind
+  db.exec('DROP TRIGGER IF EXISTS pages_history; DROP TRIGGER IF EXISTS pages_history_gone; DROP TABLE IF EXISTS page_versions;');
 }
 
 /** Permanently remove pages that have been in the Trash for more than `days` days, with their subpages. Returns how many pages were removed. */
