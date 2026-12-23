@@ -5,6 +5,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { migrate, purgeTrash } = require('./schema.cjs');
 const reminders = require('./reminders.cjs');
 const { iso } = require('./dates.cjs');
+const backup = require('./backup.cjs');
 const icsLib = require('./ics.cjs');
 
 let db, win, tray, capWin, quitting = false;
@@ -54,6 +55,16 @@ ipcMain.handle('export:save', async (_e, name, data) => {
   return true;
 });
 
+// Backup: every page as Markdown files in a folder you choose, and the way back in (Markdown, HTML or a Notion export)
+const pickFolder = async title => process.env.MEMORAINE_PICK_DIR || ((r) => r.canceled ? null : r.filePaths[0])(await dialog.showOpenDialog({ title, properties: ['openDirectory', 'createDirectory'] }));
+ipcMain.handle('backup:export', async () => {
+  const base = await pickFolder('Choose where to save your pages'); if (!base) return null;
+  const dir = path.join(base, 'Memoraine export'); const n = backup.exportAll(db, dir); shell.showItemInFolder(dir); return { count: n, dir };
+});
+ipcMain.handle('backup:import', async () => {
+  const dir = await pickFolder('Choose a folder of Markdown or HTML files (a Notion export works)'); if (!dir) return null;
+  const n = backup.importFolder(db, dir); sendToWin('data-changed'); return { count: n, dir };
+});
 ipcMain.handle('app:setTheme', (_e, t) => {
   const src = t === 'dark' ? 'dark' : t === 'light' ? 'light' : 'system';
   saveSettings({ appTheme: src }); // remembered so pop-ups match the app even while it sits in the tray after a restart
