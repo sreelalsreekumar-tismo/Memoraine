@@ -3,6 +3,7 @@ import { db, IcsStatus } from '../api';
 import { Select } from './Pickers';
 import { ShortcutList } from './Shortcuts';
 
+const MOBILE = !!(window as any).__mobile; // the phone app has no Google link, Claude Code, start-with-Windows or keyboard shortcuts
 export type Prefs = { theme: 'light' | 'dark' | 'auto'; font: 'serif' | 'sans'; size: 'S' | 'M' | 'L'; width: 'narrow' | 'normal' | 'wide' | 'full'; eyeRest: boolean; railLabels: boolean };
 export const DEFAULT_PREFS: Prefs = { theme: 'auto', font: 'serif', size: 'M', width: 'normal', eyeRest: false, railLabels: true };
 
@@ -52,6 +53,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <div className="setting"><div className="info"><b>Morning brief time</b><span>It shows from this time on, the first time Memoraine is running that day.</span></div>
         <Select value={briefTime} className="w150" disabled={!brief} onChange={async v => setBriefTime((await db.settings.set({ briefTime: v })).briefTime)}
           options={['06:30', '07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00'].map(t => ({ value: t, label: t }))} /></div>
+      {!MOBILE && <>
       <h3>Google Calendar</h3>
       {ics?.connected ? (<>
         <div className="setting"><div className="info"><b>Connected</b>
@@ -76,16 +78,19 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
         <span>Run this once in a terminal. Claude can then search, read and edit your notes, tasks and events. Pages it removes go to the Trash (restorable for 30 days); it never empties the Trash.</span></div></div>
       <div className="mcpcmd"><code>{mcpCmd}</code>
         <button className="btn" onClick={() => navigator.clipboard.writeText(mcpCmd).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? 'Copied' : 'Copy'}</button></div>
+      </>}
       <h3>Backup</h3>
-      <div className="setting"><div className="info"><b>Export all pages</b><span>Saves every page as a Markdown file in a folder you pick (sections and subpages become folders). Opens in any editor.</span></div>
+      <div className="setting"><div className="info"><b>Export all pages</b><span>{MOBILE ? 'Saves every page as Markdown files in one .zip you can send to your computer (unzip it there and use Import). ' : 'Saves every page as a Markdown file in a folder you pick (sections and subpages become folders). Opens in any editor.'}</span></div>
         <button className="btn" id="export-all" onClick={() => db.backup.export()}>Export…</button></div>
       <div className="setting"><div className="info"><b>Import pages</b><span>Add pages from a folder of Markdown or HTML files, including a Notion export. Nothing is overwritten.</span></div>
         <button className="btn" id="import-all" onClick={() => db.backup.import()}>Import…</button></div>
+      {!MOBILE && <>
       <h3>System</h3>
       <div className="setting"><div className="info"><b>Start with Windows</b><span>Runs quietly in the tray so reminders always fire.</span></div>
         <input type="checkbox" className="switch" checked={auto} onChange={async e => setAuto(await db.setAutostart(e.target.checked))} /></div>
       <h3>Shortcuts</h3>
       <ShortcutList />
+      </>}
     </div>
   );
 }

@@ -77,7 +77,7 @@ export default function PageTree(p: Props) {
       </div>
       {removing && <Confirm title={'Delete section "' + removing.name + '"?'} message="Its pages are kept. They move back to the Pages list." confirmLabel="Delete section"
         onCancel={() => setRemoving(null)} onConfirm={async () => { await deleteSection(removing.id); setRemoving(null); p.reload(); }} />}
-      {live.length === 0 && <div className="muted pad" style={{ fontSize: 13 }}>No pages yet. Press Ctrl+N to write your first note.</div>}
+      {live.length === 0 && <div className="muted pad" style={{ fontSize: 13 }}>{(window as any).__mobile ? 'No pages yet. Tap + to write your first note.' : 'No pages yet. Press Ctrl+N to write your first note.'}</div>}
       <div className="spacer" />
       <div className="hr" />
       <div className={'item' + (p.view.kind === 'trash' ? ' active' : '')} onClick={() => p.setView({ kind: 'trash' })}><Icon name="trash" size={16} /><span className="label">Trash</span></div>

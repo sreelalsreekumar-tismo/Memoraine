@@ -210,3 +210,20 @@ The interface talks to the database only through a small bridge (`electron/prelo
 ## Status
 
 Personal project at version 0.1.0. It is built and used on Windows. Other platforms have not been tried.
+
+## Phone app (Android)
+
+The phone app is the same interface in a phone-sized layout (a tab bar at the bottom), wrapped as an Android app with [Capacitor](https://capacitorjs.com). It is a separate, fully offline app: its notes, tasks and events live in a SQLite database inside the phone (the same tables as on the computer, through sql.js) and nothing is sent anywhere.
+
+- **Reminders:** the next two weeks of task and event reminders are handed to Android as local notifications, so they ring with the app closed. They are planned again whenever you change a task or event, or open the app.
+- **Moving notes between phone and computer:** Settings → Backup → *Export all pages* on the phone shares a `.zip` of Markdown files (the same layout as the computer's export). Unzip it on the computer and use *Import* there. *Import* on the phone takes a `.zip`, or `.md`, `.html` and `.txt` files, from the computer's export or a Notion export.
+- **Left out on the phone:** Google Calendar link, Claude Code, start with Windows and keyboard shortcuts.
+
+Building the app needs the Android tools on the computer (JDK 17 and the Android SDK, for example by installing Android Studio):
+
+```
+npm run mobile:sync     # build the interface and copy it into the Android project
+npm run mobile:apk      # make android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Copy the `.apk` to the phone and open it (allow installing from this source when Android asks). To work on it in Android Studio: `npx cap open android`. The code is in `src/mobile/` (database, reminders, zip) and `android/`; `e2e/mobile.test.mjs` runs the phone layout in a browser.

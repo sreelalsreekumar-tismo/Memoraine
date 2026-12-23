@@ -1,0 +1,14 @@
+{
+  "appId": "local.memoraine.mobile",
+  "appName": "Memoraine",
+  "webDir": "dist",
+  "backgroundColor": "#f4f1ec",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#2f7f73"
+    }
+  }
+}

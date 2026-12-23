@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Memoraine</string>
+    <string name="title_activity_main">Memoraine</string>
+    <string name="package_name">local.memoraine.mobile</string>
+    <string name="custom_url_scheme">local.memoraine.mobile</string>
+</resources>

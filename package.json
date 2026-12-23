@@ -11,7 +11,9 @@
     "electron:dev": "electron .",
     "dist": "npm run build && electron-builder --win",
     "test": "node --test tests/",
-    "test:e2e": "npm run build && node --test --test-concurrency=1 e2e/"
+    "test:e2e": "npm run build && node --test --test-concurrency=1 e2e/",
+    "mobile:sync": "npm run build && cap sync android",
+    "mobile:apk": "npm run mobile:sync && cd android && gradlew.bat assembleDebug"
   },
   "build": {
     "appId": "local.memoraine.app",
@@ -32,6 +34,11 @@
     }
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/share": "^9.0.3",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tiptap/core": "^3.35.2",
     "@tiptap/extension-drag-handle": "^3.35.2",
@@ -52,9 +59,11 @@
     "@tiptap/starter-kit": "^3.35.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
