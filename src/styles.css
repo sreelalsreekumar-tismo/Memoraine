@@ -557,3 +557,4 @@ body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointe
 .focus-pill .fp-title { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .focus-btn { opacity: 0; font-size: 12px; } .task:hover .focus-btn, .focus-btn:focus-visible { opacity: 1; }
 .timeblock { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.calhead{flex-wrap:wrap;row-gap:8px}.calhead h1{white-space:nowrap}
