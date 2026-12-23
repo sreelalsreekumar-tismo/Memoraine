@@ -6,6 +6,7 @@ const { migrate, purgeTrash } = require('./schema.cjs');
 const reminders = require('./reminders.cjs');
 const { iso } = require('./dates.cjs');
 const backup = require('./backup.cjs');
+const repeat = require('./repeat.cjs');
 const icsLib = require('./ics.cjs');
 
 let db, win, tray, capWin, quitting = false;
@@ -173,6 +174,7 @@ ipcMain.on('toast:snooze', (e, choice) => { // "10 min" or "Tomorrow" on a remin
 /** Every few seconds: pop-ups whose snooze ended, and the morning brief. */
 function housekeeping() {
   try {
+    if (db && repeat.rollForward(db)) sendToWin('data-changed'); // an unfinished repeating task never stops the series
     const s = loadSettings(), { due, rest } = reminders.splitSnoozed(s.snoozed || [], Date.now());
     if (due.length) { saveSettings({ snoozed: rest }); if (s.popups) due.forEach(x => showToast({ ...x, snooze: true })); }
     if (db && reminders.briefDue(s, new Date())) {

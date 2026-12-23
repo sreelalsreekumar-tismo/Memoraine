@@ -86,10 +86,13 @@ function addMonths(d: Date, n: number, day: number = d.getDate()) { // month-end
   d.setDate(1); d.setMonth(d.getMonth() + n);
   d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
 }
+export const isDays = (r: string) => r.startsWith('days:');
+export const daysOf = (r: string) => new Set(r.slice(5).split(',').filter(x => x.trim() !== '').map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6));
 export function nextRepeat(date: string, repeat: string, anchor?: string | null): string {
   const d = new Date(date.slice(0, 10) + 'T00:00:00'), day = anchor && /^\d{4}-\d{2}-\d{2}/.test(anchor) ? +anchor.slice(8, 10) : d.getDate();
   if (repeat === 'daily') d.setDate(d.getDate() + 1);
   else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
+  else if (isDays(repeat)) { const set = daysOf(repeat); if (!set.size) return date; do d.setDate(d.getDate() + 1); while (!set.has(d.getDay())); }
   else if (repeat === 'monthly') addMonths(d, 1, day);
   else if (repeat === 'yearly') addMonths(d, 12, day);
   return iso(d) + date.slice(10);
@@ -106,6 +109,7 @@ export function occurs(e: Ev, d: Date): boolean {
   if (!e.repeat || d < s) return false;
   if (e.repeat === 'daily') return true;
   if (e.repeat === 'weekly') return d.getDay() === s.getDay();
+  if (isDays(e.repeat)) return daysOf(e.repeat).has(d.getDay());
   const day = Math.min(s.getDate(), dimOf(d)); // a 31st event lands on the last day of shorter months
   if (e.repeat === 'monthly') return d.getDate() === day;
   if (e.repeat === 'yearly') return d.getDate() === day && d.getMonth() === s.getMonth();

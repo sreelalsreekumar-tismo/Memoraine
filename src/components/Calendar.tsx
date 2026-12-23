@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import RepeatPicker from './RepeatPicker';
 import { Icon } from "./Icons";
 import { DatePicker, DateTimeField, Popover, Select } from "./Pickers";
 import { db, WRITTEN, Ev, Task, iso, addDays, occurs, onData, dayLabel, toggleTask } from '../api';
@@ -88,8 +89,7 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
             }} /></label>
             <div className="frow"><span>Start</span><DateTimeField allDay={!!edit.all_day} value={edit.start ?? today} onChange={v => setEdit({ ...edit, start: v, end: edit.end && edit.end < v ? v : edit.end })} /></div>
             {!edit.all_day && <div className="frow"><span>End</span><DateTimeField value={edit.end || edit.start || today} onChange={v => setEdit({ ...edit, end: v < (edit.start ?? '') ? edit.start! : v })} /></div>}
-            <div className="frow"><span>Repeat</span><Select value={edit.repeat ?? ''} onChange={v => setEdit({ ...edit, repeat: v })}
-              options={[{ value: '', label: 'Never' }, { value: 'daily', label: 'Every day' }, { value: 'weekly', label: 'Every week' }, { value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Every year' }]} /></div>
+            <div className="frow"><span>Repeat</span><RepeatPicker value={edit.repeat ?? ''} onChange={v => setEdit({ ...edit, repeat: v })} /></div>
             <div className="frow"><span>Remind</span><Select value={edit.reminder ?? 10} onChange={v => setEdit({ ...edit, reminder: v })}
               options={[-1, 0, 5, 10, 15, 30, 60].map(m => ({ value: m, label: m < 0 ? 'No reminder' : m ? m + ' min before' : 'At start' }))} /></div>
             <div className="colors">{COLORS.map(c => <span key={c} className={edit.color === c ? 'sel' : ''} style={{ background: c }} onClick={() => setEdit({ ...edit, color: c })} />)}</div>
