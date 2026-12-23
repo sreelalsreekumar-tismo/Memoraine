@@ -547,3 +547,32 @@ body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointe
 .daychips{display:flex;gap:4px;flex-wrap:wrap}.daychips button{border:1px solid var(--line);background:var(--surface);color:var(--fg-2);border-radius:999px;padding:3px 9px;font-size:12px;cursor:pointer}
 .daychips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .task .skip-btn{font-size:12px;border:1px solid var(--line);background:none;border-radius:8px;padding:2px 8px;color:var(--fg-2);cursor:pointer}.task .skip-btn:hover{background:var(--surface-2)}
+
+/* ---------- the phone app (html.mobile): one screen at a time, a tab bar at the bottom ---------- */
+.tabbar{display:none}
+html.mobile,html.mobile body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+.app.mobile{flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) 0 0;gap:0}
+.app.mobile .canvas{border-radius:0;border:none;box-shadow:none;flex:1;min-height:0}
+.app.mobile .tabbar{display:flex;flex:none;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.mtab{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 7px;border:none;background:none;color:var(--muted);font:500 12px var(--sans);cursor:pointer}
+.mtab.on{color:var(--accent-strong)}[data-theme=dark] .mtab.on{color:var(--accent)}
+.mtab .badge{top:6px;right:calc(50% - 17px)}
+.mobile .tree{width:100%!important;animation:none;padding:10px 10px 24px}
+.mobile .doc,.mobile .page{padding:18px 16px 40px}
+.mobile .page{padding-top:12px}
+.mobile .block-handle,.mobile .resizer{display:none!important}
+.mobile .ProseMirror{padding-left:0;margin-left:0}
+.mobile .toolbar{flex-wrap:wrap;justify-content:flex-start}
+.mobile .modal{width:calc(100vw - 24px);max-width:none;max-height:88dvh;overflow:auto}
+.mobile .modal.form .sel-btn{min-width:0;width:100%}
+.mobile .frow{flex-wrap:wrap;gap:6px}.mobile .frow>span:first-child{flex-basis:100%}
+.mobile .btn,.mobile .iconbtn{min-height:40px}
+.mobile .tsearch{min-width:0;flex:1 1 100%;margin-left:0}
+.mobile .addbar input.grow{min-width:0;flex:1 1 100%}
+.mobile .setting{flex-direction:column;align-items:flex-start;gap:10px}
+.mobile .calhead{gap:6px}
+.mobile .grid.cal .cell{min-height:58px;padding:3px}
+.mobile .grid.cal .chip{font-size:12px;overflow:hidden;text-indent:-999px;white-space:nowrap;height:6px;padding:0;min-height:0;border-radius:50%;width:6px;display:inline-block;margin:1px}
+.mobile .grid.head div{font-size:12px;padding:4px 0;text-align:center}
+.mobile .toast{bottom:calc(76px + env(safe-area-inset-bottom))}
+.mobile .slash{max-width:calc(100vw - 24px)}

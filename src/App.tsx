@@ -7,6 +7,7 @@ import Tasks from './components/Tasks';
 import Calendar from './components/Calendar';
 import Search from './components/Search';
 import TodayDock from './components/TodayDock';
+import MobileTabs from './components/MobileTabs';
 import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
 import Confirm from './components/Confirm';
@@ -18,7 +19,7 @@ import { meetingBody, meetingTitle, Template } from './templates';
 import { TemplatePicker } from './components/PageExtras';
 import { parseTags } from './tags';
 
-export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar'; day?: string } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
+export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar'; day?: string } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' } | { kind: 'pages' };
 
 const loadPrefs = (): Prefs => {
   try {
@@ -29,11 +30,12 @@ const loadPrefs = (): Prefs => {
   } catch { return DEFAULT_PREFS; }
 };
 /** Start where the user left off. Only the place is stored (not a search text); a deleted page is caught after loading. */
+const MOBILE = !!(window as any).__mobile; // the phone app: bottom tab bar instead of the side bar
 const loadView = (): View => {
   try {
     const v = JSON.parse(localStorage.getItem('view') || 'null');
     if (v?.kind === 'page' && Number.isInteger(v.id)) return { kind: 'page', id: v.id };
-    if (['tasks', 'calendar', 'trash', 'settings'].includes(v?.kind)) return { kind: v.kind } as View;
+    if (['tasks', 'calendar', 'trash', 'settings', ...(MOBILE ? ['pages'] : [])].includes(v?.kind)) return { kind: v.kind } as View;
   } catch { /* nothing saved yet */ }
   return { kind: 'home' };
 };
@@ -178,21 +180,23 @@ export default function App() {
 
   return (
     <PagesContext.Provider value={{ pages, open: pid => setView({ kind: 'page', id: pid }) }}>
-    <div className={'app' + (focus ? ' focus' : '')}>
-      {!focus && <Rail view={view} setView={setView} treeOpen={treeOpen} toggleTree={() => setTreeOpen(o => !o)} dockOpen={dockOpen} toggleDock={() => setDockOpen(o => !o)}
+    <div className={'app' + (focus ? ' focus' : '') + (MOBILE ? ' mobile' : '')}>
+      {!focus && !MOBILE && <Rail view={view} setView={setView} treeOpen={treeOpen} toggleTree={() => setTreeOpen(o => !o)} dockOpen={dockOpen} toggleDock={() => setDockOpen(o => !o)}
         openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} openKeys={() => setShowKeys(true)} labels={prefs.railLabels} overdue={overdue} />}
-      {!focus && treeOpen && <><PageTree pages={pages} sections={sections} reload={reload} view={view} setView={setView} newPage={newPage} width={treeW} />
+      {!focus && !MOBILE && treeOpen && <><PageTree pages={pages} sections={sections} reload={reload} view={view} setView={setView} newPage={newPage} width={treeW} />
         <Resizer width={treeW} min={160} max={480} sign={1} onResize={setTreeW} onReset={() => setTreeW(240)} /></>}
       <main className="canvas">
         {focus && <button className="btn exit-focus" onClick={() => setFocus(false)}><Icon name="x" size={14} />Exit focus (Esc)</button>}
         {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} sections={sections} reload={reload} setView={setView} newPage={newPage} notify={notify} />}
+        {view.kind === 'pages' && <PageTree pages={pages} sections={sections} reload={reload} view={view} setView={setView} newPage={newPage} />}
         {view.kind === 'tasks' && <Tasks key={view.q ?? ''} initialQuery={view.q} />}
         {view.kind === 'calendar' && <Calendar key={view.day ?? ''} initialDay={view.day} openDaily={openDaily} />}
         {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}
         {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed === 1)} all={pages} reload={reload} />}
         {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} newMeeting={newMeeting} fromTemplate={() => setPicking(true)} />}
       </main>
-      {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} openToday={() => openDaily(iso(new Date()))} /></>}
+      {MOBILE && !focus && <MobileTabs view={view} setView={setView} openSearch={() => setSearching(true)} overdue={overdue} />}
+      {!focus && !MOBILE && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} openToday={() => openDaily(iso(new Date()))} /></>}
       <Tooltip />
       {picking && <TemplatePicker close={() => setPicking(false)} onUse={fromTemplate} />}
       {searching && <Search initial={searchQ} close={() => { setSearching(false); setSearchQ(''); }} open={v => { setView(v); setSearching(false); setSearchQ(''); }} actions={actions} />}
@@ -261,7 +265,15 @@ function Home({ pages, setView, newPage, newMeeting, fromTemplate }: { pages: Pa
       </div>
       {tagCounts.length > 0 && <><h3>Tags</h3><div className="tagcloud">{tagCounts.map(([t, n]) => <button key={t} className="tagchip big" onClick={() => window.dispatchEvent(new CustomEvent('memoraine:search', { detail: '#' + t }))}>#{t} <span>{n}</span></button>)}</div></>}
       <h3>Recent pages</h3>
-      {recent.length === 0 ? <div className="tips">
+      {recent.length === 0 ? MOBILE ? <div className="tips">
+        <p>A blank page is a good place to begin. Three things worth knowing:</p>
+        <ol>
+          <li><b>Write a note.</b> Tap New page. Type <span className="kbd">/</span> on any line to add headings, lists and tables.</li>
+          <li><b>Group your pages.</b> In Pages, the folder button next to the title makes a section, like Study or Work.</li>
+          <li><b>Reminders.</b> Give a task or event a time and your phone reminds you, even when the app is closed.</li>
+        </ol>
+        <p className="muted">Your notes stay on this phone. Settings → Backup sends them to your computer.</p>
+      </div> : <div className="tips">
         <p>A blank page is a good place to begin. Three things worth knowing:</p>
         <ol>
           <li><b>Write a note.</b> Press <span className="kbd">Ctrl N</span> or use New page. Type <span className="kbd">/</span> on any line to add headings, lists and tables.</li>
