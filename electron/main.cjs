@@ -8,6 +8,7 @@ const { iso } = require('./dates.cjs');
 const backup = require('./backup.cjs');
 const repeat = require('./repeat.cjs');
 const icsLib = require('./ics.cjs');
+const df = require('./datafolder.cjs');
 
 let db, win, tray, capWin, quitting = false;
 const alive = w => !!w && !w.isDestroyed();
@@ -21,21 +22,37 @@ const CAPTURE_KEY = 'Control+Alt+N';
 const toasts = [];
 
 let firstRun = false; // true only on the very first start after installing (no database yet)
+let where = null, lastOwnWrite = 0; // where the data is now (see datafolder.cjs), and when this app last wrote to it
+/** Open the database in the folder chosen in Settings (default: the app's own data folder). */
 function initDb() {
-  const dir = app.getPath('userData');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'memoraine.db');
+  const ud = app.getPath('userData');
+  fs.mkdirSync(ud, { recursive: true });
+  where = df.resolve(ud);
+  if (where.shared) {
+    if (!where.available) { // an unplugged drive or a disconnected sync folder
+      const r = dialog.showMessageBoxSync({ type: 'warning', title: 'Memoraine', message: 'Your data folder is not available', detail: where.dir + '\n\nUse this computer\'s own folder for now? Your choice of folder is kept, and the next start tries it again.', buttons: ['Use this computer\'s folder for now', 'Quit'], defaultId: 0, cancelId: 1 });
+      if (r === 1) { app.exit(0); return; }
+      where = { ...where, dir: ud, file: path.join(ud, df.DB_NAME), shared: false, fallback: true };
+    } else {
+      const other = df.otherOwner(where.dir);
+      if (other && dialog.showMessageBoxSync({ type: 'warning', title: 'Memoraine', message: 'Memoraine looks open on another device', detail: 'The data in this folder was in use on ' + other.device + ' a moment ago. Using it on two devices at the same time can lose changes. Close Memoraine there first, or open it here anyway.', buttons: ['Open anyway', 'Quit'], defaultId: 1, cancelId: 1 }) === 1) { app.exit(0); return; }
+    }
+  }
+  const file = where.file, dir = path.dirname(file);
   firstRun = !fs.existsSync(file);
-  if (fs.existsSync(file)) { // daily backup, keep last 14
-    const bdir = path.join(dir, 'backups');
+  if (fs.existsSync(file)) { // daily backup (kept on this computer), keep last 14
+    const bdir = path.join(ud, 'backups');
     fs.mkdirSync(bdir, { recursive: true });
     const dest = path.join(bdir, `memoraine-${new Date().toISOString().slice(0, 10)}.db`);
     if (!fs.existsSync(dest)) fs.copyFileSync(file, dest);
     fs.readdirSync(bdir).sort().slice(0, -14).forEach(f => fs.unlinkSync(path.join(bdir, f)));
   }
-  db = new DatabaseSync(file);
+  fs.mkdirSync(dir, { recursive: true });
+  db = new DatabaseSync(file); db.__file = file;
   db.exec('PRAGMA busy_timeout = 5000'); // the Claude helper may be writing at the same moment: wait instead of failing
+  try { df.setJournal(db, where.shared); } catch { /* another program has it open: keep the mode it has */ }
   migrate(db);
+  if (where.shared) df.touchLock(where.dir);
   purgeTrash(db); // pages that sat in the Trash for 30 days go for good
 }
 
@@ -46,6 +63,7 @@ ipcMain.handle('ics:remove', () => ics.remove());
 ipcMain.handle('ics:setReminder', (_e, min) => ics.setReminder(Number(min)));
 ipcMain.handle('db:all', (_e, sql, params = []) => db.prepare(sql).all(...params));
 ipcMain.handle('db:run', (_e, sql, params = []) => {
+  lastOwnWrite = Date.now();
   const r = db.prepare(sql).run(...params);
   return { changes: Number(r.changes), id: Number(r.lastInsertRowid) };
 });
@@ -66,6 +84,33 @@ ipcMain.handle('backup:import', async () => {
   const dir = await pickFolder('Choose a folder of Markdown or HTML files (a Notion export works)'); if (!dir) return null;
   const n = backup.importFolder(db, dir); sendToWin('data-changed'); return { count: n, dir };
 });
+// Where the data is kept: the default folder, or one you choose (for example a Google Drive or OneDrive folder, to use the same notes on another device)
+const dataInfo = () => { const w = where || df.resolve(app.getPath('userData')); return { dir: w.dir, defaultDir: w.defaultDir ?? app.getPath('userData'), shared: !!w.shared, fallback: !!w.fallback, file: w.file }; };
+function switchTo(target, mode) { // mode: 'use' = open what is already there, 'copy' = put this computer's data there first (a dated backup of what was there is kept)
+  const ud = app.getPath('userData');
+  if (path.resolve(target) === path.resolve(where.dir)) return;
+  if (mode !== 'use') df.copyInto(db, target, path.join(ud, 'backups'));
+  const old = where; try { db.close(); } catch { /* already closed */ }
+  if (old.shared) df.clearLock(old.dir);
+  df.saveChoice(ud, target); initDb(); sendToWin('data-changed');
+}
+async function changeFolder(target) {
+  if (!target) return null;
+  const exists = df.hasData(target), env = process.env.MEMORAINE_DATA_ANSWER;
+  let mode;
+  if (env) mode = env;
+  else {
+    const r = await dialog.showMessageBox(win, exists
+      ? { type: 'question', title: 'Memoraine', message: 'That folder already has Memoraine data', detail: 'Use the data that is there (this computer\'s data stays where it is), or replace it with this computer\'s data (a backup of the old copy is kept).', buttons: ['Use the data in that folder', 'Replace it with this computer\'s data', 'Cancel'], defaultId: 0, cancelId: 2 }
+      : { type: 'question', title: 'Memoraine', message: 'Move your data to that folder?', detail: 'Your notes, tasks and events are copied there and used from there from now on.', buttons: ['Move my data there', 'Cancel'], defaultId: 0, cancelId: 1 });
+    mode = exists ? ['use', 'copy', 'cancel'][r.response] : ['copy', 'cancel'][r.response];
+  }
+  if (!mode || mode === 'cancel') return null;
+  switchTo(target, mode); return dataInfo();
+}
+ipcMain.handle('data:info', () => dataInfo());
+ipcMain.handle('data:choose', async () => changeFolder(await pickFolder('Choose a folder for your Memoraine data (a Google Drive or OneDrive folder works on every device)')));
+ipcMain.handle('data:default', () => changeFolder(app.getPath('userData')));
 ipcMain.handle('app:setTheme', (_e, t) => {
   const src = t === 'dark' ? 'dark' : t === 'light' ? 'light' : 'system';
   saveSettings({ appTheme: src }); // remembered so pop-ups match the app even while it sits in the tray after a restart
@@ -262,10 +307,13 @@ else {
     reminders.start(() => db, t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast({ ...t, snooze: true }); }, () => loadSettings().taskLead, () => loadSettings().taskDayTime);
     ics.start();
     setInterval(housekeeping, 15000); setTimeout(housekeeping, 3000);
+    // shared folder: say that this device has the data open, and notice when another device changed the file (a sync tool replaced it)
+    let seen = where && df.mtime(where.file);
+    setInterval(() => { try { if (!where?.shared) { seen = 0; return; } df.touchLock(where.dir); const m = df.mtime(where.file); if (seen && m !== seen && Date.now() - lastOwnWrite > 4000) sendToWin('data-changed'); seen = m; } catch { /* folder busy */ } }, 5000);
     // the app can stay open in the tray for days: look for pages past their 30 days every 6 hours
     setInterval(() => { try { if (purgeTrash(db)) sendToWin('data-changed'); } catch { /* database busy, try again next time */ } }, 6 * 3600 * 1000);
   });
   app.on('before-quit', () => { quitting = true; });
-  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); try { if (where?.shared) df.clearLock(where.dir); } catch { /* ignore */ } });
   app.on('window-all-closed', () => { /* stay alive in tray */ });
 }

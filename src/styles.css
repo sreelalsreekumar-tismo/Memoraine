@@ -576,3 +576,4 @@ html.mobile,html.mobile body{overscroll-behavior:none;-webkit-tap-highlight-colo
 .mobile .grid.head div{font-size:12px;padding:4px 0;text-align:center}
 .mobile .toast{bottom:calc(76px + env(safe-area-inset-bottom))}
 .mobile .slash{max-width:calc(100vw - 24px)}
+.row-actions{display:flex;gap:8px;flex-wrap:wrap}.setting code{font-size:12px;word-break:break-all;background:var(--surface-2);padding:1px 6px;border-radius:6px}

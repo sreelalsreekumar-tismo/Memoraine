@@ -2,6 +2,11 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchMobile, browserAvailable } from './mobile-harness.mjs';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
 
 let m;
 before(async () => { if (browserAvailable) m = await launchMobile(); });
@@ -47,4 +52,49 @@ test('Phone: the screens fit a 360px-wide phone (no sideways scrolling) and Sett
 test('Phone: Search opens as a screen over the tabs, and a typed page title is found', opts, async () => {
   await tab('Search'); await m.until(`document.querySelector('.overlay input, input[type=search], .search input')`, 'the search box');
   assert.ok(await m.ev(`!!document.querySelector('.overlay')`));
+});
+
+// Android's folder picker is replaced by a fake that keeps the files in the browser's storage (so they survive a reload).
+const FAKE_FOLDER = `(() => {
+  const key = 'fakeSaf', load = () => JSON.parse(localStorage.getItem(key) || '{}'), save = o => localStorage.setItem(key, JSON.stringify(o));
+  window.confirm = () => true; window.alert = () => {};
+  window.__safFolder = {
+    pickFolder: async () => ({ tree: 'tree://drive', name: 'Drive/Memoraine' }),
+    readFile: async ({ tree, name }) => { const f = load()[tree + '/' + name]; return f ? { exists: true, data: f.data, modified: f.m } : { exists: false }; },
+    writeFile: async ({ tree, name, data }) => { const o = load(), m = Date.now(); o[tree + '/' + name] = { data, m }; save(o); return { modified: m }; },
+    stat: async ({ tree, name }) => { const f = load()[tree + '/' + name]; return f ? { exists: true, modified: f.m } : { exists: false }; },
+    deleteFile: async ({ tree, name }) => { const o = load(); delete o[tree + '/' + name]; save(o); },
+  };
+})()`;
+const folderFile = name => m.ev(`(() => { const f = JSON.parse(localStorage.getItem('fakeSaf') || '{}')['tree://drive/${name}']; return f ? f.data : null; })()`);
+const asDb = b64 => { const f = path.join(mkdtempSync(path.join(tmpdir(), 'mem-m-db-')), 'memoraine.db'); fs.writeFileSync(f, Buffer.from(b64, 'base64')); return new DatabaseSync(f); };
+
+test('Phone: keeping the data in a chosen folder writes the computer app\'s own database file, and picks up changes made there', opts, async () => {
+  await m.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await m.beforeLoad(FAKE_FOLDER); await m.nav();
+  await m.run("DELETE FROM pages"); await m.run("INSERT INTO pages(title) VALUES('Made on the phone')");
+  await tab('Settings'); await m.until(`document.getElementById('data-change')`, 'the data folder row');
+  assert.ok((await m.text()).includes('Inside the app, on this phone'));
+  await m.ev(`document.getElementById('data-change').click()`);
+  await m.until(`document.getElementById('data-default')`, 'the folder is in use');
+  await m.sleep(300);
+  // the file in the folder is a normal SQLite database that the computer app can open
+  let b64 = await folderFile('memoraine.db'); assert.ok(b64, 'memoraine.db was written to the folder');
+  let db = asDb(b64); assert.deepEqual(db.prepare('SELECT title FROM pages').all().map(r => r.title), ['Made on the phone']); db.close();
+  assert.ok(await folderFile('memoraine.lock'), 'the phone marks the data as open while it is in front');
+  // "the computer" adds a page to that file and saves it (a later modified time) ...
+  const f = path.join(mkdtempSync(path.join(tmpdir(), 'mem-m-db-')), 'memoraine.db'); fs.writeFileSync(f, Buffer.from(b64, 'base64'));
+  db = new DatabaseSync(f); db.prepare("INSERT INTO pages(title) VALUES('Made on the computer')").run(); db.close();
+  const edited = fs.readFileSync(f).toString('base64');
+  await m.ev(`(() => { const o = JSON.parse(localStorage.getItem('fakeSaf')); o['tree://drive/memoraine.db'] = { data: ${JSON.stringify(edited)}, m: Date.now() + 5000 }; localStorage.setItem('fakeSaf', JSON.stringify(o)); })()`);
+  // ... and when the phone starts again it shows both
+  await m.nav(); await m.sleep(400);
+  assert.deepEqual((await m.sql('SELECT title FROM pages ORDER BY id')).map(r => r.title), ['Made on the phone', 'Made on the computer']);
+  // a change on the phone goes back into the folder
+  await m.run("INSERT INTO pages(title) VALUES('Added after')"); await m.sleep(1500);
+  db = asDb(await folderFile('memoraine.db')); assert.deepEqual(db.prepare('SELECT title FROM pages ORDER BY id').all().map(r => r.title), ['Made on the phone', 'Made on the computer', 'Added after']); db.close();
+  // back to the phone's own storage
+  await tab('Settings'); await m.until(`document.getElementById('data-default')`, 'the "use the default" button'); await m.ev(`document.getElementById('data-default').click()`);
+  await m.until(`!document.getElementById('data-default')`, 'back on the phone only');
+  assert.equal(await m.ev(`localStorage.getItem('mem.folder')`), null);
 });

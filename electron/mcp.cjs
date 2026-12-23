@@ -9,7 +9,7 @@ const { z } = require('zod');
 const { migrate } = require('./schema.cjs');
 const { create } = require('./mcp-tools.cjs');
 
-const file = process.env.MEMORAINE_DB || path.join(process.env.APPDATA || path.join(require('os').homedir(), 'AppData', 'Roaming'), 'memoraine', 'memoraine.db');
+const file = process.env.MEMORAINE_DB || require('./datafolder.cjs').resolve(path.join(process.env.APPDATA || path.join(require('os').homedir(), 'AppData', 'Roaming'), 'memoraine')).file; // the app's data folder (or the one the user chose in Settings)
 if (!fs.existsSync(file)) { console.error(`Memoraine database not found at ${file}. Open Memoraine once, or set MEMORAINE_DB.`); process.exit(1); }
 const db = new DatabaseSync(file);
 db.exec('PRAGMA busy_timeout = 5000'); // the app may be writing at the same moment

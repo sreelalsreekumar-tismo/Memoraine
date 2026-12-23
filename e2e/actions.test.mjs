@@ -11,6 +11,7 @@ const pad = n => String(n).padStart(2, '0');
 const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const pickDir = mkdtempSync(path.join(os.tmpdir(), 'mem-e2e-backup-'));
 process.env.MEMORAINE_PICK_DIR = pickDir; // the folder pickers answer with this instead of opening a dialog
+process.env.MEMORAINE_DATA_ANSWER = 'copy'; // and the "data folder" question is answered: copy this computer's data there
 let a;
 before(async () => { a = await launch(); });
 after(async () => { await a?.close(); });
@@ -597,4 +598,29 @@ test('Repeat on chosen days, and a missed daily task: next days appear, and Skip
   await a.click('.btn.primary', 'Save'); await a.sleep(400);
   const rep = (await a.sql('SELECT repeat FROM tasks ORDER BY due'))[0].repeat;
   assert.equal(rep, 'days:1,5');
+});
+
+test('Data folder: move the data to a chosen folder (one file, no -wal), keep working there, and go back to the default', async () => {
+  await reset();
+  await a.run("INSERT INTO pages(title,content,text) VALUES('Shared note','<p>hi</p>','hi')"); await refresh();
+  const defaultDir = (await a.ev('window.native.dataFolder.info()')).dir;
+  await go('Settings'); await a.until(`document.getElementById('data-dir')`, 'the data folder row');
+  assert.equal(await a.ev(`document.getElementById('data-dir').textContent`), defaultDir);
+  assert.equal(await a.ev(`!!document.getElementById('data-default')`), false, 'no "use the default" button while on the default');
+  await a.ev(`document.getElementById('data-change').click()`);
+  await a.until(`document.getElementById('data-default')`, 'the folder changed (the other button appears)');
+  assert.equal(await a.ev(`document.getElementById('data-dir').textContent`), pickDir);
+  assert.ok(existsSync(path.join(pickDir, 'memoraine.db')), 'the database was copied there');
+  assert.equal((await a.sql('PRAGMA journal_mode'))[0].journal_mode, 'delete');
+  assert.deepEqual((await a.sql('SELECT title FROM pages')).map(p => p.title), ['Shared note']);
+  await a.run("INSERT INTO pages(title) VALUES('Written in the shared folder')");
+  assert.ok(existsSync(path.join(pickDir, 'memoraine.lock')), 'this device marks the shared data as open');
+  assert.ok(!existsSync(path.join(pickDir, 'memoraine.db-wal')));
+  // back to the default folder: the data comes along
+  await a.ev(`document.getElementById('data-default').click()`);
+  await a.until(`!document.getElementById('data-default')`, 'back on the default');
+  assert.equal(await a.ev(`document.getElementById('data-dir').textContent`), defaultDir);
+  assert.deepEqual((await a.sql('SELECT title FROM pages ORDER BY id')).map(p => p.title), ['Shared note', 'Written in the shared folder']);
+  assert.equal((await a.sql('PRAGMA journal_mode'))[0].journal_mode, 'wal');
+  assert.ok(!existsSync(path.join(pickDir, 'memoraine.lock')), 'the lock is released');
 });

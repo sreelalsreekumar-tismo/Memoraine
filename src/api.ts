@@ -1,5 +1,6 @@
 export type AppSettings = { popups: boolean; taskLead: number; taskDayTime: string; dailyBrief: boolean; briefTime: string };
 export type IcsStatus = { connected: boolean; last: string; count: number; error: string; reminder: number };
+export type DataFolder = { dir: string; defaultDir: string; shared: boolean; fallback: boolean; file: string };
 declare global { interface Window { native: {
   all: (sql: string, p?: any[]) => Promise<any[]>;
   run: (sql: string, p?: any[]) => Promise<{ changes: number; id: number }>;
@@ -8,6 +9,7 @@ declare global { interface Window { native: {
   settings: { get: () => Promise<AppSettings>; set: (patch: Partial<AppSettings>) => Promise<AppSettings> };
   ics: { status: () => Promise<IcsStatus>; set: (url: string) => Promise<IcsStatus>; sync: () => Promise<IcsStatus>; remove: () => Promise<IcsStatus>; setReminder: (min: number) => Promise<IcsStatus> };
   onDataChanged: (cb: (pageId?: number) => void) => () => void;
+  dataFolder: { info: () => Promise<DataFolder>; choose: () => Promise<DataFolder | null>; useDefault: () => Promise<DataFolder | null> };
   backup: { export: () => Promise<{ count: number; dir: string } | null>; import: () => Promise<{ count: number; dir: string } | null> };
   setTheme: (t: 'light' | 'dark' | 'system') => Promise<void>;
   getAutostart: () => Promise<boolean>;
