@@ -57,8 +57,35 @@ tool('update_event', 'Change one of the user\'s own calendar events (Google even
 tool('delete_event', 'Permanently delete one of the user\'s own calendar events. This cannot be undone, so only do it when the user clearly asks.', { id: z.number().int() }, a => t.deleteEvent(a.id));
 tool('get_daily_note', 'Read the daily note for a date (empty if none yet).', { day }, a => t.getDailyNote(a.day));
 tool('append_to_daily_note', 'Add text or Markdown to the daily note for a date, creating the note if needed.', { day, content: z.string() }, a => t.appendDailyNote(a.day, a.content));
+// ---- more tools: browsing, tags, sections, templates, trash, lookups, overviews ----
+const sectionId = z.number().int().describe('Section id (from list_sections)');
+tool('list_pages', 'List pages (not daily notes) with their section, parent, tags and favorite flag. Filter by section name, tag, favorites or parent page.',
+  { section: z.string().optional(), tag: z.string().optional(), favorites: z.boolean().optional(), parent_id: z.number().int().nullable().optional().describe('null = top-level pages only'), limit: z.number().int().optional() }, a => t.listPages(a));
+tool('list_recent_pages', 'The pages edited most recently, newest first.', { limit: z.number().int().optional() }, a => t.listRecentPages(a.limit));
+tool('list_trash', 'Pages in the Trash (restorable with restore_page for 30 days).', {}, () => t.listTrash());
+tool('duplicate_page', 'Make a copy of a page next to the original, named "… (copy)".', { id: z.number().int() }, a => t.duplicatePage(a.id));
+tool('get_backlinks', 'Pages that link to this page with [[ ]].', { id: z.number().int() }, a => t.getBacklinks(a.id));
+tool('list_tags', 'Every tag in use with the number of pages that have it.', {}, () => t.listTags());
+tool('rename_tag', 'Rename a tag on every page (merges into the new name if pages already have it).', { from: z.string(), to: z.string() }, a => t.renameTag(a.from, a.to));
+tool('set_page_cover', 'Give a page a colour cover: sunrise, ocean, lavender, forest, dusk, slate, sand or rose (empty string removes it).', { id: z.number().int(), cover: z.string() }, a => t.setPageCover(a.id, a.cover));
+tool('create_section', 'Create a sidebar section (like Study or Work).', { name: z.string() }, a => t.createSection(a.name));
+tool('rename_section', 'Rename a section.', { id: sectionId, name: z.string() }, a => t.renameSection(a.id, a.name));
+tool('delete_section', 'Delete a section. Its pages are kept (they move back to the plain page list).', { id: sectionId }, a => t.deleteSection(a.id));
+tool('list_templates', 'The page templates the user saved.', {}, () => t.listTemplates());
+tool('create_page_from_template', 'Create a new page from a saved template (from list_templates).', { template_id: z.number().int(), title: z.string().optional(), section: z.string().optional() }, a => t.createPageFromTemplate(a.template_id, a));
+tool('save_page_as_template', 'Save an existing page as a reusable template.', { id: z.number().int(), name: z.string().optional() }, a => t.savePageAsTemplate(a.id, a.name));
+tool('get_task', 'Read one task by id.', { id: z.number().int() }, a => t.getTask(a.id));
+tool('search_tasks', 'Find tasks by words in the title or notes. status: open (default), done or all.', { query: z.string(), status: z.enum(['open', 'done', 'all']).optional(), limit: z.number().int().optional() }, a => t.searchTasks(a.query, a));
+tool('add_tasks', 'Add several tasks at once (at most 50, all or none). Each has title, optional due (YYYY-MM-DD[THH:MM]), priority 0-3, repeat and notes.',
+  { tasks: z.array(z.object({ title: z.string(), due: z.string().optional(), priority: z.number().int().optional(), repeat: z.string().optional(), notes: z.string().optional() })).min(1).max(50) }, a => t.addTasks(a.tasks));
+tool('reopen_task', 'Mark a finished task as not done again.', { id: z.number().int() }, a => t.reopenTask(a.id));
+tool('skip_task', 'Skip one occurrence of a repeating task (for example a missed day): it is removed and the next one stays on the list.', { id: z.number().int() }, a => t.skipTask(a.id));
+tool('get_event', 'Read one calendar event by id.', { id: z.number().int() }, a => t.getEvent(a.id));
+tool('search_events', 'Find the user\'s own calendar events by words in the title.', { query: z.string(), limit: z.number().int().optional() }, a => t.searchEvents(a.query, a.limit));
+tool('get_agenda', 'One day at a glance: its events, the tasks due that day (plus overdue ones when it is today) and a preview of its daily note.', { day }, a => t.getAgenda(a.day));
+tool('get_overview', 'Counts for a quick summary: pages, open and overdue tasks, due today, events today, tags, templates.', {}, () => t.getOverview());
 tool('list_tasks', 'List tasks. filter: open (default), today, overdue, done or all.', { filter: z.enum(['open', 'today', 'overdue', 'done', 'all']).optional(), limit: z.number().int().optional() }, a => t.listTasks(a));
-tool('add_task', 'Add a task. due is YYYY-MM-DD (optionally with THH:MM); priority 0-3; repeat daily/weekly/monthly/yearly.',
+tool('add_task', 'Add a task. due is YYYY-MM-DD (optionally with THH:MM); priority 0-3; repeat daily, weekdays, weekends, weekly, monthly, yearly or chosen days like days:1,3,5 (0 = Sunday ... 6 = Saturday).',
   { title: z.string(), due: z.string().optional(), priority: z.number().int().optional(), repeat: z.string().optional(), notes: z.string().optional() }, a => t.addTask(a));
 tool('complete_task', 'Mark a task done. A repeating task gets its next copy automatically.', { id: z.number().int() }, a => t.completeTask(a.id));
 tool('list_events', 'List calendar events (including repeats and Google events) from one date to another, at most a year.', { from: day, to: day }, a => t.listEvents(a.from, a.to));
