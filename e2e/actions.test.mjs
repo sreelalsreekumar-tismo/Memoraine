@@ -2,12 +2,15 @@
 // Run: npm run test:e2e
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, existsSync, readdirSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { launch } from './harness.mjs';
 
 const pad = n => String(n).padStart(2, '0');
 const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const pickDir = mkdtempSync(path.join(os.tmpdir(), 'mem-e2e-backup-'));
+process.env.MEMORAINE_PICK_DIR = pickDir; // the folder pickers answer with this instead of opening a dialog
 let a;
 before(async () => { a = await launch(); });
 after(async () => { await a?.close(); });
@@ -533,4 +536,26 @@ test('Editor extras: :emoji: shortcodes, @today dates that open the Calendar, an
   // clicking the date opens that day in the Calendar
   await a.ev(`(() => { const el = document.querySelector('.ProseMirror .date-mention'); const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5, view: window }; el.dispatchEvent(new MouseEvent('mousedown', o)); el.dispatchEvent(new MouseEvent('mouseup', o)); el.dispatchEvent(new MouseEvent('click', o)); })()`);
   await a.until(`document.querySelector('.cal, .calendar, .cell')`, 'the Calendar opens');
+});
+
+test('Backup: Export writes every page as Markdown, and Import brings them back', async () => {
+  await reset();
+  await a.run("INSERT INTO sections(name) VALUES('Work')");
+  const sec = (await a.sql('SELECT id FROM sections'))[0].id;
+  await a.run("INSERT INTO pages(title,content,text,section_id,tags) VALUES('Roadmap','<h2>Goals</h2><ul><li><p>ship it</p></li></ul>','Goals ship it',?,',plan,')", [sec]);
+  await a.run("INSERT INTO pages(title,content,text) VALUES('Loose note','<p>just text</p>','just text')");
+  await go('Settings'); await a.ev("document.getElementById('export-all').click()"); await a.sleep(800);
+  const file = path.join(pickDir, 'Memoraine export', 'Work', 'Roadmap.md');
+  assert.ok(existsSync(file), 'exported file: ' + readdirSync(pickDir));
+  const md = readFileSync(file, 'utf8');
+  assert.ok(md.includes('# Roadmap') && md.includes('Tags: #plan') && md.includes('## Goals') && md.includes('- ship it'), md);
+  assert.ok(existsSync(path.join(pickDir, 'Memoraine export', 'Loose note.md')));
+  await a.run('DELETE FROM pages'); await a.run('DELETE FROM sections'); await refresh();
+  await go('Settings'); await a.ev("document.getElementById('import-all').click()");
+  await a.until(`document.body.innerText.length > 0`, 'page'); await a.sleep(800);
+  const pages = await a.sql("SELECT title,tags,section_id FROM pages ORDER BY title");
+  assert.deepEqual(pages.map(p => p.title), ['Loose note', 'Roadmap']);
+  assert.equal(pages[1].tags, ',plan,');
+  assert.equal((await a.sql('SELECT name FROM sections WHERE id=?', [pages[1].section_id]))[0].name, 'Work');
+  await go('Home'); assert.ok(await hasText('Roadmap'), 'the imported pages show up without a restart');
 });

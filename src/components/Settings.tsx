@@ -76,6 +76,11 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
         <span>Run this once in a terminal. Claude can then search, read and edit your notes, tasks and events. Pages it removes go to the Trash (restorable for 30 days); it never empties the Trash.</span></div></div>
       <div className="mcpcmd"><code>{mcpCmd}</code>
         <button className="btn" onClick={() => navigator.clipboard.writeText(mcpCmd).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? 'Copied' : 'Copy'}</button></div>
+      <h3>Backup</h3>
+      <div className="setting"><div className="info"><b>Export all pages</b><span>Saves every page as a Markdown file in a folder you pick (sections and subpages become folders). Opens in any editor.</span></div>
+        <button className="btn" id="export-all" onClick={async () => { const r = await db.backup.export(); if (r) db.toast({ title: 'Exported ' + r.count + ' pages', sub: r.dir, icon: '📦' }); }}>Export…</button></div>
+      <div className="setting"><div className="info"><b>Import pages</b><span>Add pages from a folder of Markdown or HTML files, including a Notion export. Nothing is overwritten.</span></div>
+        <button className="btn" id="import-all" onClick={async () => { const r = await db.backup.import(); if (r) db.toast({ title: 'Imported ' + r.count + ' pages', sub: 'They are in your page list now', icon: '📥' }); }}>Import…</button></div>
       <h3>System</h3>
       <div className="setting"><div className="info"><b>Start with Windows</b><span>Runs quietly in the tray so reminders always fire.</span></div>
         <input type="checkbox" className="switch" checked={auto} onChange={async e => setAuto(await db.setAutostart(e.target.checked))} /></div>
