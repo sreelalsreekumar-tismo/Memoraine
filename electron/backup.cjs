@@ -118,8 +118,8 @@ function importFolder(db, dir) {
     } else {
       let md = raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
       const fm = /^---\n([\s\S]*?)\n---\n/.exec(md); if (fm) { const tt = /^title:\s*(.+)$/m.exec(fm[1]); if (tt) title = tt[1].replace(/^["']|["']$/g, '').trim(); md = md.slice(fm[0].length); }
-      const h = /^\s*#\s+(.+)\n/.exec(md); if (h) { title = h[1].trim(); md = md.slice(h[0].length); }
-      const tl = /^\s*Tags:\s*(.+)\n/i.exec(md); if (tl) { tags = ',' + [...tl[1].matchAll(/#?([\w-]+)/g)].map(m => m[1].toLowerCase()).join(',') + ','; md = md.slice(tl[0].length); }
+      const h = /^[ \t]*#[ \t]+(.+)\n/.exec(md); if (h) { title = h[1].trim(); md = md.slice(h[0].length); }
+      const tl = /^\s*Tags:\s*(.+)\n/i.exec(md); if (tl) { tags = ',' + [...new Set([...tl[1].matchAll(/#?([\p{L}\p{N}_-]+)/gu)].map(m => m[1].toLowerCase()))].slice(0, 12).join(',') + ','; md = md.slice(tl[0].length); }
       md = md.replace(/\[([^\]]*)\]\((?!https?:|mailto:|#)[^)]*\.(?:md|html?)\)/gi, (_, t) => t); // links between exported files can't resolve
       content = toHtml(md);
     }
@@ -131,7 +131,8 @@ function importFolder(db, dir) {
     ids.set(f, id); count++; return id;
   };
   void rel; void parentOf;
-  for (const f of files) make(f);
+  db.exec('BEGIN'); // all or nothing: a failure half way leaves no half-imported pages
+  try { for (const f of files) make(f); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
   return count;
 }
 

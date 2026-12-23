@@ -66,3 +66,16 @@ test('quick task: a title left empty stays empty (the caller decides), and punct
   assert.equal(q('tomorrow 5pm').title, ''); assert.equal(q('Pay bills, tomorrow').title, 'Pay bills,');
   assert.equal(q('Dentist on friday at 3pm').title, 'Dentist'); assert.equal(q('Renew passport by 5 jan').title, 'Renew passport');
 });
+
+test('nlp: month maths stays in the month, weekday words inside text are left alone, years are read, "this friday" can be today', () => {
+  const jan31 = new Date(2027, 0, 31), fri = new Date(2026, 11, 25); // 25 Dec 2026 is a Friday
+  assert.equal(p('pay rent in 1 month', jan31).due, '2027-02-28');
+  assert.equal(p('plan next month', jan31).due, '2027-02-28');
+  const t = p("Write about Tuesday's meeting", fri); assert.equal(t.due, ''); assert.equal(t.title, "Write about Tuesday's meeting");
+  assert.equal(p('Sunday school prep', fri).due, ''); assert.equal(p('Sunday school prep', fri).title, 'Sunday school prep');
+  assert.equal(p('call mum friday', fri).due, '2027-01-01');
+  assert.equal(p('on friday call mum', fri).due, '2027-01-01');
+  assert.equal(p('standup this friday', fri).due, '2026-12-25');
+  assert.deepEqual([p('meet 5 jan 2028', fri).due, p('meet 5 jan 2028', fri).title], ['2028-01-05', 'meet']);
+  assert.equal(p('meet jan 5, 2028', fri).due, '2028-01-05');
+});

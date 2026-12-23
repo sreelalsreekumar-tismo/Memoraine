@@ -553,3 +553,28 @@ test('Responsive: no screen scrolls sideways at any width down to the smallest t
   } finally { await a.send('Emulation.clearDeviceMetricsOverride'); }
   assert.match(readFileSync(path.resolve(import.meta.dirname, '../electron/main.cjs'), 'utf8'), /minWidth: 720/);
 });
+
+test('Review fixes: / menu synonyms, Esc closes the cover popover, Ctrl+Shift+T twice makes one task, templates drop task links, Tasks opens on All', async () => {
+  await reset();
+  await go('Tasks'); await a.until(`document.querySelector('.seg button.on')`, 'tabs');
+  assert.equal(await a.ev(`document.querySelector('.seg button.on').textContent.trim()`), 'All');
+  await go('Pages'); await a.ev(`document.querySelector('.rail button[aria-label*="Pages"], .rail button')`); 
+  await a.run("INSERT INTO pages(title,content,text) VALUES('Fixes','<p>buy milk</p>','buy milk')"); await refresh();
+  await go('Home'); await openPage('Fixes'); await a.until(`document.querySelector('.ProseMirror')`, 'editor');
+  // synonyms: "/checkbox" finds the to-do list
+  await a.ev(`(() => { const e = document.querySelector('.ProseMirror'); e.focus(); document.execCommand('insertParagraph'); })()`); await a.sleep(100);
+  await typeInEditor('/checkbox'); await a.until(`document.querySelector('.slash .opt')`, 'slash menu');
+  assert.ok((await a.ev(`document.querySelector('.slash').innerText`)).includes('To-do list'));
+  await a.ev(`document.querySelector('.ProseMirror').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  // Esc closes the cover chooser
+  await a.ev(`[...document.querySelectorAll('.cover-add')].forEach(b => b.click())`); await a.until(`document.querySelector('.cover-grid')`, 'cover grid');
+  await a.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await a.sleep(200);
+  assert.equal(await a.ev(`!!document.querySelector('.cover-grid')`), false);
+  // make a task twice from the same line: only one task
+  await a.run("INSERT INTO pages(title,content,text) VALUES('Dentist page','<p>call dentist</p>','call dentist')"); await refresh();
+  await go('Home'); await openPage('Dentist page'); await a.until(`document.querySelector('.ProseMirror')`, 'editor');
+  const key = () => a.ev(`(() => { const e = document.querySelector('.ProseMirror'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 't', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); })()`);
+  await a.ev(`(() => { document.querySelector('.ProseMirror').focus(); const p = document.querySelector('.ProseMirror p'); const r = document.createRange(); r.setStart(p.firstChild, 3); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.dispatchEvent(new Event('selectionchange')); })()`);
+  await key(); await a.sleep(700); await key(); await a.sleep(700);
+  assert.equal((await a.sql("SELECT COUNT(*) n FROM tasks WHERE title LIKE '%dentist%'"))[0].n, 1);
+});

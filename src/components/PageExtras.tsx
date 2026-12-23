@@ -20,6 +20,7 @@ export const coverCss = (c?: string | null) => {
 export function Cover({ cover, onChange }: { cover: string; onChange: (c: string) => void }) {
   const [pick, setPick] = useState(false), file = useRef<HTMLInputElement>(null);
   const css = coverCss(cover);
+  useEffect(() => { if (!pick) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setPick(false); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [pick]);
   return (
     <div className="cover-area">
       {css && <div className="cover" style={{ background: css }} aria-label="Page cover">

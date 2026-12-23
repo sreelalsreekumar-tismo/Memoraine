@@ -268,11 +268,13 @@ test('Settings: Start with Windows switches on and off, and the app and the sett
   assert.equal(await a.ev(SW + '.checked'), false); assert.equal(await a.ev('window.native.getAutostart()'), false);
 });
 
-test('Tasks: the page opens on the Today tab, and a task added from another tab moves you to where it shows', async () => {
+test('Tasks: the page opens on All, and a task added from another tab moves you to where it shows', async () => {
   await reset(); await a.run("INSERT INTO tasks(title,due) VALUES('Due now',?),('Later on',?)", [day(), day(3)]); await refresh();
   await go('Home'); await go('Tasks');
-  assert.equal(await a.ev(`document.querySelector('.seg button.on').textContent`), 'Today');
-  const d = await doc(); assert.ok(d.includes('Due now') && !d.includes('Later on'));
+  assert.equal(await a.ev(`document.querySelector('.seg button.on').textContent`), 'All');
+  let d = await doc(); assert.ok(d.includes('Due now') && d.includes('Later on'));
+  await a.click('.seg button', 'Today'); await a.sleep(200);
+  d = await doc(); assert.ok(d.includes('Due now') && !d.includes('Later on'));
   await a.type('input.grow', 'Loose end'); await a.click('.btn.primary', 'Add'); await a.sleep(300); // no date: Today would hide it
   assert.equal(await a.ev(`document.querySelector('.seg button.on').textContent`), 'All');
   assert.ok((await doc()).includes('Loose end'));

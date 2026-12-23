@@ -49,7 +49,7 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
         <button className="iconbtn" onClick={() => move(1)}><Icon name="right" /></button></span>
         <span className="seg" style={{ margin: 0 }}><button className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>Month</button>
         <button className={mode === 'week' ? 'on' : ''} onClick={() => setMode('week')}>Week</button></span>
-        <button className="btn primary" onClick={() => setEdit({ title: '', start: today + 'T09:00', end: today + 'T10:00', all_day: 0, color: COLORS[0], reminder: 10, repeat: '' })}><Icon name="plus" size={15} />Event</button>
+        <button className="btn primary" onClick={() => { setDayMenu(null); setEdit({ title: '', start: today + 'T09:00', end: today + 'T10:00', all_day: 0, color: COLORS[0], reminder: 10, repeat: '' }); }}><Icon name="plus" size={15} />Event</button>
       </div>
       <div className="grid head">{DAYS.map(d => <div key={d}>{d}</div>)}</div>
       <div className={'grid cal ' + mode}>

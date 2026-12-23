@@ -73,9 +73,9 @@ test('the "Moved to Trash" toast follows the theme (surface, text, border) inste
   assert.ok(ratio(dark.accent, dark['accent-soft']) >= 4.5, 'Undo in the dark theme');
 });
 
-test('Tasks opens on the Today tab, and adding a task jumps to the tab that shows it', () => {
+test('Tasks opens on the All tab, and adding a task jumps to the tab that shows it', () => {
   const t = readFileSync('src/components/Tasks.tsx', 'utf8');
-  assert.match(t, /useState<'all' \| 'today' \| 'upcoming' \| 'done'>\('today'\)/);
+  assert.match(t, /useState<'all' \| 'today' \| 'upcoming' \| 'done'>\('all'\)/);
   assert.match(t, /const where = !d \? 'all' : d <= today \? 'today' : 'upcoming';/);
 });
 

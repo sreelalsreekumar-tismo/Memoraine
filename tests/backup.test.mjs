@@ -61,3 +61,17 @@ test('import handles a Notion-style export (ids in names, html files, no heading
   const h = db.prepare("SELECT * FROM pages WHERE title='From HTML'").get();
   assert.match(h.text, /Body & soul/); assert.ok(!/<h1/.test(h.content));
 });
+
+test('import: an untitled exported page keeps its first line, tags keep accents, a failed import leaves nothing behind', () => {
+  const db = fresh(), dir = tmp();
+  fs.writeFileSync(path.join(dir, 'Untitled.md'), '# \n\nfirst line\n\nsecond');
+  fs.writeFileSync(path.join(dir, 'Trip.md'), '# Trip\n\nTags: #café #Café #x\n\nbody');
+  assert.equal(importFolder(db, dir), 2);
+  assert.match(db.prepare("SELECT content FROM pages WHERE title='Untitled'").get().content, /first line/);
+  assert.equal(db.prepare("SELECT tags FROM pages WHERE title='Trip'").get().tags, ',café,x,');
+  const db2 = fresh(), bad = tmp(); fs.writeFileSync(path.join(bad, 'A.md'), 'ok'); fs.mkdirSync(path.join(bad, 'B.md')); // a folder named like a file can't be read
+  db2.exec('CREATE TRIGGER boom BEFORE INSERT ON pages WHEN NEW.title = \'Boom\' BEGIN SELECT RAISE(ABORT, \'no\'); END');
+  fs.writeFileSync(path.join(bad, 'Boom.md'), 'x');
+  assert.throws(() => importFolder(db2, bad));
+  assert.equal(db2.prepare('SELECT COUNT(*) n FROM pages').get().n, 0);
+});
