@@ -61,7 +61,7 @@ export const restorePage = async (id: number) => {
   return db.run(TREE + 'UPDATE pages SET trashed=0, trashed_at=NULL WHERE id IN (SELECT id FROM d) AND (id=? OR trashed=2)', [id, id]);
 };
 export const deletePageForever = (id: number) => db.run(TREE + 'DELETE FROM pages WHERE id IN (SELECT id FROM d)', [id]);
-export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; trashed_at?: string | null; updated_at: string; kind?: string; day?: string | null; section_id?: number | null };
+export type Page = { id: number; parent_id: number | null; title: string; icon: string; content: string; text: string; favorite: number; trashed: number; trashed_at?: string | null; updated_at: string; kind?: string; day?: string | null; section_id?: number | null; cover?: string; tags?: string };
 export type Section = { id: number; name: string; open: number };
 /** "Wednesday, December 9" (or "Wed, Dec 9") for a YYYY-MM-DD day. */
 export const dayLabel = (day: string, long = true) =>

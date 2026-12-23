@@ -14,7 +14,9 @@ import Tooltip from './components/Tooltip';
 import Toast, { ToastMsg } from './components/Toast';
 import ShortcutsModal from './components/Shortcuts';
 import { PagesContext } from './pagesContext';
-import { meetingBody, meetingTitle } from './templates';
+import { meetingBody, meetingTitle, Template } from './templates';
+import { TemplatePicker } from './components/PageExtras';
+import { parseTags } from './tags';
 
 export type View = { kind: 'page'; id: number } | { kind: 'tasks'; q?: string } | { kind: 'calendar'; day?: string } | { kind: 'trash' } | { kind: 'home' } | { kind: 'settings' };
 
@@ -45,6 +47,9 @@ export default function App() {
   const [showKeys, setShowKeys] = useState(false);
   const notify = (text: string, undo?: () => void) => setToast({ id: Date.now(), text, undo });
   const [searching, setSearching] = useState(false);
+  const [searchQ, setSearchQ] = useState('');
+  const [picking, setPicking] = useState(false);
+  useEffect(() => { const h = (e: Event) => { setSearchQ(String((e as CustomEvent).detail || '')); setSearching(true); }; window.addEventListener('memoraine:search', h); return () => window.removeEventListener('memoraine:search', h); }, []);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [treeOpen, setTreeOpen] = useState(flag('tree', true));
   const [dockOpen, setDockOpen] = useState(flag('dock', true));
@@ -62,7 +67,7 @@ export default function App() {
   const [sections, setSections] = useState<Section[]>([]);
   const reload = useCallback(async () => {
     setSections(await db.all('SELECT id,name,open FROM sections ORDER BY id') as Section[]);
-    setPages(await db.all("SELECT id,parent_id,title,icon,favorite,trashed,trashed_at,updated_at,section_id FROM pages WHERE COALESCE(kind,'')='' ORDER BY id") as Page[]);
+    setPages(await db.all("SELECT id,parent_id,title,icon,favorite,trashed,trashed_at,updated_at,section_id,tags FROM pages WHERE COALESCE(kind,'')='' ORDER BY id") as Page[]);
   }, []);
   const refreshOverdue = useCallback(async () => {
     const r = await db.all("SELECT COUNT(*) AS n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?", [iso(new Date())]);
@@ -136,6 +141,7 @@ export default function App() {
   const actions = [
     { label: 'New page', keys: 'Ctrl N', run: () => newPage(null) },
     { label: 'New meeting note', run: () => newMeeting() },
+    { label: 'New page from template…', run: () => setPicking(true) },
     ...(view.kind === 'page' ? [{ label: 'Make this line a task', keys: 'Ctrl Shift T', run: () => window.dispatchEvent(new Event('memoraine:maketask')) }] : []),
     ...(view.kind === 'page' ? [{ label: 'Find in this page', keys: 'Ctrl F', run: () => window.dispatchEvent(new Event('memoraine:find')) }] : []),
     ...(view.kind === 'page' ? [{ label: 'Show page history', run: () => window.dispatchEvent(new Event('memoraine:history')) }] : []),
@@ -160,6 +166,12 @@ export default function App() {
     await reload(); setView({ kind: 'page', id: r.id });
   }
 
+  async function fromTemplate(t: Template) {
+    setPicking(false);
+    const r = await db.run('INSERT INTO pages(parent_id,title,icon,content,text) VALUES(NULL,?,?,?,?)', [t.name, t.icon || '', t.content, t.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()]);
+    await reload(); setView({ kind: 'page', id: r.id });
+  }
+
   async function newPage(parent: number | null, section: number | null = null) {
     const r = await db.run("INSERT INTO pages(parent_id,title,section_id) VALUES(?, '', ?)", [parent, parent === null ? section : null]);
     await reload(); setView({ kind: 'page', id: r.id });
@@ -179,11 +191,12 @@ export default function App() {
         {view.kind === 'calendar' && <Calendar key={view.day ?? ''} initialDay={view.day} openDaily={openDaily} />}
         {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}
         {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed === 1)} all={pages} reload={reload} />}
-        {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} newMeeting={newMeeting} />}
+        {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} newMeeting={newMeeting} fromTemplate={() => setPicking(true)} />}
       </main>
       {!focus && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} openToday={() => openDaily(iso(new Date()))} /></>}
       <Tooltip />
-      {searching && <Search close={() => setSearching(false)} open={v => { setView(v); setSearching(false); }} actions={actions} />}
+      {picking && <TemplatePicker close={() => setPicking(false)} onUse={fromTemplate} />}
+      {searching && <Search initial={searchQ} close={() => { setSearching(false); setSearchQ(''); }} open={v => { setView(v); setSearching(false); setSearchQ(''); }} actions={actions} />}
       {showKeys && <ShortcutsModal close={() => setShowKeys(false)} />}
       <Toast toast={toast} close={() => setToast(null)} />
     </div>
@@ -207,7 +220,7 @@ function Resizer({ width, min, max, sign, onResize, onReset }: { width: number; 
   );
 }
 
-function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView: (v: View) => void; newPage: () => void; newMeeting: () => void }) {
+function Home({ pages, setView, newPage, newMeeting, fromTemplate }: { pages: Page[]; setView: (v: View) => void; newPage: () => void; newMeeting: () => void; fromTemplate: () => void }) {
   const [stats, setStats] = useState({ due: 0, late: 0, open: 0 });
   const loadStats = useCallback(async () => {
     const today = iso(new Date());
@@ -221,6 +234,7 @@ function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView:
   useEffect(() => { loadStats(); return onData(loadStats); }, [loadStats]); // stays right when tasks change while Home is open
   const h = new Date().getHours();
   const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  const tagCounts = Object.entries(pages.reduce<Record<string, number>>((m, p) => { for (const t of parseTags(p.tags)) m[t] = (m[t] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 24);
   const recent = [...pages].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 8);
   const parentPath = (p: Page) => { // "Parent / Child" chain above a subpage, so it is clear which page it belongs to
     const names: string[] = []; let cur = pages.find(x => x.id === p.parent_id);
@@ -242,9 +256,11 @@ function Home({ pages, setView, newPage, newMeeting }: { pages: Page[]; setView:
       <div className="quick">
         <button className="btn primary" onClick={newPage}><Icon name="plus" size={15} />New page</button>
         <button className="btn" onClick={newMeeting}><Icon name="clock" size={15} />New meeting note</button>
+        <button className="btn" onClick={fromTemplate}><Icon name="file" size={15} />From template</button>
         <button className="btn" onClick={() => setView({ kind: 'tasks' })}><Icon name="tasks" size={15} />Tasks</button>
         <button className="btn" onClick={() => setView({ kind: 'calendar' })}><Icon name="calendar" size={15} />Calendar</button>
       </div>
+      {tagCounts.length > 0 && <><h3>Tags</h3><div className="tagcloud">{tagCounts.map(([t, n]) => <button key={t} className="tagchip big" onClick={() => window.dispatchEvent(new CustomEvent('memoraine:search', { detail: '#' + t }))}>#{t} <span>{n}</span></button>)}</div></>}
       <h3>Recent pages</h3>
       {recent.length === 0 ? <div className="tips">
         <p>A blank page is a good place to begin. Three things worth knowing:</p>

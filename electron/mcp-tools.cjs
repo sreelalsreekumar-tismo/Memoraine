@@ -6,6 +6,7 @@ const stripTags = h => h.replace(/<\/(p|h[1-6]|div|tr)>/g, '\n').replace(/<[^>]+
 const { toHtml } = require('./markdown.cjs');
 const edit = require('./html-edit.cjs');
 const blocks = require('./blocks.cjs');
+const tagsLib = require('./tags.cjs');
 
 function addMonths(d, n, day = d.getDate()) { // month-end safe: Jan 31 + 1 month is Feb 28, not Mar 3. `day` is the day the series started on, so it returns to the 31st afterwards.
   d.setDate(1); d.setMonth(d.getMonth() + n);
@@ -73,15 +74,19 @@ function create(db) {
     listSections: () => all('SELECT s.id,s.name,(SELECT COUNT(*) FROM pages p WHERE p.section_id=s.id AND p.trashed=0 AND p.parent_id IS NULL) AS pages FROM sections s ORDER BY s.id'),
 
     searchPages(query, limit = 20) {
+      if (/^#\S/.test(String(query))) { // #tag lists the pages with that tag
+        return all(`SELECT id,title,section_id,tags,updated_at,substr(text,1,160) AS snippet FROM pages WHERE ${live} AND tags LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT ?`, [tagsLib.tagLike(query.slice(1)), Math.min(Math.max(limit, 1), 100)])
+          .map(p => ({ ...p, tags: tagsLib.parseTags(p.tags), section: sectionName(p.section_id) }));
+      }
       const q = `%${String(query).replace(/[%_\\]/g, m => '\\' + m)}%`;
       return all(`SELECT id,title,section_id,updated_at,substr(text,1,160) AS snippet FROM pages WHERE ${live} AND (title LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?`, [q, q, Math.min(Math.max(limit, 1), 100)])
         .map(p => ({ ...p, section: sectionName(p.section_id) }));
     },
 
     getPage(id) { // (see getPageContent for the raw HTML)
-      const p = one("SELECT id,title,content,text,section_id,parent_id,updated_at,trashed,kind,day FROM pages WHERE id=?", [id]);
+      const p = one("SELECT id,title,content,text,section_id,parent_id,updated_at,trashed,kind,day,tags FROM pages WHERE id=?", [id]);
       if (!p) throw new Error(`No page with id ${id}`);
-      return { id: p.id, title: p.title || (p.day ? `Daily note ${p.day}` : 'Untitled'), section: sectionName(p.section_id), parent_id: p.parent_id, updated_at: p.updated_at, trashed: !!p.trashed, text: stripTags(p.content || '') };
+      return { id: p.id, title: p.title || (p.day ? `Daily note ${p.day}` : 'Untitled'), section: sectionName(p.section_id), parent_id: p.parent_id, tags: tagsLib.parseTags(p.tags), updated_at: p.updated_at, trashed: !!p.trashed, text: stripTags(p.content || '') };
     },
 
     createPage({ title, content = '', section, parent_id }) {
@@ -194,11 +199,12 @@ function create(db) {
     },
 
     /** Rename, re-icon, favorite, file in a section (name, or null for none) or move under another page (parent_id, or null for top level). */
-    updatePage(id, { title, icon, favorite, section, parent_id } = {}) {
+    updatePage(id, { title, icon, favorite, section, parent_id, tags } = {}) {
       const p = one('SELECT id,kind FROM pages WHERE id=?', [id]);
       if (!p) throw new Error(`No page with id ${id}`);
       if (title !== undefined) { if (p.kind === 'daily') throw new Error('A daily note keeps its date as its title'); if (!String(title).trim()) throw new Error('A page needs a title'); run('UPDATE pages SET title=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [String(title).trim(), id]); }
       if (icon !== undefined) run('UPDATE pages SET icon=? WHERE id=?', [String(icon), id]);
+      if (tags !== undefined) { if (!Array.isArray(tags)) throw new Error('tags must be a list of words'); run('UPDATE pages SET tags=? WHERE id=?', [tagsLib.joinTags(tags), id]); }
       if (favorite !== undefined) run('UPDATE pages SET favorite=? WHERE id=?', [favorite ? 1 : 0, id]);
       if (parent_id !== undefined) {
         if (p.kind === 'daily') throw new Error('A daily note cannot be moved');

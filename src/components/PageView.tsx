@@ -10,6 +10,7 @@ import { findUrls, urlAt } from '../links';
 import LinkDialog from './LinkDialog';
 import History from './History';
 import FindBar, { FindExtension } from './FindInPage';
+import { Cover, TagBar } from './PageExtras';
 import { parseQuickTask } from '../nlp';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import { moveBlock } from '../moveBlock';
@@ -105,6 +106,16 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const [confirmDel, setConfirmDel] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [cover, setCoverState] = useState(''), [tags, setTagsState] = useState('');
+  const setCover = async (c: string) => { setCoverState(c); await db.run('UPDATE pages SET cover=? WHERE id=?', [c, id]); };
+  const setTags = async (t: string) => { setTagsState(t); await db.run('UPDATE pages SET tags=? WHERE id=?', [t, id]); reload(); };
+  const saveAsTemplate = async () => {
+    const names = (await db.all('SELECT name FROM templates')).map((r: any) => r.name as string); let name = titleRef.current.trim() || 'Untitled', n = 2; const base = name;
+    while (names.includes(name)) name = `${base} (${n++})`;
+    if (dirty.current) await save();
+    await db.run('INSERT INTO templates(name,icon,content) VALUES(?,?,?)', [name, iconRef.current, editor?.getHTML() ?? '']);
+    db.toast({ title: 'Saved as a template', sub: `“${name}” is in New page from template`, icon: '📋' });
+  };
   const linked = useRef(new Map<string, boolean>()); // to-do items that are tasks: task id -> ticked, as last seen in the page
   const [linkDlg, setLinkDlg] = useState<{ text: string; href: string; editing: boolean; from: number; to: number } | null>(null);
   const day = page?.kind === 'daily' ? page.day ?? null : null; // set when this page is a daily note
@@ -205,7 +216,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   useEffect(() => {
     db.all('SELECT * FROM pages WHERE id=?', [id]).then(r => {
       const p = r[0] as Page | undefined; if (!p) return;
-      setPage(p); setTitle(p.title); setIcon(p.icon); titleRef.current = p.title; iconRef.current = p.icon; known.current = p.content || '';
+      setPage(p); setCoverState(p.cover || ''); setTagsState(p.tags || ''); setTitle(p.title); setIcon(p.icon); titleRef.current = p.title; iconRef.current = p.icon; known.current = p.content || '';
       editor?.commands.setContent(p.content || '', { emitUpdate: false });
     });
     return () => { clearTimeout(timer.current); };
@@ -396,11 +407,13 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
         {!day && <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>
           <Icon name="star" size={15} />{me?.favorite ? 'Favorited' : 'Favorite'}</button>}
         {actionItems.length > 0 && <button className="btn ghost accent" onClick={() => setShowActions(true)}><Icon name="tasks" size={15} />Action items to Tasks ({actionItems.length})</button>}
+        {!day && <button className="btn ghost" onClick={saveAsTemplate} title="Keep this page as a layout for new pages"><Icon name="file" size={15} />Save as template</button>}
         <button className="btn ghost" onClick={() => setShowHistory(true)} title="Older copies of this page"><Icon name="clock" size={15} />History</button>
         <button className="btn ghost" onClick={exportMd}><Icon name="download" size={15} />Export</button>
         {day ? <button className="btn ghost danger" onClick={() => setConfirmDel(true)}><Icon name="trash" size={15} />Delete note</button>
           : <button className="btn ghost danger" onClick={async () => { await trashPage(id); await reload(); setView({ kind: 'home' }); notify('Moved to Trash', async () => { await restorePage(id); await reload(); setView({ kind: 'page', id }); }); }}><Icon name="trash" size={15} />Trash</button>}
       </div>
+      {!day && <Cover cover={cover} onChange={setCover} />}
       {!day && <div className="icon-wrap">
         <button className={'icon-btn' + (icon ? '' : ' empty')} title="Change icon" onClick={() => setPicker(p => !p)}>{icon || <span className="ph">☺ Add icon</span>}</button>
         {picker && <>
@@ -418,6 +431,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
       </div>}
       {day ? <div className="title daily-title">{dayLabel(day)}</div> : <input className="title" value={title} placeholder="Untitled" onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />}
       <div className="title-meta">{day ? 'Daily note · ' : ''}{edited ? `Edited ${edited.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${edited.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · ` : ''}{words} {words === 1 ? 'word' : 'words'}</div>
+      {!day && <TagBar tags={tags} onChange={setTags} />}
       {day && (strip.ev.length > 0 || strip.tasks.length > 0) && <div className="daystrip">
         {strip.ev.map(e => <span key={'e' + e.id} className="dchip" style={{ ['--c' as any]: e.color }}>{e.all_day ? '' : e.start.slice(11, 16) + ' '}{e.title}</span>)}
         {strip.tasks.map(t => <span key={'t' + t.id} className={'dchip task' + (t.status === 'done' ? ' done' : '')}>{t.title}</span>)}

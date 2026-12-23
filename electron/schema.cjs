@@ -31,6 +31,10 @@ function migrate(db) {
   // when a page was moved to the Trash, so it can be removed after 30 days. Pages already there start their 30 days now.
   addColumn('pages', 'trashed_at TEXT');
   db.exec('UPDATE pages SET trashed_at=CURRENT_TIMESTAMP WHERE trashed>0 AND trashed_at IS NULL');
+  // a cover (a colour band or a picture) and tags on pages; ready-made page layouts the user saved
+  addColumn('pages', "cover TEXT DEFAULT ''");
+  addColumn('pages', "tags TEXT DEFAULT ''");
+  db.exec("CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT DEFAULT '', content TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
   // page history: the content a page had before an editing burst (at most one snapshot per 10 minutes, 50 kept). Claude's edits always snapshot first (source 'claude').
   db.exec(`
     CREATE TABLE IF NOT EXISTS page_versions(

@@ -516,3 +516,23 @@ body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointe
 .heard{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-2px 0 4px}
 .heard .chip{background:var(--accent-soft);color:var(--accent-strong);border-radius:999px;padding:1px 9px;font-weight:500}
 [data-theme=dark] .heard .chip{color:var(--accent)}
+
+/* Covers, tags, templates */
+.cover-area{position:relative;margin-bottom:6px}
+.cover{height:150px;border-radius:12px;position:relative;margin-bottom:10px}
+.cover-btns{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
+.cover:hover .cover-btns,.cover-btns:focus-within{opacity:1}
+.cover-add{opacity:0;transition:opacity .15s;font-size:13px;margin-left:-8px}
+.page:hover .cover-add,.cover-add:focus-visible{opacity:1}
+.cover-pop{position:absolute;z-index:40;top:44px;left:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-3);padding:12px;display:flex;flex-direction:column;gap:10px;width:280px}
+.cover-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cover-grid button{height:38px;border-radius:8px;border:2px solid transparent;cursor:pointer}.cover-grid button.on,.cover-grid button:hover{border-color:var(--accent)}
+.tagbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0}
+.tagchip{display:inline-flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--accent-strong);border-radius:999px;padding:1px 10px;font-size:12.5px;font-weight:500;border:none;cursor:default}
+[data-theme=dark] .tagchip{color:var(--accent)}
+.tagchip button{border:none;background:none;color:inherit;cursor:pointer;padding:0 0 0 2px;font-size:14px;line-height:1;opacity:.7}.tagchip button:hover{opacity:1}
+.tagchip.big{cursor:pointer;font-size:13.5px;padding:3px 12px}.tagchip.big span{opacity:.6}.tagchip.big:hover{background:var(--accent);color:var(--on-accent)}
+.taginput{border:none!important;box-shadow:none!important;background:transparent;font-size:12.5px;width:96px;padding:2px 4px;color:var(--fg)}
+.tagcloud{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.modal.form.tpl{width:460px}
+.tpl-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer;border:1px solid transparent}.tpl-row:hover,.tpl-row:focus-visible{background:var(--hover);border-color:var(--line);outline:none}

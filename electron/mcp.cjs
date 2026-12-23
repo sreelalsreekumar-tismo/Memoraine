@@ -24,7 +24,7 @@ const tool = (name, description, shape, fn) => server.registerTool(name, { descr
 const day = z.string().describe('Date as YYYY-MM-DD');
 
 tool('list_sections', 'List the sidebar sections (like Study or Work) with their page counts.', {}, () => t.listSections());
-tool('search_pages', 'Search notes by title or text. Returns ids, titles, sections and a short snippet.', { query: z.string(), limit: z.number().int().optional() }, a => t.searchPages(a.query, a.limit));
+tool('search_pages', 'Search notes by title or text (or by tag: "#project"). Returns ids, titles, sections, tags and a short snippet.', { query: z.string(), limit: z.number().int().optional() }, a => t.searchPages(a.query, a.limit));
 tool('get_page', 'Read one page by id as plain text.', { id: z.number().int() }, a => t.getPage(a.id));
 tool('create_page', 'Create a note. Content may be plain text or simple Markdown (# headings, - bullets). Give a section name to file it there (created if missing).',
   { title: z.string(), content: z.string().optional(), section: z.string().optional(), parent_id: z.number().int().optional().describe('Make it a subpage of this page') }, a => t.createPage(a));
@@ -47,8 +47,8 @@ tool('delete_block', 'Remove one block from a page. Returns undo_html: pass it t
   { id: pageId, block: blockId, expect: z.string().optional() }, a => t.deleteBlock(a.id, a.block, a.expect));
 tool('list_page_versions', 'List older copies of a page (made automatically, and before every change Claude makes). Use restore_page_version to bring one back.', { id: pageId }, a => t.listPageVersions(a.id));
 tool('restore_page_version', 'Bring an older copy of a page back. The current text is kept as a version first, so this can be undone too.', { id: pageId, version: z.number().int().describe('Version id from list_page_versions') }, a => t.restorePageVersion(a.id, a.version));
-tool('update_page', 'Rename a page, change its icon, favorite it, file it in a section (section name, or null for none), or move it under another page (parent_id, or null for top level).',
-  { id: pageId, title: z.string().optional(), icon: z.string().optional(), favorite: z.boolean().optional(), section: z.string().nullable().optional(), parent_id: z.number().int().nullable().optional() }, a => t.updatePage(a.id, a));
+tool('update_page', 'Rename a page, change its icon, set its tags, favorite it, file it in a section (section name, or null for none), or move it under another page (parent_id, or null for top level).',
+  { id: pageId, title: z.string().optional(), icon: z.string().optional(), favorite: z.boolean().optional(), tags: z.array(z.string()).optional().describe('Replace the page tags (words, no #)'), section: z.string().nullable().optional(), parent_id: z.number().int().nullable().optional() }, a => t.updatePage(a.id, a));
 tool('trash_page', 'Move a page (and its subpages) to the Trash. Nothing is lost: it can be restored for 30 days.', { id: pageId }, a => t.trashPage(a.id));
 tool('restore_page', 'Bring a page back from the Trash.', { id: pageId }, a => t.restorePage(a.id));
 tool('update_task', 'Change a task: title, notes, due (YYYY-MM-DD[THH:MM], or null to clear), priority 0-3, repeat, status todo/doing/done (done acts like ticking it).',
