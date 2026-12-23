@@ -51,7 +51,7 @@ function create(db) {
     run("UPDATE pages SET content=?, text=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", [(p.content || '') + html, ((p.text || '') + ' ' + text).trim(), id]);
   }
 
-  return {
+  const core = {
     listSections: () => all('SELECT s.id,s.name,(SELECT COUNT(*) FROM pages p WHERE p.section_id=s.id AND p.trashed=0 AND p.parent_id IS NULL) AS pages FROM sections s ORDER BY s.id'),
 
     searchPages(query, limit = 20) {
@@ -324,5 +324,7 @@ function create(db) {
       return { id: run('INSERT INTO events(title,start,end,all_day,reminder,repeat) VALUES(?,?,?,?,?,?)', [title.trim(), start, all_day ? null : end ?? null, all_day ? 1 : 0, reminder, checkRepeat(repeat)]).id };
     },
   };
+  // more tools (browsing, tags, sections, templates, lookups, overviews) live in their own file
+  return Object.assign(core, require('./mcp-extra.cjs').create(db, { ...core, stripText: stripTags }));
 }
 module.exports = { create, toHtml, stripTags };
