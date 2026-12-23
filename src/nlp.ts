@@ -13,6 +13,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const monthIndex = (w: string) => { const s = w.toLowerCase(); const i = MONTHS.indexOf(s); return i >= 0 ? i : (MON_ABBR[s] ?? -1); };
 const dayIndex = (w: string) => { const s = w.toLowerCase(); const i = DAYS.indexOf(s); return i >= 0 ? i : (DAY_ABBR[s] ?? -1); };
 
+/** `n` months on, staying inside the month (31 Jan + 1 month = 28/29 Feb, not 3 Mar). */
+const addMonths = (d: Date, n: number) => { const x = new Date(d.getFullYear(), d.getMonth() + n, 1); x.setDate(Math.min(d.getDate(), new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())); return x; };
 /** Next date (after `from`) that falls on weekday `wd`; today's own weekday means a week from now. */
 const nextWeekday = (from: Date, wd: number) => { const d = (wd - from.getDay() + 7) % 7; return addDays(from, d === 0 ? 7 : d); };
 
@@ -30,6 +32,7 @@ export function parseQuickTask(input: string, now: Date = new Date()): QuickTask
     s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length); return true;
   };
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekdayDate = (phrase: string, wd: number) => /\bthis\s/i.test(phrase) && wd === today.getDay() ? today : nextWeekday(today, wd); // "this friday" on a Friday is today
 
   // priority
   take(/\s!(high|h|3|urgent)\b/i, () => { out.priority = 3; });
@@ -64,19 +67,20 @@ export function parseQuickTask(input: string, now: Date = new Date()): QuickTask
   take(/\s(?:today|tonight)\b/i, m => { set(today); if (/tonight/i.test(m[0]) && !out.time) out.time = '20:00'; }) ||
   take(/\stomorrow\b/i, () => set(addDays(today, 1))) ||
   take(/\sin\s+(\d{1,3})\s*(day|days|week|weeks|month|months)\b/i, m => {
-    const n = +m[1]; if (/month/i.test(m[2])) { const d = new Date(today); d.setMonth(d.getMonth() + n); set(d); } else set(addDays(today, n * (/week/i.test(m[2]) ? 7 : 1)));
+    const n = +m[1]; if (/month/i.test(m[2])) set(addMonths(today, n)); else set(addDays(today, n * (/week/i.test(m[2]) ? 7 : 1)));
   }) ||
   take(/\snext\s+week\b/i, () => set(addDays(today, 7))) ||
-  take(/\snext\s+month\b/i, () => { const d = new Date(today); d.setMonth(d.getMonth() + 1); set(d); }) ||
-  take(/\s(?:on\s+|next\s+|this\s+|by\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i, m => set(nextWeekday(today, dayIndex(m[1])))) ||
-  take(/\s(?:on|next|this|by)\s+(sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)\b/i, m => set(nextWeekday(today, dayIndex(m[1])))) ||
-  take(/\s(?:on\s+)?(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:am|pm|:))/i, m => {
-    const mo = monthIndex(m[1]), dd = +m[2]; if (mo < 0 || dd < 1 || dd > 31) return false;
-    let d = new Date(today.getFullYear(), mo, dd); if (d.getMonth() !== mo) return false; if (d < today) d = new Date(today.getFullYear() + 1, mo, dd); set(d);
+  take(/\snext\s+month\b/i, () => set(addMonths(today, 1))) ||
+  take(/\s(?:on|next|this|by)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b(?!['’])/i, m => set(weekdayDate(m[0], dayIndex(m[1])))) ||
+  take(/(?:^\s+|\s)(sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?=\s*$)/i, m => set(nextWeekday(today, dayIndex(m[1])))) ||
+  take(/\s(?:on|next|this|by)\s+(sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)\b(?!['’])/i, m => set(weekdayDate(m[0], dayIndex(m[1])))) ||
+  take(/\s(?:on\s+)?(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b(?!\s*(?:am|pm|:))/i, m => {
+    const mo = monthIndex(m[1]), dd = +m[2], yr = m[3] ? +m[3] : 0; if (mo < 0 || dd < 1 || dd > 31) return false;
+    let d = new Date(yr || today.getFullYear(), mo, dd); if (d.getMonth() !== mo) return false; if (!yr && d < today) d = new Date(today.getFullYear() + 1, mo, dd); set(d);
   }) ||
-  take(/\s(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b/i, m => {
-    const mo = monthIndex(m[2]), dd = +m[1]; if (mo < 0 || dd < 1 || dd > 31) return false;
-    let d = new Date(today.getFullYear(), mo, dd); if (d.getMonth() !== mo) return false; if (d < today) d = new Date(today.getFullYear() + 1, mo, dd); set(d);
+  take(/\s(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)(?:,?\s+(\d{4}))?\b/i, m => {
+    const mo = monthIndex(m[2]), dd = +m[1], yr = m[3] ? +m[3] : 0; if (mo < 0 || dd < 1 || dd > 31) return false;
+    let d = new Date(yr || today.getFullYear(), mo, dd); if (d.getMonth() !== mo) return false; if (!yr && d < today) d = new Date(today.getFullYear() + 1, mo, dd); set(d);
   });
   if (!date && weekdayRepeat >= 0) date = nextWeekday(today, weekdayRepeat);
   if (!date && out.time) date = today; // "call Ravi 5pm" is for today

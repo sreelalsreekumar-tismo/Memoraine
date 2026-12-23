@@ -21,7 +21,7 @@ function hl(text: string, q: string) {
 export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState(''); const [due, setDue] = useState(''); const [time, setTime] = useState(''); const [pri, setPri] = useState(0); const [rep, setRep] = useState('');
-  const [filter, setFilter] = useState<'all' | 'today' | 'upcoming' | 'done'>('today'); // the page opens on Today
+  const [filter, setFilter] = useState<'all' | 'today' | 'upcoming' | 'done'>('all'); // opens on All, so a task due tomorrow never looks like it is missing
   const [mode, setModeState] = useState<'list' | 'board'>(() => { try { return localStorage.getItem('memoraine.tasksView') === 'board' ? 'board' : 'list'; } catch { return 'list'; } });
   const setMode = (m: 'list' | 'board') => { setModeState(m); try { localStorage.setItem('memoraine.tasksView', m); } catch { /* storage unavailable: just do not remember */ } };
   const [over, setOver] = useState('');
@@ -39,7 +39,9 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
 
   /** What the typed words mean (date, time, priority, repeat). The boxes next to the title win when you filled them in. */
   const quick = parseQuickTask(title);
-  const plan = { title: quick.title || title.trim(), due: due || quick.due, time: due ? time : (time || quick.time), pri: pri || quick.priority, rep: rep || quick.repeat };
+  // words that the boxes override stay in the title (so nothing you typed disappears without being used)
+  const clash = !!((due && quick.due) || (time && quick.time) || (pri && quick.priority) || (rep && quick.repeat));
+  const plan = { title: (clash ? title.trim() : quick.title) || title.trim(), due: due || quick.due, time: time || quick.time, pri: pri || quick.priority, rep: rep || quick.repeat };
   const heard = [plan.due && !due ? new Date(plan.due + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + (plan.time && !time ? ' ' + timeLabel(plan.time) : '') : '',
     pri ? '' : quick.priority ? PRI[quick.priority] + ' priority' : '', rep ? '' : quick.repeat ? 'Repeats ' + quick.repeat : ''].filter(Boolean);
   async function add() {

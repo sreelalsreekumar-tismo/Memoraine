@@ -97,6 +97,9 @@ function findActionItems(ed: any): ActionItem[] {
   return out;
 }
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Other words people type in the / menu for the same thing ("/todo", "/checkbox", "/h1", "/hr"…). */
+const SYNONYMS: Record<string, string> = { 'Heading 1': 'h1 title', 'Heading 2': 'h2 subtitle', 'Heading 3': 'h3', 'To-do list': 'todo checkbox check checklist task', 'Bulleted list': 'bullets ul unordered', 'Numbered list': 'ol ordered', Quote: 'blockquote', 'Code block': 'pre snippet', Image: 'picture photo', Divider: 'hr line rule separator', 'Simple table': 'grid', Callout: 'note tip box', 'Toggle list': 'collapse accordion', 'Make a task': 'todo' };
+const cmdText = (c: { label: string }) => norm(c.label + ' ' + (SYNONYMS[c.label] ?? ''));
 
 export default function PageView({ id, pages, sections, reload, setView, newPage, notify }: { notify: (text: string, undo?: () => void) => void; id: number; pages: Page[]; sections: Section[]; reload: () => void; setView: (v: View) => void; newPage: (p: number | null) => void }) {
   const [page, setPage] = useState<Page | null>(null);
@@ -106,6 +109,9 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const [backlinks, setBacklinks] = useState<Page[]>([]);
   const [showActions, setShowActions] = useState(false);
   const [picker, setPicker] = useState(false);
+  const titleEl = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (page && !page.title && !page.content && !page.day) setTimeout(() => titleEl.current?.focus(), 50); }, [page?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- a brand-new page: start typing the title
+  useEffect(() => { if (!picker) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicker(false); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [picker]);
   const [strip, setStrip] = useState<{ ev: Ev[]; tasks: Task[] }>({ ev: [], tasks: [] }); // a daily note shows that day's schedule
   const [confirmDel, setConfirmDel] = useState(false);
   const [finding, setFinding] = useState(false);
@@ -116,7 +122,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
     const names = (await db.all('SELECT name FROM templates')).map((r: any) => r.name as string); let name = titleRef.current.trim() || 'Untitled', n = 2; const base = name;
     while (names.includes(name)) name = `${base} (${n++})`;
     if (dirty.current) await save();
-    await db.run('INSERT INTO templates(name,icon,content) VALUES(?,?,?)', [name, iconRef.current, editor?.getHTML() ?? '']);
+    await db.run('INSERT INTO templates(name,icon,content) VALUES(?,?,?)', [name, iconRef.current, (editor?.getHTML() ?? '').replace(/ data-task-id="[^"]*"/g, '')]);
     db.toast({ title: 'Saved as a template', sub: `“${name}” is in New page from template`, icon: '📋' });
   };
   const linked = useRef(new Map<string, boolean>()); // to-do items that are tasks: task id -> ticked, as last seen in the page
@@ -283,8 +289,8 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const makeTask = async () => {
     const ed = editorRef.current; if (!ed) return;
     const { from, to } = ed.state.selection, blocks: { pos: number; node: any }[] = [];
-    ed.state.doc.nodesBetween(from, to, (n: any, pos: number) => { if (n.isTextblock && n.textContent.trim()) blocks.push({ pos, node: n }); return true; });
-    if (!blocks.length) { db.toast({ title: 'Nothing to turn into a task', sub: 'Put the cursor on a line with some text', icon: '☑️' }); return; }
+    ed.state.doc.nodesBetween(from, to, (n: any, pos: number) => { if (n.isTextblock && n.type.name !== 'codeBlock' && n.textContent.trim() && !(ed.state.doc.resolve(pos).parent.type.name === 'taskItem' && ed.state.doc.resolve(pos).parent.attrs.taskId)) blocks.push({ pos, node: n }); return true; });
+    if (!blocks.length) { db.toast({ title: 'Nothing to turn into a task', sub: 'Put the cursor on a line with some text (lines that are already tasks are skipped)', icon: '☑️' }); return; }
     const made: { text: string; id: number }[] = [];
     for (const b of blocks.slice(0, 20)) {
       const text = b.node.textContent.trim(), q = parseQuickTask(text);
@@ -337,7 +343,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const linkCmd = (pg: Page): Cmd => ({ label: pg.title || 'Untitled', desc: 'Link to this page', glyph: pg.icon || '↗',
     run: e => e.chain().focus().insertContent([{ type: 'pageLink', attrs: { id: pg.id, title: pg.title || 'Untitled' } }, { type: 'text', text: ' ' }]).run() });
   const typed = menu?.raw.trim() ?? '';
-  const menuItems: Cmd[] = !menu ? [] : menu.kind === 'slash' ? CMDS.filter(c => norm(c.label).includes(menu.q)) : [
+  const menuItems: Cmd[] = !menu ? [] : menu.kind === 'slash' ? CMDS.filter(c => cmdText(c).includes(menu.q)) : [
     ...pages.filter(pg => !pg.trashed && pg.id !== id && norm(pg.title || 'Untitled').includes(menu.q)).slice(0, 7).map(linkCmd),
     ...(typed && !pages.some(pg => !pg.trashed && (pg.title || '').trim().toLowerCase() === typed.toLowerCase()) ? [{
       label: `Create “${typed}”`, desc: 'New page, then link to it', glyph: '＋',
@@ -433,7 +439,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
           </div>
         </>}
       </div>}
-      {day ? <div className="title daily-title">{dayLabel(day)}</div> : <input className="title" value={title} placeholder="Untitled" onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />}
+      {day ? <div className="title daily-title">{dayLabel(day)}</div> : <input className="title" ref={titleEl} value={title} placeholder="Untitled" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); editorRef.current?.commands.focus('start'); } }} onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />}
       <div className="title-meta">{day ? 'Daily note · ' : ''}{edited ? `Edited ${edited.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${edited.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · ` : ''}{words} {words === 1 ? 'word' : 'words'}</div>
       {!day && <TagBar tags={tags} onChange={setTags} />}
       {day && (strip.ev.length > 0 || strip.tasks.length > 0) && <div className="daystrip">
