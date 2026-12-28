@@ -52,17 +52,17 @@ test('Tasks: ticking a task finishes it, ticking again reopens it, and the count
   assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'todo');
 });
 
-test('Tasks: the Today tab shows what is due today, overdue, and what you already finished today', async () => {
+test('Tasks: the Today tab shows only what is due today, finished or not; overdue tasks are under All', async () => {
   await reset();
   await a.run("INSERT INTO tasks(title,due) VALUES('Due today',?),('Overdue',?),('Tomorrow task',?),('No date',NULL)", [day(), day(-2), day(1)]);
   await a.run("INSERT INTO tasks(title,due,status) VALUES('Finished today',?,'done'),('Finished last week',?,'done')", [day(), day(-7)]);
   await refresh(); await go('Tasks'); await tab('Today');
   const t = await doc();
-  for (const yes of ['Due today', 'Overdue', 'Finished today']) assert.ok(t.includes(yes), yes);
-  for (const no of ['Tomorrow task', 'No date', 'Finished last week']) assert.ok(!t.includes(no), no);
+  for (const yes of ['Due today', 'Finished today']) assert.ok(t.includes(yes), yes);
+  for (const no of ['Overdue', 'Tomorrow task', 'No date', 'Finished last week']) assert.ok(!t.includes(no), no);
   await tab('Upcoming'); const u = await doc(); assert.ok(u.includes('Tomorrow task') && !u.includes('Due today'));
   await tab('Done'); const d = await doc(); assert.ok(d.includes('Finished today') && d.includes('Finished last week') && !d.includes('Overdue'));
-  await tab('All'); const all = await doc(); assert.ok(all.includes('No date') && !all.includes('Finished today'));
+  await tab('All'); const all = await doc(); assert.ok(all.includes('No date') && all.includes('Overdue') && !all.includes('Finished today'));
 });
 
 test('Tasks: the board view has three columns and shows finished tasks in Done on the Today tab', async () => {

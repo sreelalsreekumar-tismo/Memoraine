@@ -58,9 +58,9 @@ test('database flags (stored as 0 or 1) are never used with && inside JSX, where
   assert.deepEqual(bad, []);
 });
 
-test('the Tasks "Today" tab also lists tasks already finished that were due today', () => {
+test('the Tasks "Today" tab lists only tasks due today, finished ones too', () => {
   const tasks = readFileSync('src/components/Tasks.tsx', 'utf8');
-  assert.match(tasks, /filter === 'today' \? !!t\.due && \(t\.status === 'done' \? t\.due\.slice\(0, 10\) === today/);
+  assert.match(tasks, /filter === 'today' \? t\.due\?\.slice\(0, 10\) === today :/);
 });
 
 test('the "Moved to Trash" toast follows the theme (surface, text, border) instead of being inverted, and its Undo is readable in both themes', () => {
@@ -76,7 +76,7 @@ test('the "Moved to Trash" toast follows the theme (surface, text, border) inste
 test('Tasks opens on the All tab, and adding a task jumps to the tab that shows it', () => {
   const t = readFileSync('src/components/Tasks.tsx', 'utf8');
   assert.match(t, /useState<'all' \| 'today' \| 'upcoming' \| 'done'>\('all'\)/);
-  assert.match(t, /const where = !d \? 'all' : d <= today \? 'today' : 'upcoming';/);
+  assert.match(t, /const where = !d \|\| d < today \? 'all' : d === today \? 'today' : 'upcoming';/);
 });
 
 test('spell-check is off everywhere (no red underlines in notes, titles or quick capture)', () => {
