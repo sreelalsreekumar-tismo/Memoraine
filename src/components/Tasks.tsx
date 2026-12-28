@@ -49,7 +49,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
     const { due: d, time: tm, pri: pr, rep: rp } = plan;
     await db.run('INSERT INTO tasks(title,due,priority,repeat) VALUES(?,?,?,?)', [plan.title, d ? d + (tm ? 'T' + tm : '') : null, pr, rp]);
     // show the new task: if the tab you are on would hide it, move to the one that lists it
-    const where = !d ? 'all' : d <= today ? 'today' : 'upcoming';
+    const where = !d || d < today ? 'all' : d === today ? 'today' : 'upcoming';
     if (filter !== 'all' && filter !== where) setFilter(where);
     setTitle(''); setDue(''); setTime(''); setPri(0); setRep('');
   }
@@ -61,8 +61,8 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
     // (the board needs the Done column too)
     filter === 'all' ? mode === 'board' || t.status !== 'done' :
     filter === 'done' ? t.status === 'done' :
-    // Today = what is overdue or due today, plus what you already finished that was due today
-    filter === 'today' ? !!t.due && (t.status === 'done' ? t.due.slice(0, 10) === today : t.due.slice(0, 10) <= today) :
+    // Today = only what is due today, finished or not (overdue tasks are at the top of All)
+    filter === 'today' ? t.due?.slice(0, 10) === today :
     t.status !== 'done' && !!t.due && t.due.slice(0, 10) > today);
   const open = tasks.filter(t => t.status !== 'done').length;
 
