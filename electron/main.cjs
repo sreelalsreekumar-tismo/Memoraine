@@ -226,7 +226,10 @@ nativeTheme.on('updated', paintBar); // Auto: the computer switched between ligh
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 720, minHeight: 480, title: 'Memoraine', backgroundColor: barColors().color, icon: path.join(__dirname, 'icon.png'),
-    titleBarStyle: 'hidden', titleBarOverlay: { ...barColors(), height: BAR }, thickFrame: false, // Windows draws its shadow with the thick frame (hasShadow does nothing on a normal window)
+    titleBarStyle: 'hidden', titleBarOverlay: { ...barColors(), height: BAR },
+    // Windows draws its shadow with the thick frame and hasShadow does not change that, so no shadow means no snapping (Win+arrow) and no window animations either.
+    // Resizing by the edges still works. Chosen on purpose: the look without a shadow was preferred.
+    thickFrame: false,
     show: !process.argv.includes('--hidden'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, spellcheck: false },
   });

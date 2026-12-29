@@ -345,8 +345,9 @@ test('To-do items: the circle is level with the middle of the text line (every f
   await refresh(); await go('Home'); await openPage('Todos'); await a.until(`document.querySelector('.ProseMirror li input')`, 'the to-do list');
   for (const size of ['15px', '17px', '20px']) {
     await a.ev(`document.documentElement.style.setProperty('--editor-size', '${size}')`); await a.sleep(150);
-    const off = await a.ev(`[...document.querySelectorAll('.ProseMirror li')].map(li => { const c = li.querySelector('input').getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(li.querySelector('p')); const t = r.getBoundingClientRect(); return Math.abs((c.top + c.height / 2) - (t.top + t.height / 2)); })`);
-    for (const d of off) assert.ok(d <= 1.5, `${size}: circle is ${d.toFixed(1)}px off the text centre`);
+    const measure = () => a.ev(`[...document.querySelectorAll('.ProseMirror li')].map(li => { const c = li.querySelector('input').getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(li.querySelector('p')); const t = r.getBoundingClientRect(); return Math.abs((c.top + c.height / 2) - (t.top + t.height / 2)); })`);
+    let off = await measure(); for (let i = 0; i < 30 && !off.every(d => d <= 1.5); i++) { await a.sleep(100); off = await measure(); } // a covered window draws less often, so give it up to 3 seconds to settle
+    assert.equal(off.length, 2); for (const d of off) assert.ok(d <= 1.5, `${size}: circle is ${d.toFixed(1)}px off the text centre`);
   }
 });
 
@@ -616,6 +617,7 @@ test('Data folder: move the data to a chosen folder (one file, no -wal), keep wo
   assert.equal((await a.sql('PRAGMA journal_mode'))[0].journal_mode, 'delete');
   assert.deepEqual((await a.sql('SELECT title FROM pages')).map(p => p.title), ['Shared note']);
   await a.run("INSERT INTO pages(title) VALUES('Written in the shared folder')");
+  for (let i = 0; i < 80 && !existsSync(path.join(pickDir, 'memoraine.lock')); i++) await a.sleep(100); // looked at again every 5 seconds, and only held while the window is on screen
   assert.ok(existsSync(path.join(pickDir, 'memoraine.lock')), 'this device marks the shared data as open');
   assert.ok(!existsSync(path.join(pickDir, 'memoraine.db-wal')));
   // back to the default folder: the data comes along
