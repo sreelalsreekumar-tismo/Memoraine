@@ -1,9 +1,17 @@
 /** The operations the Memoraine MCP server offers. Plain functions over a node:sqlite database, so they can be tested without MCP. */
 const { iso } = require('./dates.cjs');
 
-const stripTags = h => h.replace(/<\/(p|h[1-6]|div|tr)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+const dbs = require('./databases.cjs');
+/** The text of a page's HTML. A database counts as text too, one line for each row, so it can be read and searched. */
+const stripTags = h => withDatabases(h).replace(/<\/(p|h[1-6]|div|tr)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+
+function withDatabases(h) {
+  let out = h; for (const x of dbs.findAll(h).reverse()) out = out.slice(0, x.start) + `<p>${dbs.toText(x.data).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>` + out.slice(x.end);
+  return out;
+}
 
 const { toHtml } = require('./markdown.cjs');
+const { htmlToMd } = require('./backup-core.cjs');
 const edit = require('./html-edit.cjs');
 const blocks = require('./blocks.cjs');
 const tagsLib = require('./tags.cjs');
@@ -29,9 +37,14 @@ function checkUntil(until, start, repeat) {
   if (checkDay(until) < start.slice(0, 10)) throw new Error('until is before start');
   return until;
 }
+/** The colours the event window offers. */
+const COLORS = { standard: '#2383e2', red: '#e03e3e', blue: '#3f7fc4', orange: '#d9730d', purple: '#9065b0', brown: '#64473a' };
+const checkColor = c => { const hex = COLORS[String(c).toLowerCase()] ?? Object.values(COLORS).find(x => x === c); if (!hex) throw new Error(`color must be ${Object.keys(COLORS).join(', ')}`); return hex; };
+const colorName = hex => Object.keys(COLORS).find(k => COLORS[k] === hex) ?? (hex || 'standard');
 const checkRepeat = r => { const n = normRepeat(r); if (n === null) throw new Error("repeat must be daily, weekly, monthly, yearly, weekdays, weekends or days:1,3,5 (0 = Sunday ... 6 = Saturday)"); return n; };
 
-function create(db) {
+/** settingsFile: the app's settings.json, for the two settings tools. */
+function create(db, { settingsFile } = {}) {
   const all = (sql, p = []) => db.prepare(sql).all(...p);
   const one = (sql, p = []) => db.prepare(sql).get(...p);
   const run = (sql, p = []) => { const r = db.prepare(sql).run(...p); return { changes: Number(r.changes), id: Number(r.lastInsertRowid) }; };
@@ -57,9 +70,9 @@ function create(db) {
     },
 
     getPage(id) { // (see getPageContent for the raw HTML)
-      const p = one("SELECT id,title,content,text,section_id,parent_id,updated_at,trashed,kind,day,tags FROM pages WHERE id=?", [id]);
+      const p = one("SELECT id,title,icon,favorite,content,text,section_id,parent_id,updated_at,trashed,kind,day,tags FROM pages WHERE id=?", [id]);
       if (!p) throw new Error(`No page with id ${id}`);
-      return { id: p.id, title: p.title || (p.day ? `Daily note ${p.day}` : 'Untitled'), section: sectionName(p.section_id), parent_id: p.parent_id, tags: tagsLib.parseTags(p.tags), updated_at: p.updated_at, trashed: !!p.trashed, text: stripTags(p.content || '') };
+      return { id: p.id, title: p.title || (p.day ? `Daily note ${p.day}` : 'Untitled'), icon: p.icon || '', favorite: !!p.favorite, section: sectionName(p.section_id), parent_id: p.parent_id, tags: tagsLib.parseTags(p.tags), updated_at: p.updated_at, trashed: !!p.trashed, text: stripTags(p.content || '') };
     },
 
     createPage({ title, content = '', section, parent_id }) {
@@ -82,10 +95,11 @@ function create(db) {
       return { id, appended: true };
     },
 
-    /** Read a page. format "html" returns the editor's own HTML (toggles, tables, task lists...), which is what the edit tools work on. */
+    /** Read a page. format "html" returns the editor's own HTML (toggles, tables, task lists...), which is what the edit tools work on; "markdown" keeps headings, lists and tables readable. */
     getPageContent(id, format = 'text') {
       const p = one('SELECT content FROM pages WHERE id=?', [id]);
       if (!p) throw new Error(`No page with id ${id}`);
+      if (format === 'markdown') return { id, format, content: htmlToMd(p.content || '') };
       return format === 'html' ? { id, format: 'html', content: p.content || '' } : { id, format: 'text', content: stripTags(p.content || '') };
     },
 
@@ -279,8 +293,8 @@ function create(db) {
       if (![-1, 0, 5, 10, 15, 30, 60].includes(reminder)) throw new Error('reminder must be -1 (none), 0, 5, 10, 15, 30 or 60 minutes');
       const repeat = f.repeat !== undefined ? checkRepeat(f.repeat) : e.repeat, until = f.until !== undefined ? checkUntil(f.until, start, repeat) : repeat ? checkUntil(e.until, start, repeat) : '';
       if (!hasDays({ ...e, start, end, repeat, until })) throw new Error('No day would be left: every day up to that end date was removed. Choose a later end date or put a day back with skip_event_day');
-      run('UPDATE events SET title=?,start=?,end=?,all_day=?,reminder=?,repeat=?,until=?,skip=? WHERE id=?',
-        [f.title !== undefined ? String(f.title).trim() : e.title, start, end ?? null, allDay ? 1 : 0, reminder, repeat, until, repeat ? e.skip : '', id]);
+      run('UPDATE events SET title=?,start=?,end=?,all_day=?,reminder=?,repeat=?,until=?,skip=?,color=? WHERE id=?',
+        [f.title !== undefined ? String(f.title).trim() : e.title, start, end ?? null, allDay ? 1 : 0, reminder, repeat, until, repeat ? e.skip : '', f.color !== undefined ? checkColor(f.color) : e.color, id]);
       return { id, updated: true };
     },
 
@@ -320,7 +334,7 @@ function create(db) {
       return out.sort((x, y) => (x.date + (/^\d/.test(x.time) ? x.time : '')).localeCompare(y.date + (/^\d/.test(y.time) ? y.time : '')));
     },
 
-    addEvent({ title, start, end, all_day = false, repeat = '', until = '', reminder = 10 }) {
+    addEvent({ title, start, end, all_day = false, repeat = '', until = '', reminder = 10, color = 'standard' }) {
       if (!title?.trim()) throw new Error('An event needs a title');
       checkWhen(start, 'start');
       if (!all_day && start.length === 10) start += 'T09:00';
@@ -328,10 +342,10 @@ function create(db) {
       if (end) { checkWhen(end, 'end', { time: 'required' }); if (!all_day && end < start) throw new Error('end is before start'); }
       if (![-1, 0, 5, 10, 15, 30, 60].includes(reminder)) throw new Error('reminder must be -1 (none), 0, 5, 10, 15, 30 or 60 minutes');
       const rep = checkRepeat(repeat);
-      return { id: run('INSERT INTO events(title,start,end,all_day,reminder,repeat,until) VALUES(?,?,?,?,?,?,?)', [title.trim(), start, all_day ? null : end ?? null, all_day ? 1 : 0, reminder, rep, checkUntil(until, start, rep)]).id };
+      return { id: run('INSERT INTO events(title,start,end,all_day,reminder,repeat,until,color) VALUES(?,?,?,?,?,?,?,?)', [title.trim(), start, all_day ? null : end ?? null, all_day ? 1 : 0, reminder, rep, checkUntil(until, start, rep), checkColor(color)]).id };
     },
   };
-  // more tools (browsing, tags, sections, templates, lookups, overviews) live in their own file
-  return Object.assign(core, require('./mcp-extra.cjs').create(db, { ...core, stripText: stripTags }));
+  // more tools live in their own files: browsing, tags, sections, templates, lookups, overviews; and what is inside a page, daily notes, settings
+  return Object.assign(core, require('./mcp-extra.cjs').create(db, { ...core, stripText: stripTags, colorName }), require('./mcp-content.cjs').create(db, core, { settingsFile }));
 }
-module.exports = { create, toHtml, stripTags };
+module.exports = { create, toHtml, stripTags, COLORS };

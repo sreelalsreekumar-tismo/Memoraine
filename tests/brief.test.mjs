@@ -47,6 +47,6 @@ test('snooze: minutes or tomorrow morning, due ones are split from waiting ones'
 
 test('wiring: reminders pop-ups carry Snooze buttons, the toast page sends the choice, settings are validated', () => {
   const main = readFileSync('electron/main.cjs', 'utf8'), toast = readFileSync('electron/toast.html', 'utf8'), pre = readFileSync('electron/toast-preload.cjs', 'utf8');
-  assert.match(main, /showToast\(\{ \.\.\.t, snooze: true \}\)/); assert.match(main, /toast:snooze/); assert.match(main, /BRIEF_TIMES\.includes\(patch\.briefTime\)/);
+  assert.match(main, /showToast\(\{ \.\.\.t, snooze: true \}\)/); assert.match(main, /toast:snooze/); assert.match(main, /settingsLib\.save\(settingsFile\(\), patch\)/);
   assert.match(toast, /data-m="10"/); assert.match(toast, /data-m="tomorrow"/); assert.match(pre, /toast:snooze/);
 });

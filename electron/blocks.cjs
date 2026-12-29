@@ -53,6 +53,7 @@ function typeOf(n) {
   if (n.tag === 'li') return 'list_item';
   if (isToggle(n)) return 'toggle';
   if (n.tag === 'div' && /\bdata-callout\b/.test(n.attrs)) return 'callout';
+  if (n.tag === 'div' && /\bdata-database\b/.test(n.attrs)) return 'database';
   return { table: 'table', pre: 'code', blockquote: 'quote', hr: 'rule', img: 'image' }[n.tag] || n.tag;
 }
 
@@ -131,6 +132,28 @@ function updateBlock(html, id, text, expect) {
   return splice(html, [{ pos: s.own.openEnd, del: s.own.closeStart - s.own.openEnd, ins: inline(one) }]);
 }
 
+/** Put something else in the place of a block. Returns the new HTML and what was there. */
+function replaceBlock(html, id, content, { format = 'markdown', expect } = {}) {
+  const { node } = find(html, id);
+  if (expect !== undefined && !textOf(html, node).includes(expect)) throw new Error(`Block ${id} does not contain "${expect}" (it says "${textOf(html, node)}"); nothing was changed`);
+  let ins = toBlocksHtml(content, format);
+  if (node.tag === 'li') { ins = /^\s*<li\b/.test(ins) ? ins : listItemsOf(ins); if (ins == null) throw new Error('In the place of a list item, give list items ("- text")'); }
+  return { html: splice(html, [{ pos: node.start, del: node.end - node.start, ins }]), removed: html.slice(node.start, node.end) };
+}
+/** Tick or untick a to-do, open or close a toggle. taskId: the task a to-do stands for, if any. */
+function setState(html, id, { checked, open }) {
+  const { node } = find(html, id), tag = html.slice(node.start, node.openEnd), edits = [];
+  const put = (t, name, value) => (new RegExp(`\\b${name}="[^"]*"`).test(t) ? t.replace(new RegExp(`\\b${name}="[^"]*"`), `${name}="${value}"`) : t.replace(/>$/, ` ${name}="${value}">`));
+  if (checked !== undefined) {
+    if (node.tag !== 'li' || !/\bdata-(checked|type="taskItem")/.test(node.attrs)) throw new Error(`Block ${id} is a ${typeOf(node)}, not a to-do`);
+    edits.push({ pos: node.start, del: tag.length, ins: put(tag, 'data-checked', !!checked) });
+    const box = node.kids.find(k => k.tag === 'label')?.kids.find(k => k.tag === 'input');
+    if (box) edits.push({ pos: box.start, del: box.openEnd - box.start, ins: `<input type="checkbox"${checked ? ' checked="checked"' : ''}>` });
+  }
+  if (open !== undefined) { if (!isToggle(node)) throw new Error(`Block ${id} is a ${typeOf(node)}, not a toggle`); edits.push({ pos: node.start, del: tag.length, ins: put(tag, 'data-open', !!open) }); }
+  return { html: splice(html, edits), taskId: Number(/\bdata-task-id="(\d+)"/.exec(node.attrs)?.[1]) || null };
+}
+
 /** Remove a block. Returns the new HTML and the HTML that was removed (so it can be put back). */
 function deleteBlock(html, id, expect) {
   const f = find(html, id);
@@ -169,4 +192,4 @@ function moveBlocks(html, ids, toId, { where = 'inside', position = 'end' } = {}
   return dropEmptyLists(splice(html, [...moved.map(m => ({ pos: m.f.node.start, del: m.f.node.end - m.f.node.start })), { pos: p.pos, del: 0, ins }, ...p.extra]));
 }
 
-module.exports = { describe, find, insertBlocks, updateBlock, deleteBlock, moveBlocks, parse };
+module.exports = { describe, find, insertBlocks, replaceBlock, setState, updateBlock, deleteBlock, moveBlocks, parse };

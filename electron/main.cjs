@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { purgeTrash } = require('./schema.cjs');
 const reminders = require('./reminders.cjs');
+const settingsLib = require('./settings.cjs');
 const { iso } = require('./dates.cjs');
 const backup = require('./backup.cjs');
 const repeat = require('./repeat.cjs');
@@ -225,7 +226,10 @@ nativeTheme.on('updated', paintBar); // Auto: the computer switched between ligh
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 720, minHeight: 480, title: 'Memoraine', backgroundColor: barColors().color, icon: path.join(__dirname, 'icon.png'),
-    titleBarStyle: 'hidden', titleBarOverlay: { ...barColors(), height: BAR }, thickFrame: false, // Windows draws its shadow with the thick frame (hasShadow does nothing on a normal window)
+    titleBarStyle: 'hidden', titleBarOverlay: { ...barColors(), height: BAR },
+    // Windows draws its shadow with the thick frame and hasShadow does not change that, so no shadow means no snapping (Win+arrow) and no window animations either.
+    // Resizing by the edges still works. Chosen on purpose: the look without a shadow was preferred.
+    thickFrame: false,
     show: !process.argv.includes('--hidden'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, spellcheck: false },
   });
@@ -269,16 +273,7 @@ function showToast({ title, sub, color, icon, snooze, kind, id, made }) {
 }
 /** Small settings the main process itself needs (the renderer keeps its look-and-feel prefs in localStorage). */
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-function loadSettings() {
-  const defaults = { popups: true, taskLead: 10, taskDayTime: '09:00', appTheme: 'system', dailyBrief: true, briefTime: '08:30', lastBrief: '', snoozed: [] };
-  try { return { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return defaults; }
-}
-function saveSettings(patch) {
-  if (patch.taskLead !== undefined && !reminders.TASK_LEADS.includes(patch.taskLead)) delete patch.taskLead; // only the offered choices
-  if (patch.taskDayTime !== undefined && !reminders.DAY_TIMES.includes(patch.taskDayTime)) delete patch.taskDayTime;
-  if (patch.briefTime !== undefined && !reminders.BRIEF_TIMES.includes(patch.briefTime)) delete patch.briefTime;
-  if (patch.dailyBrief !== undefined) patch.dailyBrief = !!patch.dailyBrief;
-  const s = { ...loadSettings(), ...patch }; fs.writeFileSync(settingsFile(), JSON.stringify(s)); return s; }
+const loadSettings = () => settingsLib.load(settingsFile()), saveSettings = patch => settingsLib.save(settingsFile(), patch);
 ipcMain.handle('settings:get', () => loadSettings());
 ipcMain.handle('settings:set', (_e, patch) => { const s = saveSettings(patch); setTimeout(housekeeping, 200); return s; });
 
