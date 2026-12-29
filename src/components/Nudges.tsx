@@ -7,9 +7,6 @@ import { useEscape } from './useEscape';
 
 const ICONS = ['🔔', '🍎', '🍽️', '💧', '☕', '💊', '🚶', '🧘', '👀', '🌙'];
 const timesOf = (n: { times: string }) => n.times.split(',').filter(Boolean);
-const clock = (h: number, m: number) => String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
-/** Every `step` hours from one time up to and including another. */
-const everyFew = (from: string, to: string, step: number) => { const at = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3), out: string[] = []; for (let m = at(from); m <= at(to); m += step * 60) out.push(clock(Math.floor(m / 60), m % 60)); return out; };
 const summary = (n: Nudge) => { const t = timesOf(n); return (t.length > 4 ? t.slice(0, 3).join(', ') + ` +${t.length - 3} more` : t.join(', ')) + ' · ' + (n.repeat === 'daily' ? 'every day' : repeatLabel(n.repeat)); };
 
 /** Pop-ups at fixed times (snacks, water) that need no ticking off: a section above the tasks that folds away. */
@@ -46,9 +43,8 @@ export default function Nudges() {
 function NudgeEditor({ nudge, close }: { nudge: Partial<Nudge>; close: () => void }) {
   const [title, setTitle] = useState(nudge.title ?? ''), [icon, setIcon] = useState(nudge.icon || ICONS[0]), [repeat, setRepeat] = useState(nudge.repeat ?? 'daily');
   const [times, setTimes] = useState<string[]>(timesOf({ times: nudge.times ?? '' }));
-  const [from, setFrom] = useState('09:00'), [to, setTo] = useState('18:00'), [step, setStep] = useState(2);
   const busy = useRef(false);
-  const add = (more: string[]) => setTimes(t => [...new Set([...t, ...more])].sort());
+  const add = (time: string) => setTimes(t => [...new Set([...t, time])].sort());
   const missing = !title.trim() ? 'Give it a name' : !times.length ? 'Add at least one time' : repeat === 'days:' ? 'Choose at least one day' : '', ready = !missing;
   useEscape(close);
   async function save() {
@@ -66,12 +62,9 @@ function NudgeEditor({ nudge, close }: { nudge: Partial<Nudge>; close: () => voi
         <input autoFocus placeholder="What for? Snacks, water, a short walk…" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()} />
         <div className="nicons" role="group" aria-label="Icon">{(ICONS.includes(icon) ? ICONS : [icon, ...ICONS]).map(i => <button type="button" key={i} className={i === icon ? 'on' : ''} aria-pressed={i === icon} aria-label={'Icon ' + i} onClick={() => setIcon(i)}>{i}</button>)}</div>
         <div className="frow"><span>Days</span><RepeatPicker value={repeat} onChange={setRepeat} daysOnly /></div>
-        <div className="frow"><span>Times</span><Select value="" placeholder="Add a time" openAt="08:00" options={timeOptions().filter(o => !times.includes(o.value))} onChange={t => add([t])} /></div>
+        <div className="frow"><span>Times</span><Select value="" placeholder="Add a time" openAt="08:00" options={timeOptions().filter(o => !times.includes(o.value))} onChange={add} /></div>
         {times.length > 0 && <div className="ntimes">{times.map(t => <span key={t} className="tag">{t}<button type="button" aria-label={'Remove ' + t} onClick={() => setTimes(times.filter(x => x !== t))}><Icon name="x" size={12} /></button></span>)}
           {times.length > 1 && <button type="button" className="btn ghost" onClick={() => setTimes([])}>Clear</button>}</div>}
-        <div className="nevery"><span>Or every</span><Select value={step} options={[1, 2, 3, 4].map(h => ({ value: h, label: h === 1 ? 'hour' : h + ' hours' }))} onChange={setStep} />
-          <span>from</span><Select value={from} options={timeOptions(from)} onChange={setFrom} /><span>to</span><Select value={to} options={timeOptions(to)} onChange={setTo} />
-          <button type="button" className="btn" disabled={to < from} onClick={() => add(everyFew(from, to, step))}>Add times</button></div>
         <div className="addrow">
           {nudge.id && <button className="btn danger" onClick={async () => { await db.run('DELETE FROM nudges WHERE id=?', [nudge.id]); close(); }}>Delete</button>}
           <span className="spacer" />

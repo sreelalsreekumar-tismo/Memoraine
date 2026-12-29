@@ -638,9 +638,9 @@ test('Nudges: add one with two times, change it, switch it off, fold the list an
   assert.equal((await a.sql('SELECT COUNT(*) n FROM tasks'))[0].n + (await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 0);
   await a.ev(`document.querySelector('.nudge .switch').click()`); await a.sleep(400); assert.equal((await nudgeRow())[0].active, 0); assert.ok(!(await a.ev(`!!document.querySelector('.nudgedlg')`)), 'the switch does not open the editor');
   await a.ev(`document.querySelector('.nedit').click()`); await a.sleep(250); await a.type('.nudgedlg input', 'Fruit'); await pick('Every day', 'Weekdays (Mon–Fri)', '.nudgedlg');
-  await a.click('.nudgedlg .btn', 'Add times'); await a.sleep(150); assert.ok((await a.ev(`document.querySelector('.ntimes').innerText`)).includes('16:30'), 'the times that were there stay'); await a.ev(`document.querySelector('.ntimes button[aria-label="Remove 13:00"]').click()`); await a.sleep(150);
+  await pick('Add a time', '09:00', '.nudgedlg'); await a.ev(`document.querySelector('.ntimes button[aria-label="Remove 11:00"]').click()`); await a.sleep(150);
   await a.click('.nudgedlg .btn.primary', 'Save'); await a.sleep(400);
-  assert.deepEqual(await nudgeRow(), [{ title: 'Fruit', times: '09:00,11:00,15:00,16:30,17:00', repeat: 'days:1,2,3,4,5', active: 0 }]);
+  assert.deepEqual(await nudgeRow(), [{ title: 'Fruit', times: '09:00,16:30', repeat: 'days:1,2,3,4,5', active: 0 }]);
   await a.ev(`document.querySelector('.nfold').click()`); await a.sleep(200); assert.equal(await a.ev(`document.querySelectorAll('.nudge').length`), 0);
   await go('Home'); await go('Tasks'); assert.equal(await a.ev(`document.querySelectorAll('.nudge').length`), 0, 'stays folded'); await a.ev(`document.querySelector('.nfold').click()`); await a.sleep(200);
   await a.ev(`document.querySelector('.nedit').click()`); await a.sleep(250); await a.click('.nudgedlg .btn.danger', 'Delete'); await a.sleep(400); assert.deepEqual(await nudgeRow(), []);
