@@ -1,6 +1,6 @@
 // Which reminders to schedule on the phone for the next days. Pure, so it can be tested (no imports).
 export type PlanTask = { id: number; title: string; due: string | null; status: string };
-export type PlanEvent = { id: number; title: string; start: string; end: string | null; all_day: number; reminder: number; repeat: string };
+export type PlanEvent = { id: number; title: string; start: string; end: string | null; all_day: number; reminder: number; repeat: string; until?: string; skip?: string };
 export type PlanNudge = { title: string; times: string; repeat: string; icon?: string }; // only the ones that are switched on
 export type Planned = { id: number; at: number; title: string; body: string };
 const pad = (n: number) => String(n).padStart(2, '0');

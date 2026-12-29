@@ -44,7 +44,7 @@ export async function launch({ prepare, env = {} } = {}) {
     evalIn: async (pattern, expr) => {
       const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x => pattern.test(x.url)); if (!t) throw new Error('no window matches ' + pattern);
       const sock = new WebSocket(t.webSocketDebuggerUrl); await new Promise((res, rej) => { sock.onopen = res; sock.onerror = rej; });
-      const out = await new Promise(res => { sock.onmessage = m => res(JSON.parse(m.data)); sock.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: expr, awaitPromise: true, returnByValue: true } })); });
+      const out = await new Promise(res => { sock.onmessage = m => res(JSON.parse(m.data)); sock.onclose = () => res({}); setTimeout(() => res({}), 5000); /* a click can close the window before it answers */ sock.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: expr, awaitPromise: true, returnByValue: true } })); });
       sock.close(); return out.result?.result?.value;
     },
     targets: async () => (await fetch(`http://127.0.0.1:${port}/json`)).json(),

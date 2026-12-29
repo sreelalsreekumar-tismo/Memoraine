@@ -14,6 +14,7 @@ const dimOf = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 const lastDay = (e) => { const d = e.end.slice(0, 10); if (e.end.slice(11, 16) !== '00:00') return d; const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - 1); return iso(x); };
 const occurs = (e, d) => {
   const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
+  if (e.repeat && ((e.until && k > e.until) || (e.skip && e.skip.split(',').includes(k)))) return false; // after its last day, or a day that was removed
   if (e.start.slice(0, 10) === k) return true;
   if (!e.repeat && e.end && !e.all_day && e.end.length >= 10 && k > e.start.slice(0, 10) && k <= lastDay(e)) return true; // multi-day event
   if (!e.repeat || d < s) return false;
@@ -36,6 +37,13 @@ function checkWhen(v, name, { time = 'optional' } = {}) {
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) throw new Error(`${name} is not a real date: "${v}"`);
   if (hasTime && (+v.slice(11, 13) > 23 || +v.slice(14, 16) > 59)) throw new Error(`${name} has an invalid time: "${v}"`);
   return v;
+}
+/** The last day of a repeating event: a date not before its start, or '' for no end. */
+function checkUntil(until, start, repeat) {
+  if (!until) return '';
+  if (!repeat) throw new Error('until needs a repeating event: set repeat as well');
+  if (checkDay(until) < start.slice(0, 10)) throw new Error('until is before start');
+  return until;
 }
 const checkRepeat = r => { const n = normRepeat(r); if (n === null) throw new Error("repeat must be daily, weekly, monthly, yearly, weekdays, weekends or days:1,3,5 (0 = Sunday ... 6 = Saturday)"); return n; };
 
@@ -289,9 +297,24 @@ function create(db) {
       if (f.title !== undefined && !String(f.title).trim()) throw new Error('An event needs a title');
       const reminder = f.reminder !== undefined ? f.reminder : e.reminder;
       if (![-1, 0, 5, 10, 15, 30, 60].includes(reminder)) throw new Error('reminder must be -1 (none), 0, 5, 10, 15, 30 or 60 minutes');
-      run('UPDATE events SET title=?,start=?,end=?,all_day=?,reminder=?,repeat=? WHERE id=?',
-        [f.title !== undefined ? String(f.title).trim() : e.title, start, end ?? null, allDay ? 1 : 0, reminder, f.repeat !== undefined ? checkRepeat(f.repeat) : e.repeat, id]);
+      const repeat = f.repeat !== undefined ? checkRepeat(f.repeat) : e.repeat, until = f.until !== undefined ? checkUntil(f.until, start, repeat) : repeat ? checkUntil(e.until, start, repeat) : '';
+      run('UPDATE events SET title=?,start=?,end=?,all_day=?,reminder=?,repeat=?,until=?,skip=? WHERE id=?',
+        [f.title !== undefined ? String(f.title).trim() : e.title, start, end ?? null, allDay ? 1 : 0, reminder, repeat, until, repeat ? e.skip : '', id]);
       return { id, updated: true };
+    },
+
+    /** Remove one day of a repeating event, or put a removed day back; the other days stay. */
+    skipEventDay(id, day, restore = false) {
+      const e = one('SELECT * FROM events WHERE id=?', [id]);
+      if (!e) throw new Error(`No event with id ${id}`);
+      if (e.ext) throw new Error('That event comes from Google Calendar; change it there');
+      if (!e.repeat) throw new Error('That event does not repeat; use delete_event to remove it');
+      checkDay(day);
+      const skip = new Set((e.skip || '').split(',').filter(Boolean));
+      if (restore ? !skip.has(day) : !occurs(e, new Date(day + 'T00:00:00'))) throw new Error(restore ? `${day} was not removed from that event` : `That event does not happen on ${day}`);
+      restore ? skip.delete(day) : skip.add(day);
+      run('UPDATE events SET skip=? WHERE id=?', [[...skip].sort().join(','), id]);
+      return { id, day, [restore ? 'restored' : 'removed']: true };
     },
 
     deleteEvent(id) {
@@ -308,20 +331,21 @@ function create(db) {
       if (b < a) throw new Error('"to" is before "from"');
       if ((b - a) / 864e5 > 366) throw new Error('Ask for at most a year at a time');
       // only events that can touch the range: repeating ones that started by the last day, single ones inside it
-      const evs = all("SELECT id,title,start,end,all_day,repeat,reminder,ext FROM events WHERE substr(start,1,10)<=? AND (repeat!='' OR substr(start,1,10)>=?)", [to, from]), out = [];
+      const evs = all("SELECT id,title,start,end,all_day,repeat,until,skip,reminder,ext FROM events WHERE substr(start,1,10)<=? AND (repeat!='' OR substr(start,1,10)>=?)", [to, from]), out = [];
       for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1))
         for (const e of evs) if (occurs(e, d)) out.push({ date: iso(d), time: e.all_day ? 'all day' : e.start.slice(11, 16), title: e.title, id: e.id, repeat: e.repeat || undefined, google: e.ext === 'ics' || undefined });
       return out.sort((x, y) => (x.date + (x.time === 'all day' ? '' : x.time)).localeCompare(y.date + (y.time === 'all day' ? '' : y.time)));
     },
 
-    addEvent({ title, start, end, all_day = false, repeat = '', reminder = 10 }) {
+    addEvent({ title, start, end, all_day = false, repeat = '', until = '', reminder = 10 }) {
       if (!title?.trim()) throw new Error('An event needs a title');
       checkWhen(start, 'start');
       if (!all_day && start.length === 10) start += 'T09:00';
       if (all_day) start = start.slice(0, 10);
       if (end) { checkWhen(end, 'end', { time: 'required' }); if (!all_day && end < start) throw new Error('end is before start'); }
       if (![-1, 0, 5, 10, 15, 30, 60].includes(reminder)) throw new Error('reminder must be -1 (none), 0, 5, 10, 15, 30 or 60 minutes');
-      return { id: run('INSERT INTO events(title,start,end,all_day,reminder,repeat) VALUES(?,?,?,?,?,?)', [title.trim(), start, all_day ? null : end ?? null, all_day ? 1 : 0, reminder, checkRepeat(repeat)]).id };
+      const rep = checkRepeat(repeat);
+      return { id: run('INSERT INTO events(title,start,end,all_day,reminder,repeat,until) VALUES(?,?,?,?,?,?,?)', [title.trim(), start, all_day ? null : end ?? null, all_day ? 1 : 0, reminder, rep, checkUntil(until, start, rep)]).id };
     },
   };
   // more tools (browsing, tags, sections, templates, lookups, overviews) live in their own file

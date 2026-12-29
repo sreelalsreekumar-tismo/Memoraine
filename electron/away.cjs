@@ -65,7 +65,7 @@ function importChanges(base, local, target, device) {
 
     const eventCols = colsOf('events');
     for (const { row, was, untouched } of changes('events', eventCols, e => !e.ext)) { // events of a linked calendar come from the calendar itself
-      if (!untouched && target.prepare('SELECT id FROM events WHERE title=? AND start=? AND end IS ? AND repeat IS ?').get(row.title, row.start, row.end, row.repeat)) continue;
+      if (!untouched && target.prepare('SELECT id FROM events WHERE title=? AND start=? AND end IS ? AND repeat IS ? AND until IS ? AND skip IS ?').get(row.title, row.start, row.end, row.repeat, row.until, row.skip)) continue;
       count.events++;
       if (untouched) update('events', eventCols, row, row.id); else insert('events', eventCols, was ? { ...row, title: label(row.title) } : row);
     }

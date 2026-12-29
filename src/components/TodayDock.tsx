@@ -36,7 +36,7 @@ export default function TodayDock({ width, openToday }: { width?: number; openTo
           {events.length === 0 && <div className="none">No events today.</div>}
           {events.map(e => (
             <div key={e.id} className={'ev' + (!e.all_day && mins(e) < -30 ? ' past' : '')}>
-              <div className="tm">{hhmm(e)}</div><div className="bar" style={{ ['--c' as any]: e.color }} /><div className="nm">{e.title}</div>
+              <div className="tm" style={{ ['--c' as any]: e.color }}>{hhmm(e)}</div><div className="nm">{e.title}</div>
             </div>))}
         </div>
         <h4>Daily note</h4>

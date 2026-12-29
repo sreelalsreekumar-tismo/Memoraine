@@ -455,7 +455,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
       <div className="title-meta">{day ? 'Daily note · ' : ''}{edited ? `Edited ${edited.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${edited.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · ` : ''}{words} {words === 1 ? 'word' : 'words'}</div>
       {!day && <TagBar tags={tags} onChange={setTags} />}
       {day && (strip.ev.length > 0 || strip.tasks.length > 0) && <div className="daystrip">
-        {strip.ev.map(e => <span key={'e' + e.id} className="dchip" style={{ ['--c' as any]: e.color }}>{e.all_day ? '' : e.start.slice(11, 16) + ' '}{e.title}</span>)}
+        {strip.ev.map(e => <span key={'e' + e.id} className="dchip" style={{ ['--c' as any]: e.color }}><time>{e.all_day ? 'All day' : e.start.slice(11, 16)}</time> {e.title}</span>)}
         {strip.tasks.map(t => <span key={'t' + t.id} className={'dchip task' + (t.status === 'done' ? ' done' : '')}>{t.title}</span>)}
       </div>}
       <div className="title-rule" />

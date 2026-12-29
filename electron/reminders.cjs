@@ -9,8 +9,9 @@ const TASK_LEADS = [0, 5, 10, 15, 30]; // minutes before a task's due time that 
 
 const dimOf = d => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 function occursToday(e, d) {
-  const s = new Date(e.start.slice(0, 10) + 'T00:00:00');
-  if (e.start.slice(0, 10) === iso(d)) return true;
+  const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
+  if (e.repeat && ((e.until && k > e.until) || (e.skip && e.skip.split(',').includes(k)))) return false; // after its last day, or a day that was removed
+  if (e.start.slice(0, 10) === k) return true;
   if (!e.repeat || d < s) return false;
   if (e.repeat === 'daily') return true;
   if (e.repeat === 'weekly') return d.getDay() === s.getDay();

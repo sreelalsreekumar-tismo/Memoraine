@@ -135,12 +135,13 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .modal{background:var(--surface);width:580px;max-width:92vw;max-height:70vh;overflow:auto;border-radius:var(--r-lg);align-self:flex-start;box-shadow:var(--sh-3);border:1px solid var(--line);padding:8px;animation:pop .16s ease-out}
 .modal>input.q{width:100%;font-size:17px;border:none;border-bottom:1px solid var(--line);border-radius:0;padding:12px 12px 14px;margin-bottom:6px;box-shadow:none!important}
 .modal .row.sel{background:var(--accent-soft)}
-.modal.form{padding:22px;display:flex;flex-direction:column;gap:12px;width:440px}
+.modal.form{padding:22px;display:flex;flex-direction:column;gap:12px;width:440px;max-height:84vh}
 .modal.form h3{margin:0 0 4px;text-transform:none;letter-spacing:0;font:600 20px var(--serif);color:var(--fg)}
 .modal.form>input{font-size:16px;padding:10px 12px}
 .modal.form .frow,.modal.form label{display:flex;gap:10px;align-items:center;justify-content:space-between;color:var(--fg-2);font-size:14px}
 .colors{display:flex;gap:10px}.colors span{width:24px;height:24px;border-radius:50%;cursor:pointer;transition:transform .12s}.colors span:hover{transform:scale(1.12)}.colors .sel{outline:2px solid var(--fg);outline-offset:2px}
 .addrow{display:flex;gap:8px;margin:14px 0;align-items:center}
+.modal.form>.addrow{position:sticky;bottom:-22px;margin:2px -22px -22px;padding:12px 22px 20px;background:var(--surface);z-index:1} /* Save and Delete stay in view when a long form scrolls */
 @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @keyframes slide{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
@@ -177,15 +178,23 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .grid{display:grid;grid-template-columns:repeat(7,1fr)}
 .grid.head div{padding:6px 10px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
 .grid.cal{gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
-.cell{background:var(--surface);min-height:112px;padding:6px 6px 4px;overflow:hidden;transition:background .12s}
+.cell{background:var(--surface);min-height:128px;padding:6px 6px 4px;overflow:hidden;transition:background .12s}
 .cell:hover{background:var(--surface-2)}
 .grid.week .cell{min-height:440px}
 .cell.dim{background:var(--bg)}.cell.dim .num{color:var(--muted)}
 .num{font-size:12px;font-weight:600;margin-bottom:4px;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;color:var(--fg-2)}
 .cell.today .num{box-shadow:inset 0 0 0 1.8px var(--accent);color:var(--accent-strong);font-weight:700}
-.chip{font-size:12px;border-radius:5px;padding:2px 7px;margin-bottom:3px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 15%,var(--surface));color:var(--fg);transition:filter .12s}
-.chip:hover{filter:brightness(.96)}
-.chip.task{--c:var(--muted);cursor:default;background:var(--surface-2);color:var(--fg-2)}
+/* calendar items: a soft block in the event's colour with the name first (up to two lines) and the time under it; all-day events are solid, tasks have an open circle */
+.chip{font-size:13px;line-height:1.3;padding:4px 7px 5px;margin-bottom:4px;border-radius:7px;cursor:pointer;color:var(--fg);background:color-mix(in srgb,var(--c) 17%,var(--surface));transition:background .12s}
+[data-theme=dark] .chip{background:color-mix(in srgb,var(--c) 30%,var(--surface))}
+.chip:hover,[data-theme=dark] .chip:hover{background:color-mix(in srgb,var(--c) 38%,var(--surface))}
+.chip span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:500}
+.chip time{display:block;margin-top:1px;font-size:12px;color:var(--fg-2);font-variant-numeric:tabular-nums}
+.chip.allday,[data-theme=dark] .chip.allday{background:color-mix(in srgb,var(--c) 78%,#000);color:#fff}.chip.allday:hover,[data-theme=dark] .chip.allday:hover{background:color-mix(in srgb,var(--c) 68%,#000)}
+.chip.task,[data-theme=dark] .chip.task{display:flex;align-items:flex-start;gap:7px;border:none;padding:3px 4px;margin-bottom:2px;cursor:default;color:var(--fg);background:none}.chip.task span{font-weight:400}
+.chip.task::before,.dchip.task::before{content:"";flex:none;width:12px;height:12px;border:1.5px solid var(--muted);border-radius:50%;margin-top:2px}
+.grid.week .chip span{-webkit-line-clamp:6}
+@media (max-width:1400px){:root:not(.mobile) .doc.wide:has(.cal){padding-left:18px;padding-right:18px}.cell{padding:5px 4px 3px}.chip{padding:4px 5px 5px}} /* a smaller window: the days get the page's side margins */
 .hint{margin-top:12px;font-size:13px}
 
 /* ---------- Today dock ---------- */
@@ -197,8 +206,7 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .next b{display:block;font:600 16px var(--serif);margin-top:2px}.next span{font-size:12px;color:var(--fg-2)}
 .tl{position:relative;margin:4px 0 6px}
 .ev{display:flex;gap:10px;padding:6px 0;align-items:flex-start}
-.ev .tm{width:44px;font-size:12px;color:var(--muted);padding-top:2px;flex:none;font-variant-numeric:tabular-nums}
-.ev .bar{width:3px;align-self:stretch;border-radius:3px;background:var(--c);flex:none}
+.ev .tm{width:44px;font-size:12px;font-weight:600;color:color-mix(in srgb,var(--c) 68%,var(--fg));flex:none;font-variant-numeric:tabular-nums}
 .ev .nm{font-size:14px;font-weight:500;line-height:1.3}.ev.past{opacity:.5}
 .dock .dt{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:14px}
 .dock .none{font-size:13px;color:var(--muted);padding:4px 0;font-style:italic;font-family:var(--serif)}
@@ -419,9 +427,9 @@ input.title{font-size:50px;font-weight:700;letter-spacing:-.03em;line-height:1.1
 .dnote:hover{border-color:var(--accent);background:var(--accent-soft)}.dnote .dn-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .dnav{display:flex;align-items:center;gap:6px}
 .daily-title{font-family:var(--serif);font-weight:700;font-size:2.1rem;line-height:1.2;padding:4px 0}
-.daystrip{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
-.dchip{font-size:12px;border-radius:999px;padding:3px 10px;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--surface));color:var(--fg)}
-.dchip.task{--c:var(--muted);background:var(--surface-2);color:var(--fg-2)}.dchip.done{text-decoration:line-through;opacity:.7}
+.daystrip{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 12px}
+.dchip{display:inline-flex;align-items:baseline;gap:7px;font-size:13px;color:var(--fg)}.dchip time{font-weight:600;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--c) 68%,var(--fg))}
+.dchip.task{align-items:center;color:var(--fg-2)}.dchip.task::before{margin:0}.dchip.done{text-decoration:line-through;opacity:.7}.dchip.done::before{background:var(--muted)}
 
 /* sidebar sections */
 .section{margin-bottom:2px;border-radius:var(--r-sm)}.section.drop,.tree h2.drop{background:var(--accent-soft);outline:1.5px dashed var(--accent)}
@@ -507,7 +515,7 @@ body.mod-down .ProseMirror a,body.mod-down .ProseMirror .plain-url{cursor:pointe
 .ProseMirror .find-current{background:var(--accent);color:var(--on-accent)}
 
 .heard{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-2px 0 4px}
-.heard .chip{background:var(--accent-soft);color:var(--accent-strong);border-radius:999px;padding:1px 9px;font-weight:500}
+.heard .chip{display:inline;font-size:12px;margin:0;background:var(--accent-soft);color:var(--accent-strong);border-radius:999px;padding:1px 9px;font-weight:500}
 [data-theme=dark] .heard .chip{color:var(--accent)}
 
 /* Covers, tags, templates */
@@ -572,7 +580,8 @@ html.mobile,html.mobile body{overscroll-behavior:none;-webkit-tap-highlight-colo
 .mobile .setting{flex-direction:column;align-items:flex-start;gap:10px}
 .mobile .calhead{gap:6px}
 .mobile .grid.cal .cell{min-height:58px;padding:3px}
-.mobile .grid.cal .chip{font-size:12px;overflow:hidden;text-indent:-999px;white-space:nowrap;height:6px;padding:0;min-height:0;border-radius:50%;width:6px;display:inline-block;margin:1px}
+.mobile .grid.cal .chip,[data-theme=dark].mobile .grid.cal .chip,[data-theme=dark] .mobile .grid.cal .chip{display:inline-block;width:6px;height:6px;min-height:0;padding:0;margin:1px;border-radius:50%;background:var(--c)}.mobile .grid.cal .chip>*{display:none}
+.mobile .grid.cal .chip.task{background:none;border:1.5px solid var(--muted)}.mobile .grid.cal .chip.task::before{display:none}
 .mobile .grid.head div{font-size:12px;padding:4px 0;text-align:center}
 .mobile .toast{bottom:calc(76px + env(safe-area-inset-bottom))}
 .mobile .slash{max-width:calc(100vw - 24px)}

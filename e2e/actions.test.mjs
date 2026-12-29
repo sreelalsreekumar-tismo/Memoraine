@@ -658,3 +658,25 @@ test('Nudges: one that is due now pops up, can be snoozed, and a click only puts
   assert.ok(!(await a.targets()).some(t => /title=Nudge.*click/.test(t.url)), 'the pop-up is gone'); assert.ok(await a.ev(`!!document.querySelector('.nudges')`), 'still on Tasks, not the Calendar');
   await a.run('DELETE FROM nudges');
 });
+
+test('Calendar: remove one day of a repeating event, put it back, give it an end date, delete all days', async () => {
+  await reset(); const first = day().slice(0, 8) + '01'; // the first of this month, so all its days are on screen
+  await a.run("INSERT INTO events(title,start,end,all_day,color,reminder,repeat) VALUES('Gym',?,?,0,'#2383e2',-1,'daily')", [first + 'T18:00', first + 'T19:00']); await refresh(); await go('Home'); await go('Calendar');
+  const cell = n => `[...document.querySelectorAll('.cell:not(.dim)')].find(c => c.querySelector('.num').textContent.trim() === '${n}')`;
+  const has = n => a.ev(`!!${cell(n)}.querySelector('.chip')`), open = async n => { await a.ev(`${cell(n)}.querySelector('.chip').click()`); await a.until(`document.querySelector('.modal.form')`, 'the event editor'); };
+  const row = async () => ({ ...(await a.sql('SELECT until,skip,repeat FROM events'))[0] }), nth = n => first.slice(0, 8) + pad(n);
+  await open(1); await a.click('.modal .btn', 'Remove only this day'); await a.sleep(400);
+  assert.equal((await row()).skip, nth(1)); assert.deepEqual([await has(1), await has(2)], [false, true]);
+  await open(5); assert.ok((await a.ev(`document.querySelector('.modal').innerText`)).includes('1 day removed')); await a.click('.modal .btn', 'Remove only this day'); await a.sleep(400); assert.equal((await row()).skip, nth(1) + ',' + nth(5));
+  await open(6); await a.type('.modal input[placeholder="Title"]', 'Gym 2'); await a.click('.modal .btn.primary', 'Save'); await a.sleep(400); assert.equal((await row()).skip, nth(1) + ',' + nth(5), 'Save keeps the removed days');
+  await open(6); assert.ok(await a.ev(`(() => { const m = document.querySelector('.modal').getBoundingClientRect(), b = document.querySelector('.modal .btn.primary').getBoundingClientRect(); return b.bottom <= m.bottom && b.bottom <= innerHeight; })()`), 'Save is in view without scrolling');
+  await a.click('.modal .btn', 'Put back'); await a.click('.modal .btn.primary', 'Save'); await a.sleep(400); assert.equal((await row()).skip, ''); assert.deepEqual([await has(1), await has(5)], [true, true]);
+  await open(6); await a.click('.modal .sel-btn.date', 'Never'); await a.ev(`[...document.querySelectorAll('.dp-day:not(.out)')].find(b => b.textContent === '10').click()`); await a.sleep(200);
+  // the picker opens on this month, the same one the event is in
+  await a.click('.modal .btn.primary', 'Save'); await a.sleep(400); assert.equal((await row()).until, nth(10)); assert.deepEqual([await has(10), await has(11)], [true, false]);
+  await open(6); await pick('Every day', 'No repeat', '.modal'); assert.ok(!(await a.ev(`document.querySelector('.modal').innerText`)).includes('Ends')); await a.click('.modal .btn.primary', 'Save'); await a.sleep(400); assert.deepEqual(await row(), { until: '', skip: '', repeat: '' });
+  await a.run("UPDATE events SET repeat='daily', until=?", [nth(2)]); await refresh();
+  await open(1); await a.click('.modal .btn', 'Remove only this day'); await a.sleep(400); assert.equal((await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 1);
+  await open(2); await a.click('.modal .btn', 'Remove only this day'); await a.sleep(400); assert.equal((await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 0, 'no days left, so the event is gone');
+  await a.run("INSERT INTO events(title,start,reminder,repeat) VALUES('All',?,-1,'daily')", [first + 'T18:00']); await refresh(); await open(3); await a.click('.modal .btn.danger', 'Delete all days'); await a.sleep(400); assert.equal((await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 0);
+});

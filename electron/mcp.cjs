@@ -64,9 +64,11 @@ tool('restore_page', 'Bring a page back from the Trash.', { id: pageId }, a => t
 tool('update_task', 'Change a task: title, notes, due (YYYY-MM-DD[THH:MM], or null to clear), priority 0-3, repeat, status todo/doing/done (done acts like ticking it).',
   { id: z.number().int(), title: z.string().optional(), notes: z.string().optional(), due: z.string().nullable().optional(), priority: z.number().int().optional(), repeat: z.string().optional(), status: z.enum(['todo', 'doing', 'done']).optional() }, a => t.updateTask(a.id, a));
 tool('delete_task', 'Permanently delete a task. This cannot be undone, so only do it when the user clearly asks.', { id: z.number().int() }, a => t.deleteTask(a.id));
-tool('update_event', 'Change one of the user\'s own calendar events (Google events are read-only).',
-  { id: z.number().int(), title: z.string().optional(), start: z.string().optional(), end: z.string().nullable().optional(), all_day: z.boolean().optional(), repeat: z.string().optional(), reminder: z.number().int().optional() }, a => t.updateEvent(a.id, a));
-tool('delete_event', 'Permanently delete one of the user\'s own calendar events. This cannot be undone, so only do it when the user clearly asks.', { id: z.number().int() }, a => t.deleteEvent(a.id));
+const until = z.string().optional().describe('Last day of a repeating event, YYYY-MM-DD; empty for no end');
+tool('update_event', 'Change one of the user\'s own calendar events (Google events are read-only). For a repeating event this changes every day of it.',
+  { id: z.number().int(), title: z.string().optional(), start: z.string().optional(), end: z.string().nullable().optional(), all_day: z.boolean().optional(), repeat: z.string().optional(), until, reminder: z.number().int().optional() }, a => t.updateEvent(a.id, a));
+tool('skip_event_day', 'Remove one day of a repeating event (a holiday, for example) and keep the others, or put a removed day back with restore=true.', { id: z.number().int(), day, restore: z.boolean().optional() }, a => t.skipEventDay(a.id, a.day, a.restore));
+tool('delete_event', 'Permanently delete one of the user\'s own calendar events, with all its days when it repeats (for a single day use skip_event_day). This cannot be undone, so only do it when the user clearly asks.', { id: z.number().int() }, a => t.deleteEvent(a.id));
 tool('get_daily_note', 'Read the daily note for a date (empty if none yet).', { day }, a => t.getDailyNote(a.day));
 tool('append_to_daily_note', 'Add text or Markdown to the daily note for a date, creating the note if needed.', { day, content: z.string() }, a => t.appendDailyNote(a.day, a.content));
 // ---- more tools: browsing, tags, sections, templates, trash, lookups, overviews ----
@@ -108,6 +110,6 @@ tool('update_nudge', 'Change a nudge, or switch it on or off (active).', { id: z
 tool('delete_nudge', 'Permanently delete a nudge. To pause it, use update_nudge with active=false.', { id: z.number().int() }, a => t.deleteNudge(a.id));
 tool('list_events', 'List calendar events (including repeats and Google events) from one date to another, at most a year.', { from: day, to: day }, a => t.listEvents(a.from, a.to));
 tool('add_event', 'Add a calendar event. start is YYYY-MM-DD or YYYY-MM-DDTHH:MM; reminder minutes before (-1 for none).',
-  { title: z.string(), start: z.string(), end: z.string().optional(), all_day: z.boolean().optional(), repeat: z.string().optional(), reminder: z.number().int().optional() }, a => t.addEvent(a));
+  { title: z.string(), start: z.string(), end: z.string().optional(), all_day: z.boolean().optional(), repeat: z.string().optional(), until, reminder: z.number().int().optional() }, a => t.addEvent(a));
 
 server.connect(new StdioServerTransport());

@@ -82,7 +82,7 @@ export async function openDailyNote(day: string): Promise<number> {
 export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string; anchor?: string };
 /** A small pop-up at fixed times, with nothing to tick off. times: '11:00,16:30'; repeat: 'daily' or 'days:1,2,3'. */
 export type Nudge = { id: number; title: string; icon: string; times: string; repeat: string; active: number };
-export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; ext?: string };
+export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; until?: string; skip?: string; ext?: string }; // until: last day of a repeating event; skip: its removed days, comma-separated
 
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -109,6 +109,7 @@ const lastDay = (e: Ev) => { const d = e.end!.slice(0, 10); if (e.end!.slice(11,
 // does a (possibly repeating) event occur on date d?
 export function occurs(e: Ev, d: Date): boolean {
   const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
+  if (e.repeat && ((e.until && k > e.until) || (e.skip && e.skip.split(',').includes(k)))) return false; // after its last day, or a day that was removed
   if (e.start.slice(0, 10) === k) return true;
   if (!e.repeat && e.end && !e.all_day && e.end.length >= 10 && k > e.start.slice(0, 10) && k <= lastDay(e)) return true; // multi-day event
   if (!e.repeat || d < s) return false;

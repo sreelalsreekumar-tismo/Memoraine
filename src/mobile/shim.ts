@@ -68,7 +68,7 @@ export async function installMobile() {
       const perm = await LocalNotifications.checkPermissions(); if (perm.display !== 'granted' && (await LocalNotifications.requestPermissions()).display !== 'granted') return;
       const s = settings.get(); if (!s.popups) { const p = await LocalNotifications.getPending(); if (p.notifications.length) await LocalNotifications.cancel(p); return; }
       const { occurs } = await import('../api');
-      const plan = planReminders({ tasks: db.prepare('SELECT id,title,due,status FROM tasks').all(), events: db.prepare('SELECT id,title,start,end,all_day,reminder,repeat FROM events').all(), nudges: db.prepare('SELECT title,times,repeat,icon FROM nudges WHERE active=1').all(), now: Date.now(), taskLead: s.taskLead, dayTime: s.taskDayTime, occurs: occurs as any });
+      const plan = planReminders({ tasks: db.prepare('SELECT id,title,due,status FROM tasks').all(), events: db.prepare('SELECT id,title,start,end,all_day,reminder,repeat,until,skip FROM events').all(), nudges: db.prepare('SELECT title,times,repeat,icon FROM nudges WHERE active=1').all(), now: Date.now(), taskLead: s.taskLead, dayTime: s.taskDayTime, occurs: occurs as any });
       const pending = await LocalNotifications.getPending(); if (pending.notifications.length) await LocalNotifications.cancel(pending);
       if (plan.length) await LocalNotifications.schedule({ notifications: plan.map(p => ({ id: p.id, title: p.title, body: p.body, schedule: { at: new Date(p.at), allowWhileIdle: true } })) });
     } catch (e) { console.error('reminders', e); }
