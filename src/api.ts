@@ -82,7 +82,7 @@ export async function openDailyNote(day: string): Promise<number> {
 export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string; anchor?: string };
 /** A small pop-up at fixed times, with nothing to tick off. times: '11:00,16:30'; repeat: 'daily' or 'days:1,2,3'. */
 export type Nudge = { id: number; title: string; icon: string; times: string; repeat: string; active: number };
-export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; ext?: string };
+export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; until?: string; skip?: string; ext?: string }; // until: last day of a repeating event; skip: its removed days, comma-separated
 
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -106,9 +106,13 @@ export function nextRepeat(date: string, repeat: string, anchor?: string | null)
 const dimOf = (d: Date) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 /** The last day an event covers: an end at exactly 00:00 belongs to the day before. */
 const lastDay = (e: Ev) => { const d = e.end!.slice(0, 10); if (e.end!.slice(11, 16) !== '00:00') return d; const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - 1); return iso(x); };
+/** The colour an event starts with. It is shown as the theme's own light event colour (--event), and so are Google events; only a colour you picked yourself differs. */
+export const STANDARD_COLOR = '#2383e2';
+export const eventColor = (e: Pick<Ev, 'color' | 'ext'>) => (e.ext || !e.color || e.color === STANDARD_COLOR ? 'var(--event)' : e.color);
 // does a (possibly repeating) event occur on date d?
 export function occurs(e: Ev, d: Date): boolean {
   const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
+  if (e.repeat && ((e.until && k > e.until) || (e.skip && e.skip.split(',').includes(k)))) return false; // after its last day, or a day that was removed
   if (e.start.slice(0, 10) === k) return true;
   if (!e.repeat && e.end && !e.all_day && e.end.length >= 10 && k > e.start.slice(0, 10) && k <= lastDay(e)) return true; // multi-day event
   if (!e.repeat || d < s) return false;
@@ -118,6 +122,17 @@ export function occurs(e: Ev, d: Date): boolean {
   const day = Math.min(s.getDate(), dimOf(d)); // a 31st event lands on the last day of shorter months
   if (e.repeat === 'monthly') return d.getDate() === day;
   if (e.repeat === 'yearly') return d.getDate() === day && d.getMonth() === s.getMonth();
+  return false;
+}
+
+/** The time to show for an event on a day: an event of several days starts only on its first. */
+export const eventTime = (e: Ev, day: string) => (e.all_day ? 'All day' : !e.repeat && e.start.slice(0, 10) < day ? 'Ongoing' : e.start.slice(11, 16));
+
+/** False when the end date and the removed days leave a repeating event without a single day, so nothing would show it any more. */
+export function hasDays(e: Ev): boolean {
+  if (!e.repeat || !e.until) return true;
+  let left = 366 * ((e.skip ? e.skip.split(',').length : 0) + 2); // within a year there is a next day, unless it was removed
+  for (let d = new Date(e.start.slice(0, 10) + 'T00:00:00'); iso(d) <= e.until && left-- > 0; d = addDays(d, 1)) if (occurs(e, d)) return true;
   return false;
 }
 

@@ -17,7 +17,8 @@ before(async () => { a = await launch(); });
 after(async () => { await a?.close(); });
 
 const refresh = async () => { await a.ev('window.dispatchEvent(new Event("focus"))'); await a.sleep(350); };
-const reset = async () => { for (const t of ['tasks', 'events', 'nudges', 'pages', 'sections']) await a.run(`DELETE FROM ${t}`); await refresh(); };
+const closeAll = async () => { for (let i = 0; i < 5 && await a.ev(`(() => { const o = [...document.querySelectorAll('.overlay')].at(-1); o?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return !!o; })()`); i++) await a.sleep(120); }; // windows an earlier test left open
+const reset = async () => { await closeAll(); for (const t of ['tasks', 'events', 'nudges', 'pages', 'sections']) await a.run(`DELETE FROM ${t}`); await refresh(); };
 const go = async name => { await a.click('.rail button', name); await a.sleep(250); };
 const text = () => a.text();
 const hasText = async s => (await text()).includes(s);
@@ -636,17 +637,18 @@ test('Nudges: add one with two times, change it, switch it off, fold the list an
   assert.match(await a.ev(`document.querySelector('.nudge').innerText`), /Snacks\s+11:00, 16:30 · every day/);
   assert.equal((await a.sql('SELECT COUNT(*) n FROM tasks'))[0].n + (await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 0);
   await a.ev(`document.querySelector('.nudge .switch').click()`); await a.sleep(400); assert.equal((await nudgeRow())[0].active, 0); assert.ok(!(await a.ev(`!!document.querySelector('.nudgedlg')`)), 'the switch does not open the editor');
-  await a.ev(`document.querySelector('.nudge').click()`); await a.sleep(250); await a.type('.nudgedlg input', 'Fruit'); await pick('Every day', 'Weekdays (Mon–Fri)', '.nudgedlg');
-  await a.click('.nudgedlg .btn', 'Fill in'); await a.sleep(150); await a.ev(`document.querySelector('.ntimes button[aria-label="Remove 13:00"]').click()`); await a.sleep(150);
+  await a.ev(`document.querySelector('.nedit').click()`); await a.sleep(250); await a.type('.nudgedlg input', 'Fruit'); await pick('Every day', 'Weekdays (Mon–Fri)', '.nudgedlg');
+  await a.click('.nudgedlg .btn', 'Add times'); await a.sleep(150); assert.ok((await a.ev(`document.querySelector('.ntimes').innerText`)).includes('16:30'), 'the times that were there stay'); await a.ev(`document.querySelector('.ntimes button[aria-label="Remove 13:00"]').click()`); await a.sleep(150);
   await a.click('.nudgedlg .btn.primary', 'Save'); await a.sleep(400);
-  assert.deepEqual(await nudgeRow(), [{ title: 'Fruit', times: '09:00,11:00,15:00,17:00', repeat: 'days:1,2,3,4,5', active: 0 }]);
+  assert.deepEqual(await nudgeRow(), [{ title: 'Fruit', times: '09:00,11:00,15:00,16:30,17:00', repeat: 'days:1,2,3,4,5', active: 0 }]);
   await a.ev(`document.querySelector('.nfold').click()`); await a.sleep(200); assert.equal(await a.ev(`document.querySelectorAll('.nudge').length`), 0);
   await go('Home'); await go('Tasks'); assert.equal(await a.ev(`document.querySelectorAll('.nudge').length`), 0, 'stays folded'); await a.ev(`document.querySelector('.nfold').click()`); await a.sleep(200);
-  await a.ev(`document.querySelector('.nudge').click()`); await a.sleep(250); await a.click('.nudgedlg .btn.danger', 'Delete'); await a.sleep(400); assert.deepEqual(await nudgeRow(), []);
+  await a.ev(`document.querySelector('.nedit').click()`); await a.sleep(250); await a.click('.nudgedlg .btn.danger', 'Delete'); await a.sleep(400); assert.deepEqual(await nudgeRow(), []);
 });
 
 test('Nudges: one that is due now pops up, can be snoozed, and a click only puts it away', async () => {
   await reset(); await go('Tasks');
+  if (new Date().getHours() === 23 && new Date().getMinutes() === 59) await a.sleep(61000); // not across midnight
   const now = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   await a.run("INSERT INTO nudges(title,icon,times,repeat) VALUES('Nudge pop','🍎',?,'daily')", [now()]);
   const url = await toastUrl(/title=Nudge pop/); assert.ok(url, 'it popped up'); assert.match(url, /snooze=1/);
@@ -657,4 +659,86 @@ test('Nudges: one that is due now pops up, can be snoozed, and a click only puts
   assert.ok(await toastUrl(/title=Nudge click/)); await loaded(/title=Nudge.*click/); await a.evalIn(/title=Nudge.*click/, `document.querySelector('#p').click()`); await a.sleep(500);
   assert.ok(!(await a.targets()).some(t => /title=Nudge.*click/.test(t.url)), 'the pop-up is gone'); assert.ok(await a.ev(`!!document.querySelector('.nudges')`), 'still on Tasks, not the Calendar');
   await a.run('DELETE FROM nudges');
+});
+
+test('Calendar: remove one day of a repeating event, put it back, give it an end date, delete all days', async () => {
+  await reset(); const first = day().slice(0, 8) + '01'; // the first of this month, so all its days are on screen
+  await a.run("INSERT INTO events(title,start,end,all_day,color,reminder,repeat) VALUES('Gym',?,?,0,'#2383e2',-1,'daily')", [first + 'T18:00', first + 'T19:00']); await refresh(); await go('Home'); await go('Calendar');
+  const cell = n => `[...document.querySelectorAll('.cell:not(.dim)')].find(c => c.querySelector('.num').textContent.trim() === '${n}')`;
+  const has = n => a.ev(`!!${cell(n)}.querySelector('.chip')`), open = async n => { await a.ev(`${cell(n)}.querySelector('.chip').click()`); await a.until(`document.querySelector('.modal.form')`, 'the event editor'); };
+  const row = async () => ({ ...(await a.sql('SELECT until,skip,repeat FROM events'))[0] }), nth = n => first.slice(0, 8) + pad(n);
+  await open(1); await a.click('.modal .btn', 'Remove only this day'); await a.sleep(400);
+  assert.equal((await row()).skip, nth(1)); assert.deepEqual([await has(1), await has(2)], [false, true]);
+  await open(5); assert.ok((await a.ev(`document.querySelector('.modal').innerText`)).includes('1 day removed')); await a.click('.modal .btn', 'Remove only this day'); await a.sleep(400); assert.equal((await row()).skip, nth(1) + ',' + nth(5));
+  await open(6); await a.type('.modal input[placeholder="Title"]', 'Gym 2'); await a.click('.modal .btn.primary', 'Save'); await a.sleep(400); assert.equal((await row()).skip, nth(1) + ',' + nth(5), 'Save keeps the removed days');
+  await a.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 520, deviceScaleFactor: 1, mobile: false }); await a.sleep(200); // a low window: the form has to scroll
+  await open(6); assert.ok(await a.ev(`document.querySelector('.modal').scrollHeight > document.querySelector('.modal').clientHeight`)); assert.ok(await a.ev(`(() => { const m = document.querySelector('.modal').getBoundingClientRect(), b = document.querySelector('.modal .btn.primary').getBoundingClientRect(); return b.bottom <= m.bottom && b.bottom <= innerHeight; })()`), 'Save is in view without scrolling'); await a.send('Emulation.clearDeviceMetricsOverride'); await a.sleep(200);
+  await a.click('.modal .btn', 'Put back'); await a.click('.modal .btn.primary', 'Save'); await a.sleep(400); assert.equal((await row()).skip, ''); assert.deepEqual([await has(1), await has(5)], [true, true]);
+  await open(6); await a.click('.modal .sel-btn.date', 'No end date'); await a.ev(`[...document.querySelectorAll('.dp-day:not(.out)')].find(b => b.textContent === '10').click()`); await a.sleep(200);
+  // the picker opens on this month, the same one the event is in
+  await a.click('.modal .btn.primary', 'Save'); await a.sleep(400); assert.equal((await row()).until, nth(10)); assert.deepEqual([await has(10), await has(11)], [true, false]);
+  await open(6); await pick('Every day', 'No repeat', '.modal'); assert.ok(!(await a.ev(`document.querySelector('.modal').innerText`)).includes('Repeat until')); await a.click('.modal .btn.primary', 'Save'); await a.sleep(400); assert.deepEqual(await row(), { until: '', skip: '', repeat: '' });
+  await a.run("UPDATE events SET repeat='daily', until=?", [nth(2)]); await refresh();
+  await open(1); await a.click('.modal .btn', 'Remove only this day'); await a.sleep(400); assert.equal((await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 1);
+  await open(2); await a.click('.modal .btn', 'Remove only this day'); await a.sleep(400); assert.equal((await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 0, 'no days left, so the event is gone');
+  await a.run("INSERT INTO events(title,start,reminder,repeat) VALUES('All',?,-1,'daily')", [first + 'T18:00']); await refresh(); await open(3); await a.click('.modal .btn.danger', 'Delete all days'); await a.until(`document.querySelector('.modal.confirm')`, 'the question'); await a.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await a.sleep(150); assert.ok(await a.ev(`!!document.querySelector('.modal.form:not(.confirm)')`), 'Escape goes back to the event');
+  await a.click('.modal .btn.danger', 'Delete all days'); await a.click('.modal.confirm .btn.danger', 'Delete all days'); await a.sleep(400); assert.equal((await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 0);
+});
+
+test('Calendar: changes made elsewhere while an event is open are kept, and typed changes are not lost with a removed day', async () => {
+  await reset(); const first = day().slice(0, 8) + '01', nth = n => first.slice(0, 8) + pad(n);
+  await a.run("INSERT INTO events(title,start,reminder,repeat) VALUES('Gym',?,-1,'daily')", [first + 'T18:00']); await refresh(); await go('Home'); await go('Calendar');
+  const open = async n => { await a.ev(`[...document.querySelectorAll('.cell:not(.dim)')].find(c => c.querySelector('.num').textContent.trim() === '${n}').querySelector('.chip').click()`); await a.until(`document.querySelector('.modal.form')`, 'the event editor'); };
+  const row = async () => ({ ...(await a.sql('SELECT title,until,skip FROM events'))[0] }), saved = async what => { await a.until(`!document.querySelector('.modal.form')`, what); await a.sleep(150); };
+  await open(2); await a.run('UPDATE events SET skip=?, until=?, start=?, reminder=30', [nth(3), nth(20), first + 'T19:00']); // Claude or another device, while the editor is open
+  await a.type('.modal input[placeholder="Title"]', 'Gym 2'); await a.click('.modal .btn.primary', 'Save'); await saved('saved');
+  assert.deepEqual(await row(), { title: 'Gym 2', until: nth(20), skip: nth(3) });
+  assert.deepEqual({ ...(await a.sql('SELECT start,reminder FROM events'))[0] }, { start: first + 'T19:00', reminder: 30 }, 'only the title was changed here, so the rest stays as it is now');
+  await open(4); await a.type('.modal input[placeholder="Title"]', 'Gym 3'); await a.click('.modal .btn', 'Put back'); await a.click('.modal .btn', 'Remove only this day'); await saved('removed');
+  assert.deepEqual(await row(), { title: 'Gym 3', until: nth(20), skip: nth(4) }, 'the title, the put back and the removed day are all saved');
+  await a.run('UPDATE events SET skip=?', [nth(1)]); await refresh(); await open(2); await a.click('.modal .sel-btn.date', await a.ev(`document.querySelectorAll('.modal .sel-btn.date')[2].textContent.trim()`)); await a.ev(`[...document.querySelectorAll('.dp-day:not(.out)')].find(b => b.textContent === '1').click()`); await a.sleep(200);
+  await a.click('.modal .btn.primary', 'Save'); await a.until(`document.querySelector('.modal .err')`, 'the warning that no day is left'); assert.equal((await row()).until, nth(20), 'nothing was saved');
+  await a.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await saved('Escape closes the editor');
+  await openDay(nth(2)); await a.click('.dm-event', '19:00Gym 3'); await a.until(`document.querySelector('.modal.form')`, 'the editor, from the day menu'); assert.ok((await text()).includes('Remove only this day'));
+  await a.run('DELETE FROM events'); await a.click('.modal .btn.primary', 'Save'); await a.until(`document.querySelector('.modal .err')`, 'the message that it was deleted elsewhere'); await closeModal();
+});
+
+test('Nudges: Escape closes the editor wherever the focus is, and a name opens it from the keyboard', async () => {
+  await reset(); await a.run("INSERT INTO nudges(title,times) VALUES('Tea','10:00,16:00')"); await refresh(); await go('Tasks');
+  await a.ev(`document.querySelector('.nedit').focus()`); assert.equal(await a.ev(`document.activeElement.className`), 'nedit');
+  await a.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await a.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await a.until(`document.querySelector('.nudgedlg')`, 'the nudge editor'); await a.ev(`document.querySelector('.ntimes button').click()`); await a.sleep(150); // the focused button is gone, so the focus is on the page
+  await a.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await a.until(`!document.querySelector('.nudgedlg')`, 'the editor to close');
+  assert.equal((await nudgeRow())[0].times, '10:00,16:00', 'nothing was saved');
+});
+
+test('Calendar: moving the start keeps the length, a busy day shows "+n more", and a double click saves once', async () => {
+  await reset(); const first = day().slice(0, 8) + '01', nth = n => first.slice(0, 8) + pad(n), cell = n => `[...document.querySelectorAll('.cell:not(.dim)')].find(c => c.querySelector('.num').textContent.trim() === '${n}')`;
+  await a.run("INSERT INTO events(title,start,end,reminder) VALUES('Dentist',?,?,-1)", [nth(15) + 'T09:00', nth(15) + 'T10:00']); await refresh(); await go('Home'); await go('Calendar');
+  await a.ev(`${cell(15)}.querySelector('.chip').click()`); await a.until(`document.querySelector('.modal.form')`, 'the event editor');
+  await a.ev(`document.querySelectorAll('.modal .sel-btn.date')[0].click()`); await a.sleep(200); await a.ev(`[...document.querySelectorAll('.dp-day:not(.out)')].find(b => b.textContent === '8').click()`); await a.sleep(200);
+  await a.click('.modal .btn.primary', 'Save'); await a.sleep(400); assert.deepEqual({ ...(await a.sql('SELECT start,end FROM events'))[0] }, { start: nth(8) + 'T09:00', end: nth(8) + 'T10:00' });
+  for (let i = 1; i <= 6; i++) await a.run('INSERT INTO events(title,start,reminder) VALUES(?,?,-1)', ['Busy ' + i, nth(8) + 'T1' + i + ':00']);
+  await a.run("INSERT INTO tasks(title,due) VALUES('Busy task',?)", [nth(8)]); await refresh();
+  assert.equal(await a.ev(`${cell(8)}.querySelectorAll('.chip').length`), 4); assert.equal(await a.ev(`${cell(8)}.querySelector('.more').textContent`), '+4 more');
+  await a.ev(`${cell(8)}.querySelector('.more').click()`); await a.until(`document.querySelectorAll('.dm-event').length === 7`, 'all of them in the day menu'); await a.ev(`document.querySelector('.pop-back').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await a.sleep(200);
+  await a.click('.calhead .btn', 'Event'); assert.equal(await a.ev(`document.querySelector('.modal .btn.primary').disabled`), true, 'no title yet'); await a.type('.modal input[placeholder="Title"]', 'Once');
+  await a.ev(`(() => { const b = document.querySelector('.modal .btn.primary'); b.click(); b.click(); })()`); await a.sleep(500); assert.equal((await a.sql("SELECT COUNT(*) n FROM events WHERE title='Once'"))[0].n, 1);
+});
+
+test('Screens open at the top, and Today brings the day into view', async () => {
+  await reset(); for (let i = 0; i < 30; i++) await a.run('INSERT INTO tasks(title) VALUES(?)', ['Task ' + i]);
+  await refresh(); await go('Tasks'); await tab('All'); await a.ev(`document.querySelector('.canvas').scrollTo(0, 9999)`); await a.sleep(150); assert.ok(await a.ev(`document.querySelector('.canvas').scrollTop > 200`));
+  await go('Settings'); assert.equal(await a.ev(`document.querySelector('.canvas').scrollTop`), 0);
+  await a.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 520, deviceScaleFactor: 1, mobile: false }); await go('Calendar'); await a.click('.calhead .btn', 'Today'); await a.sleep(300);
+  assert.ok(await a.ev(`(() => { const r = document.querySelector('.cell.today').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 40; })()`)); await a.send('Emulation.clearDeviceMetricsOverride'); await a.run('DELETE FROM tasks');
+});
+
+test('Escape closes only the window on top: search over an open event, then the event, then focus mode', async () => {
+  await reset(); await go('Calendar'); await a.click('.calhead .btn', 'Event'); await a.type('.modal input[placeholder="Title"]', 'Half typed');
+  const esc = async () => { await a.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await a.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await a.sleep(250); }, count = () => a.ev(`document.querySelectorAll('.overlay').length`);
+  await a.key('k', { ctrl: true }); await a.until(`document.querySelectorAll('.overlay').length === 2`, 'search over the editor'); await a.sleep(150);
+  await esc(); assert.equal(await count(), 1); assert.equal(await a.ev(`document.querySelector('.modal input[placeholder="Title"]').value`), 'Half typed'); await esc(); assert.equal(await count(), 0);
+  await a.click('.rail button', 'Focus'); await a.until(`document.querySelector('.exit-focus')`, 'focus mode'); await a.click('.calhead .btn', 'Event'); await a.sleep(150); await esc(); assert.equal(await count(), 0); assert.ok(await a.ev(`!!document.querySelector('.exit-focus')`), 'still in focus mode');
+  await a.key('k', { ctrl: true }); await a.until(`document.querySelector('.overlay')`, 'search in focus mode'); await a.sleep(150); await esc(); assert.equal(await count(), 0); assert.ok(await a.ev(`!!document.querySelector('.exit-focus')`), 'closing search does not leave focus mode'); await esc(); assert.ok(!(await a.ev(`!!document.querySelector('.exit-focus')`)));
 });

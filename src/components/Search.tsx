@@ -44,7 +44,7 @@ export default function Search({ close, open, actions, initial = '' }: { close: 
       <div className="modal" onMouseDown={e => e.stopPropagation()}>
         <input className="q" ref={ref} value={q} placeholder="Search pages and tasks… (type > for actions)" aria-label="Search" onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
-            if (e.key === 'Escape') close();
+            if (e.key === 'Escape') { e.preventDefault(); close(); } // preventDefault: the key is used up, so it does not also leave focus mode
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, hits.length - 1)); }
             if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(s - 1, 0)); }
             if (e.key === 'Enter') go(hits[sel]);

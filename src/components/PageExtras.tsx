@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useEscape } from './useEscape';
 import { db } from '../api';
 import { imageToDataUrl } from '../images';
 import { normTag, parseTags, joinTags, MAX_TAGS } from '../tags';
@@ -60,7 +61,8 @@ export function TagBar({ tags, onChange }: { tags: string; onChange: (stored: st
 export function TemplatePicker({ onUse, close }: { onUse: (t: Template) => void; close: () => void }) {
   const [mine, setMine] = useState<Template[]>([]);
   const load = () => db.all('SELECT id,name,icon,content FROM templates ORDER BY id DESC').then(r => setMine(r as Template[]));
-  useEffect(() => { load(); const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, []);
+  useEscape(close);
   const row = (t: Template) => (
     <div key={String(t.id)} className="tpl-row" onClick={() => onUse(t)} role="button" tabIndex={0} onKeyDown={e => e.key === 'Enter' && onUse(t)}>
       <span className="emoji">{t.icon || '📄'}</span><span className="grow"><b>{t.name}</b>{t.builtIn && <span className="muted"> · starter</span>}</span>

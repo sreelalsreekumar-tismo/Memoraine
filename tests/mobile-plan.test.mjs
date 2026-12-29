@@ -12,7 +12,7 @@ test('planReminders: timed events, all-day events, timed and date-only tasks; pa
     tasks: [{ id: 1, title: 'Call Ravi', due: '2026-12-23T17:00', status: 'todo' }, { id: 2, title: 'Pay rent', due: '2026-12-26', status: 'todo' }, { id: 3, title: 'Done', due: '2026-12-24', status: 'done' }, { id: 4, title: 'Far', due: '2027-03-01', status: 'todo' }] });
   assert.deepEqual(r.map(x => x.title), ['Call Ravi', 'Dentist', 'Holiday', 'Pay rent']);
   assert.deepEqual(r.map(x => x.at), [at(2026, 12, 23, 16, 50), at(2026, 12, 24, 14, 30), at(2026, 12, 25, 9), at(2026, 12, 26, 9)]);
-  assert.deepEqual(r.map(x => x.id), [1, 2, 3, 4]); assert.match(r[1].body, /Starts at 15:00/);
+  assert.equal(new Set(r.map(x => x.id)).size, 4); assert.ok(r.every(x => Number.isInteger(x.id) && x.id > 0 && x.id < 2 ** 31), 'numbers Android accepts'); assert.match(r[1].body, /Starts at 15:00/);
 });
 test('planReminders: repeating events use the occurs rule for each day, and the list is capped', () => {
   const daily = { id: 1, title: 'Standup', start: '2026-12-01T09:30', end: null, all_day: 0, reminder: 5, repeat: 'daily' };

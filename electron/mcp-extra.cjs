@@ -125,21 +125,21 @@ function create(db, base) {
     listNudges() { return all('SELECT id,title,icon,times,repeat,active FROM nudges ORDER BY times, id').map(n => ({ ...n, times: nudges.timesOf(n), active: !!n.active })); },
     addNudge({ title, times, repeat, icon = '' }) {
       if (!String(title ?? '').trim()) throw new Error('A nudge needs a name');
-      return { id: run('INSERT INTO nudges(title,icon,times,repeat) VALUES(?,?,?,?)', [String(title).trim(), String(icon).trim(), nudges.cleanTimes(times), nudges.cleanDays(repeat)]).id };
+      return { id: run('INSERT INTO nudges(title,icon,times,repeat) VALUES(?,?,?,?)', [String(title).trim(), nudges.cleanIcon(icon), nudges.cleanTimes(times), nudges.cleanDays(repeat)]).id };
     },
     updateNudge(id, f = {}) {
       const n = one('SELECT * FROM nudges WHERE id=?', [id]); if (!n) throw new Error(`No nudge with id ${id}`);
       if (f.title !== undefined && !String(f.title).trim()) throw new Error('A nudge needs a name');
-      run('UPDATE nudges SET title=?,icon=?,times=?,repeat=?,active=? WHERE id=?', [f.title !== undefined ? String(f.title).trim() : n.title, f.icon !== undefined ? String(f.icon).trim() : n.icon,
+      run('UPDATE nudges SET title=?,icon=?,times=?,repeat=?,active=? WHERE id=?', [f.title !== undefined ? String(f.title).trim() : n.title, f.icon !== undefined ? nudges.cleanIcon(f.icon) : n.icon,
         f.times !== undefined ? nudges.cleanTimes(f.times) : n.times, f.repeat !== undefined ? nudges.cleanDays(f.repeat) : n.repeat, f.active !== undefined ? (f.active ? 1 : 0) : n.active, id]);
       return { id, updated: true };
     },
     deleteNudge(id) { if (!run('DELETE FROM nudges WHERE id=?', [id]).changes) throw new Error(`No nudge with id ${id}`); return { id, deleted: true }; },
 
-    getEvent(id) { const e = one('SELECT id,title,start,end,all_day,repeat,reminder,color,ext FROM events WHERE id=?', [id]); if (!e) throw new Error(`No event with id ${id}`); return { ...e, google: e.ext ? true : undefined, ext: undefined }; },
+    getEvent(id) { const e = one('SELECT id,title,start,end,all_day,repeat,until,skip,reminder,color,ext FROM events WHERE id=?', [id]); if (!e) throw new Error(`No event with id ${id}`); return { ...e, until: e.until || undefined, skip: undefined, removed_days: e.skip ? e.skip.split(',') : undefined, google: e.ext ? true : undefined, ext: undefined }; },
     searchEvents(query, limit = 50) {
       const q = like(query);
-      return all("SELECT id,title,start,end,all_day,repeat FROM events WHERE title LIKE ? ESCAPE '\\' ORDER BY start DESC LIMIT ?", [q, lim(limit)]);
+      return all("SELECT id,title,start,end,all_day,repeat,until FROM events WHERE title LIKE ? ESCAPE '\\' ORDER BY start DESC LIMIT ?", [q, lim(limit)]);
     },
 
     /** One day at a glance: events, tasks due (plus what is overdue when it is today), and the daily note. */

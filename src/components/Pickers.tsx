@@ -27,14 +27,14 @@ export function Popover({ anchor, onClose, children }: { anchor: HTMLElement | n
 export type Opt<T> = { value: T; label: string };
 
 /** Themed dropdown with keyboard support (↑ ↓ Enter Esc). */
-export function Select<T extends string | number>({ value, options, onChange, placeholder, disabled, className }:
-  { value: T; options: Opt<T>[]; onChange: (v: T) => void; placeholder?: string; disabled?: boolean; className?: string }) {
+export function Select<T extends string | number>({ value, options, onChange, placeholder, disabled, className, openAt }:
+  { openAt?: T; /* where the list opens while nothing is chosen */ value: T; options: Opt<T>[]; onChange: (v: T) => void; placeholder?: string; disabled?: boolean; className?: string }) {
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
   const cur = options.find(o => o.value === value);
-  const show = () => { setHi(Math.max(0, options.findIndex(o => o.value === value))); setOpen(true); };
+  const show = () => { const at = (v?: T) => options.findIndex(o => o.value === v); setHi(Math.max(0, at(value) < 0 ? at(openAt) : at(value))); setOpen(true); };
   const pick = (o: Opt<T>) => { onChange(o.value); setOpen(false); btn.current?.focus(); };
   useEffect(() => { if (open) list.current?.querySelector('.hi')?.scrollIntoView({ block: 'nearest' }); }, [open, hi]);
   return (

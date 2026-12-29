@@ -5,6 +5,7 @@ import { DatePicker, Select, timeOptions } from './Pickers';
 import { parseQuickTask } from '../nlp';
 import RepeatPicker, { repeatLabel } from './RepeatPicker';
 import Nudges from './Nudges';
+import { useEscape } from './useEscape';
 
 const timeLabel = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 const PRI = ['None', 'Low', 'Medium', 'High'];
@@ -89,7 +90,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
     <div className="doc">
       <h1>Tasks</h1>
       <p className="muted" style={{ margin: 0 }}>{open} open · {tasks.length - open} completed</p>
-      {!q && <Nudges />}
+      <Nudges />
       <div className="addbar">
         <input className="grow" placeholder="Add a task and press Enter…" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} />
         <DatePicker value={due} onChange={d => { setDue(d); if (!d) setTime(''); }} placeholder="Due date" />
@@ -109,7 +110,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
       </div>
       <div className="tsearch">
         <Icon name="search" size={15} />
-        <input ref={searchRef} value={query} placeholder="Search tasks…  Ctrl+F" onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Escape' && setQuery('')} />
+        <input ref={searchRef} value={query} placeholder={(window as any).__mobile ? 'Search tasks…' : 'Search tasks…  Ctrl+F'} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Escape' && setQuery('')} />
         {query && <button className="x on" title="Clear search" onClick={() => setQuery('')}><Icon name="x" size={14} /></button>}
       </div>
       </div>
@@ -132,6 +133,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
 
 function TaskEditor({ task, close }: { task: Task; close: () => void }) {
   const [t, setT] = useState({ ...task, notes: task.notes ?? '', due: task.due ?? '' });
+  useEscape(close);
   const date = t.due.slice(0, 10), time = t.due.slice(11, 16);
   const setDate = (d: string) => setT({ ...t, due: d ? d + (time ? 'T' + time : '') : '' });
   const setTime = (tm: string) => setT({ ...t, due: date ? date + (tm ? 'T' + tm : '') : '' });

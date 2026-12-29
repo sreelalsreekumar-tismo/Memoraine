@@ -12,6 +12,31 @@ function normRepeat(r) {
   const s = [...daysOf(r)].sort((a, b) => a - b);
   return s.length === 0 ? '' : s.length === 7 ? 'daily' : 'days:' + s.join(',');
 }
+const dimOf = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+/** The last day an event covers: an end at exactly 00:00 belongs to the day before. */
+const lastDay = (e) => { const d = e.end.slice(0, 10); if (e.end.slice(11, 16) !== '00:00') return d; const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - 1); return iso(x); };
+/** Does a (possibly repeating) event happen on day d? src/api.ts has the same rule for the screens; tests/repeat-end.test.mjs compares them. */
+function occurs(e, d) {
+  const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
+  if (e.repeat && ((e.until && k > e.until) || (e.skip && e.skip.split(',').includes(k)))) return false; // after its last day, or a day that was removed
+  if (e.start.slice(0, 10) === k) return true;
+  if (!e.repeat && e.end && !e.all_day && e.end.length >= 10 && k > e.start.slice(0, 10) && k <= lastDay(e)) return true; // multi-day event
+  if (!e.repeat || d < s) return false;
+  if (e.repeat === 'daily') return true;
+  if (e.repeat === 'weekly') return d.getDay() === s.getDay();
+  if (isDays(e.repeat)) return daysOf(e.repeat).has(d.getDay());
+  const day = Math.min(s.getDate(), dimOf(d)); // a 31st event lands on the last day of shorter months
+  if (e.repeat === 'monthly') return d.getDate() === day;
+  if (e.repeat === 'yearly') return d.getDate() === day && d.getMonth() === s.getMonth();
+  return false;
+}
+/** False when the end date and the removed days leave a repeating event without a single day, so nothing would show it any more. */
+function hasDays(e) {
+  if (!e.repeat || !e.until) return true;
+  let left = 366 * ((e.skip ? e.skip.split(',').length : 0) + 2); // within a year there is a next day, unless it was removed
+  for (const d = new Date(e.start.slice(0, 10) + 'T00:00:00'); iso(d) <= e.until && left-- > 0; d.setDate(d.getDate() + 1)) if (occurs(e, d)) return true;
+  return false;
+}
 function addMonths(d, n, day = d.getDate()) {
   d.setDate(1); d.setMonth(d.getMonth() + n);
   d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
@@ -47,4 +72,4 @@ function rollForward(db, today = iso(new Date())) {
   }
   return added;
 }
-module.exports = { isDays, daysOf, normRepeat, nextRepeat, rollForward };
+module.exports = { isDays, daysOf, normRepeat, occurs, hasDays, nextRepeat, rollForward };

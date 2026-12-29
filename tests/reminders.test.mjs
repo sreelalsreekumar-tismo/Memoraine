@@ -86,6 +86,7 @@ test('the pop-up pill follows the app theme', async () => {
   assert.match(html, /data-theme=dark/);
   assert.match(html, /background:var\(--bg\)/);
   assert.doesNotMatch(html, /rgba\(30,29,26/);
+  assert.doesNotMatch(html, /box-shadow/, 'a shadow is cut off by the edge of the small window and shows as a grey box');
 });
 
 test('the time a date-only task reminds you can be changed; an unknown value falls back to 9:00', () => {
