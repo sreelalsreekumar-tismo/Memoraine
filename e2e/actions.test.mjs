@@ -754,11 +754,11 @@ test('Calendar: moving the start keeps the length, a busy day shows "+n more", a
 });
 
 test('Screens open at the top, and Today brings the day into view', async () => {
-  await reset(); for (let i = 0; i < 30; i++) await a.run('INSERT INTO tasks(title) VALUES(?)', ['Task ' + i]);
-  await refresh(); await go('Tasks'); await tab('All'); await a.ev(`document.querySelector('.canvas').scrollTo(0, 9999)`); await a.sleep(150); assert.ok(await a.ev(`document.querySelector('.canvas').scrollTop > 200`));
-  await go('Settings'); assert.equal(await a.ev(`document.querySelector('.canvas').scrollTop`), 0);
-  await a.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 520, deviceScaleFactor: 1, mobile: false }); await go('Calendar'); await a.click('.calhead .btn', 'Today'); await a.sleep(300);
-  assert.ok(await a.ev(`(() => { const r = document.querySelector('.cell.today').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 40; })()`)); await a.send('Emulation.clearDeviceMetricsOverride'); await a.run('DELETE FROM tasks');
+  await reset(); await a.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 520, deviceScaleFactor: 1, mobile: false }); // low enough for both screens to scroll
+  await go('Settings'); await a.ev(`document.querySelector('.canvas').scrollTo(0, 9999)`); await a.sleep(150); assert.ok(await a.ev(`document.querySelector('.canvas').scrollTop > 200`));
+  await go('Calendar'); assert.ok(await a.ev(`(c => c.scrollHeight - c.clientHeight > 100)(document.querySelector('.canvas'))`), 'the calendar is long enough to tell'); assert.equal(await a.ev(`document.querySelector('.canvas').scrollTop`), 0);
+  await a.click('.calhead .btn', 'Today'); await a.sleep(300);
+  assert.ok(await a.ev(`(() => { const r = document.querySelector('.cell.today').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 40; })()`)); await a.send('Emulation.clearDeviceMetricsOverride');
 });
 
 test('Escape closes only the window on top: search over an open event, then the event, then focus mode', async () => {

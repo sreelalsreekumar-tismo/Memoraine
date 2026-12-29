@@ -176,10 +176,13 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .x{border:none;background:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:var(--r-sm);display:grid;place-items:center;opacity:0;transition:opacity .12s}
 .task:hover .x{opacity:1}.x:hover{color:var(--danger);background:var(--danger-soft)}
 .empty{color:var(--muted);padding:22px 6px;font-size:16px}
-.board{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;align-items:start}
-.col{border-radius:var(--r-sm);min-height:240px;transition:background .15s,outline-color .15s;outline:2px dashed transparent}
+/* the screen is as tall as the window: the list, or each board column under its heading, takes what is left and scrolls by itself (never less than 260px; then the page scrolls too) */
+.doc.tasks{min-height:100%;display:flex;flex-direction:column;padding-bottom:20px}.doc.tasks>*{flex:none}
+.doc.tasks>.tasklist,.doc.tasks>.board{flex:1 0 260px;min-height:0}.tasklist,.col-list{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;margin-right:-10px} /* the scroll bar lies in the gap, so every column keeps its width */
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:22px}
+.col{border-radius:var(--r-sm);display:flex;flex-direction:column;min-height:0;transition:background .15s,outline-color .15s;outline:2px dashed transparent}
 .col.over{outline-color:var(--accent);background:var(--accent-soft)}
-.col h4{margin:0 0 10px;padding:4px 0 7px;border-bottom:1.5px solid var(--fg-2);font-size:15px;display:flex;align-items:center;gap:8px}.col h4 span{font-size:12px;color:var(--muted);font-weight:500}
+.col-list{flex:1;min-height:0}.col h4{flex:none;margin:0 0 10px;padding:4px 0 7px;border-bottom:1.5px solid var(--fg-2);font-size:15px;display:flex;align-items:center;gap:8px}.col h4 span{font-size:12px;color:var(--muted);font-weight:500}
 .col .task{position:relative;cursor:grab;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:6px;padding:9px 10px}
 
 /* ---------- calendar ---------- */
@@ -233,7 +236,7 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .searchbox{display:none}
 
 @media (max-width:1100px){.dock{display:none}}
-@media (max-width:900px){.doc,.page{padding:36px 22px}.board{grid-template-columns:1fr}.tree{width:210px}}
+@media (max-width:900px){.doc,.page{padding:36px 22px}.doc.tasks{padding-bottom:20px}.doc.tasks>.board{flex:none;grid-template-columns:minmax(0,1fr);grid-template-rows:none}.col{min-height:120px}.col-list{flex:none;max-height:50vh}.tree{width:210px}}
 @media (max-width:780px){.tree{width:176px}.cal-head,.toolbar{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -284,6 +287,7 @@ textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(
 .task.clickable{cursor:pointer}
 .tnotes{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
 .addbar{flex-wrap:wrap;align-items:center}.addbar input.grow{flex:1 1 100%;min-width:220px}
+:root:not(.mobile) :is(.addbar>.sel-btn,.addbar>.repeat-picker:not(:has(.daychips))){flex:1 1 130px;min-width:0;max-width:176px}.addbar>.repeat-picker:not(:has(.daychips)) .sel-btn{width:100%}.addbar .sel-btn span{overflow:hidden;text-overflow:ellipsis} /* the boxes share one line with Add, so the tasks get the height */
 
 /* task search */
 .tabrow{display:flex;align-items:flex-start;gap:4px 44px;flex-wrap:wrap;margin-bottom:4px}
@@ -582,6 +586,7 @@ html.mobile,html.mobile body{overscroll-behavior:none;-webkit-tap-highlight-colo
 .mobile .tree{width:100%!important;animation:none;padding:10px 10px 24px}
 .mobile .doc,.mobile .page{padding:18px 16px 40px}
 .mobile .page{padding-top:12px}
+.mobile :is(.tasklist,.col-list){margin-right:0}.mobile .doc.tasks>.tasklist{flex:none;overflow:visible} /* one finger, one scroll: on a phone the list is the page */
 .mobile .block-handle,.mobile .resizer{display:none!important}
 .mobile .ProseMirror{padding-left:0;margin-left:0}
 .mobile .toolbar{flex-wrap:wrap;justify-content:flex-start}

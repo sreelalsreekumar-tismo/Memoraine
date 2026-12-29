@@ -73,6 +73,31 @@ test('Tasks: the board view has three columns and shows finished tasks in Done o
   await tab('List');
 });
 
+test('Tasks: a long list or Done column scrolls inside itself, so the page stays as tall as the window', async () => {
+  await reset(); await a.run("INSERT INTO tasks(title,status) VALUES " + Array.from({ length: 45 }, (_, i) => `('Finished ${i}','done')`).join(',')); await a.run("INSERT INTO tasks(title) VALUES('Only open one')");
+  // tall enough for the 260px the list always gets; the short window is checked below
+  await a.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  try {
+    await refresh(); await go('Tasks'); await tab('All'); await tab('Board');
+    const page = () => a.ev(`(() => { const c = document.querySelector('.canvas'); return c.scrollHeight - c.clientHeight; })()`);
+    const bottom = sel => a.ev(`document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().bottom <= innerHeight`);
+    assert.equal(await page(), 0, 'the board does not make the page longer'); assert.ok(await bottom('.board'), 'the board ends inside the window');
+    const heights = await a.ev(`[...document.querySelectorAll('.col')].map(c => Math.round(c.getBoundingClientRect().height))`);
+    assert.ok(heights[0] >= 260 && heights.every(h => h === heights[0]), 'three columns of the same height: ' + heights);
+    const col = '[...document.querySelectorAll(".col-list")].at(-1)', head = '[...document.querySelectorAll(".col h4")].at(-1).getBoundingClientRect().top';
+    const top = await a.ev(head); await a.ev(`${col}.scrollTop = 1e6`);
+    assert.ok(await a.ev(`${col}.scrollTop`) > 500, 'the Done column scrolls'); assert.equal(await a.ev(head), top, 'its heading stays in place');
+    assert.ok(await a.ev(`(() => { const l = ${col}, r = l.querySelector('div:last-child > .task').getBoundingClientRect(); return r.bottom <= l.getBoundingClientRect().bottom + 1; })()`), 'the last task can be reached');
+    await tab('List'); await tab('Done');
+    assert.equal(await page(), 0, 'the list does not make the page longer'); assert.ok(await bottom('.tasklist'));
+    await a.ev(`document.querySelector('.tasklist').scrollTop = 1e6`); assert.ok(await a.ev(`document.querySelector('.tasklist').scrollTop`) > 500, 'the list scrolls');
+    await tab('All'); await tab('Done'); assert.equal(await a.ev(`document.querySelector('.tasklist').scrollTop`), 0, 'another tab starts at the top');
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 520, deviceScaleFactor: 1, mobile: false }); await a.sleep(200);
+    assert.ok(await a.ev(`document.querySelector('.tasklist').clientHeight`) >= 260, 'a low window still leaves room for the list'); assert.ok(await page() < 520, 'and the page scrolls only a little');
+  } finally { await a.send('Emulation.clearDeviceMetricsOverride'); }
+  await tab('All');
+});
+
 test('Tasks: finishing a weekly task queues the next week, keeping its notes', async () => {
   await reset(); await a.run("INSERT INTO tasks(title,notes,due,repeat,priority) VALUES('Weekly review','agenda here',?,'weekly',2)", [day()]);
   await refresh(); await go('Tasks'); await tab('All');

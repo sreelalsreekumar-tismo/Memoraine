@@ -87,7 +87,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
   };
 
   return (
-    <div className="doc">
+    <div className="doc tasks">
       <h1>Tasks</h1>
       <p className="muted" style={{ margin: 0 }}>{open} open, {tasks.length - open} completed</p>
       <Nudges />
@@ -115,8 +115,10 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
       </div>
       </div>
       {q && <p className="muted" style={{ margin: '0 0 8px' }}>{shown.length} {shown.length === 1 ? 'result' : 'results'} for “{query.trim()}”</p>}
-      {mode === 'list' ? <>{shown.map(card)}{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'No tasks here. Write one on the line above.'}</div>}</> :
-        <><div className="board">{COLS.map(([k, label]) => (
+      {shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'No tasks here. Write one on the line above.'}</div>}
+      {/* the list and each column scroll by themselves, so a long Done column does not make the page long; the key starts another tab or search at the top */}
+      {mode === 'list' ? <div className="tasklist" key={filter + q}>{shown.map(card)}</div> :
+        <div className="board">{COLS.map(([k, label]) => (
           <div key={k} className={'col' + (over === k ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(k); }} onDragLeave={() => setOver('')}
             onDrop={async e => {
               setOver(''); const id = +e.dataTransfer.getData('id'), t = tasks.find(x => x.id === id);
@@ -124,8 +126,8 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
               await db.run('UPDATE tasks SET status=? WHERE id=?', [k, id]);
             }}>
             <h4>{label} <span>{shown.filter(t => t.status === k).length}</span></h4>
-            {shown.filter(t => t.status === k).map(t => <div key={t.id} draggable onDragStart={e => e.dataTransfer.setData('id', String(t.id))}>{card(t)}</div>)}
-          </div>))}</div>{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'No tasks here. Write one on the line above.'}</div>}</>}
+            <div className="col-list" key={filter + q}>{shown.filter(t => t.status === k).map(t => <div key={t.id} draggable onDragStart={e => e.dataTransfer.setData('id', String(t.id))}>{card(t)}</div>)}</div>
+          </div>))}</div>}
       {editing && <TaskEditor task={editing} close={() => setEditing(null)} />}
     </div>
   );
