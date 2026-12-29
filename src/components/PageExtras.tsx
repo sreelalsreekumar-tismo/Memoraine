@@ -65,7 +65,7 @@ export function TemplatePicker({ onUse, close }: { onUse: (t: Template) => void;
   useEscape(close);
   const row = (t: Template) => (
     <div key={String(t.id)} className="tpl-row" onClick={() => onUse(t)} role="button" tabIndex={0} onKeyDown={e => e.key === 'Enter' && onUse(t)}>
-      <span className="emoji">{t.icon || '📄'}</span><span className="grow"><b>{t.name}</b>{t.builtIn && <span className="muted"> · starter</span>}</span>
+      <span className="emoji">{t.icon || '📄'}</span><span className="grow"><b>{t.name}</b>{t.builtIn && <span className="muted"> (starter)</span>}</span>
       {!t.builtIn && <button className="btn ghost danger" aria-label={'Delete template ' + t.name} onClick={async e => { e.stopPropagation(); await db.run('DELETE FROM templates WHERE id=?', [t.id]); load(); }}>Delete</button>}
     </div>);
   return (

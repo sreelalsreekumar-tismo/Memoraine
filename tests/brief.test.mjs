@@ -15,7 +15,7 @@ test('morning brief: counts events, tasks due today and overdue tasks, and names
   db.prepare("INSERT INTO tasks(title,due) VALUES('a','2026-12-09'),('b','2026-12-09T17:00'),('late','2026-12-01'),('done one','2026-12-09')").run();
   db.prepare("UPDATE tasks SET status='done' WHERE title='done one'").run();
   const b = buildBrief(db, at('08:30'));
-  assert.equal(b.title, 'Good morning'); assert.equal(b.sub, '2 events · 2 tasks due · 1 overdue · first at 09:30'); assert.deepEqual(b.counts, { events: 2, due: 2, late: 1 });
+  assert.equal(b.title, 'Good morning'); assert.equal(b.sub, '2 events, 2 tasks due, 1 overdue, first at 09:30'); assert.deepEqual(b.counts, { events: 2, due: 2, late: 1 });
   assert.equal(buildBrief(db, at('13:00')).title, 'Good afternoon'); assert.equal(buildBrief(db, at('13:00')).sub.endsWith('first at 15:00'), true);
 });
 
@@ -24,7 +24,7 @@ test('morning brief: a repeating event counts, a day with nothing says so, singu
   assert.equal(buildBrief(db, at('08:30')).sub, 'Nothing scheduled today. Enjoy the open time');
   db.prepare("INSERT INTO events(title,start,repeat,all_day) VALUES('Daily sync','2026-12-01T10:00','daily',0),('Birthday','2026-12-09',  '',1)").run();
   db.prepare("INSERT INTO tasks(title,due) VALUES('one','2026-12-09')").run();
-  assert.equal(buildBrief(db, at('08:30')).sub, '2 events · 1 task due · first at 10:00');
+  assert.equal(buildBrief(db, at('08:30')).sub, '2 events, 1 task due, first at 10:00');
 });
 
 test('morning brief: shows once a day from the chosen time, only when switched on', () => {

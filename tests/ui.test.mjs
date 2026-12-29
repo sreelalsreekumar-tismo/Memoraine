@@ -99,3 +99,10 @@ test('page list: the hover buttons float over the row instead of taking room, so
   assert.match(css, /\.tree \.item \.plus\{position:absolute;right:4px;top:50%/);
   assert.match(css, /\.tree \.item\{position:relative;gap:6px/);
 });
+
+test('the main window has no Windows shadow: it draws its own top bar, the same height in the window and in the page', () => {
+  const main = readFileSync('electron/main.cjs', 'utf8');
+  assert.match(main, /titleBarStyle: 'hidden'/); assert.match(main, /thickFrame: false/); // hasShadow:false alone does nothing on a normal Windows window
+  const bar = main.match(/const BAR = (\d+)/)[1];
+  assert.ok(css.includes(`.titlebar{height:${bar}px`) && css.includes(`.app{display:flex;height:calc(100vh - ${bar}px)}`));
+});

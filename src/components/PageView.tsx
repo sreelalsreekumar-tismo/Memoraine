@@ -31,6 +31,7 @@ import { Select } from './Pickers';
 import { imageToDataUrl } from '../images';
 import type { View } from '../App';
 import { Icon } from './Icons';
+import { DayDate } from './DayDate';
 import { PageLink } from './PageLink';
 import { Toggle } from './Toggle';
 import { meetingBody } from '../templates';
@@ -451,8 +452,8 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
           </div>
         </>}
       </div>}
-      {day ? <div className="title daily-title">{dayLabel(day)}</div> : <input className="title" ref={titleEl} value={title} placeholder="Untitled" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); editorRef.current?.commands.focus('start'); } }} onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />}
-      <div className="title-meta">{day ? 'Daily note · ' : ''}{edited ? `Edited ${edited.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${edited.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · ` : ''}{words} {words === 1 ? 'word' : 'words'}</div>
+      {day ? <h1 className="daydate daily-title"><DayDate day={day} /></h1> : <input className="title" ref={titleEl} value={title} placeholder="Untitled" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); editorRef.current?.commands.focus('start'); } }} onChange={e => { setTitle(e.target.value); titleRef.current = e.target.value; schedule(); }} />}
+      <div className="title-meta">{day && <span>Daily note</span>}{edited && <span>{`Edited ${edited.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${edited.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`}</span>}<span>{words} {words === 1 ? 'word' : 'words'}</span></div>
       {!day && <TagBar tags={tags} onChange={setTags} />}
       {day && (strip.ev.length > 0 || strip.tasks.length > 0) && <div className="daystrip">
         {strip.ev.map(e => <span key={'e' + e.id} className="dchip" style={{ ['--c' as any]: eventColor(e) }}><time>{eventTime(e, day)}</time> {e.title}</span>)}

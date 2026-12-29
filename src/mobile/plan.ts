@@ -35,7 +35,7 @@ export function planReminders(o: { tasks: PlanTask[]; events: PlanEvent[]; nudge
     const d = new Date(start); d.setDate(d.getDate() + i);
     for (const n of o.nudges ?? []) {
       if (n.repeat !== 'daily' && !n.repeat.replace('days:', '').split(',').includes(String(d.getDay()))) continue;
-      for (const time of n.times.split(',').filter(Boolean)) small.push({ at: stamp(dayKey(d), time), title: (n.icon ? n.icon + ' ' : '') + n.title, body: `Reminder · ${time}` });
+      for (const time of n.times.split(',').filter(Boolean)) small.push({ at: stamp(dayKey(d), time), title: (n.icon ? n.icon + ' ' : '') + n.title, body: `Reminder at ${time}` });
     }
   }
   // Android takes a limited number of planned notifications: events and tasks first, then as many of the next nudges as fit

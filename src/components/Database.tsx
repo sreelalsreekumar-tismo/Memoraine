@@ -305,8 +305,8 @@ function DbToolbar({ data, patch }: { data: DbData; patch: (p: Partial<DbData>) 
       <span className="spacer" />
       {view === 'board' && group && <><span className="muted small">Group by</span>
         <Select value={group.id} options={selectCols.map(c => ({ value: c.id, label: c.name || 'Untitled' }))} onChange={v => patch({ groupBy: v })} /></>}
-      <button className={'btn ghost' + (nf ? ' accent' : '')} onClick={e => setPanel({ kind: 'filter', el: e.currentTarget })}>Filter{nf ? ` · ${nf}` : ''}</button>
-      <button className={'btn ghost' + (data.sort ? ' accent' : '')} onClick={e => setPanel({ kind: 'sort', el: e.currentTarget })}>Sort{data.sort ? ' · 1' : ''}</button>
+      <button className={'btn ghost' + (nf ? ' accent' : '')} onClick={e => setPanel({ kind: 'filter', el: e.currentTarget })}>Filter{nf ? ` (${nf})` : ''}</button>
+      <button className={'btn ghost' + (data.sort ? ' accent' : '')} onClick={e => setPanel({ kind: 'sort', el: e.currentTarget })}>Sort{data.sort ? ' (1)' : ''}</button>
       {panel && <Popover anchor={panel.el} onClose={() => setPanel(null)}>
         {panel.kind === 'filter' ? <FilterPanel data={data} patch={patch} /> : <SortPanel data={data} patch={patch} />}
       </Popover>}

@@ -185,7 +185,7 @@ ipcMain.handle('app:setTheme', (_e, t) => {
   const src = t === 'dark' ? 'dark' : t === 'light' ? 'light' : 'system';
   saveSettings({ appTheme: src }); // remembered so pop-ups match the app even while it sits in the tray after a restart
   nativeTheme.themeSource = src; // native title bar, scrollbars and menus follow the app theme; "system" (Auto) follows the computer
-  if (alive(win)) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#161513' : '#f4f1ec');
+  paintBar();
 });
 ipcMain.handle('mcp:info', () => ({ script: path.join(__dirname, 'mcp.cjs'), exe: process.execPath, packaged: app.isPackaged }));
 const LOGIN = { args: ['--hidden'] }; // Windows compares the start-up arguments too, so read the setting back with the same ones
@@ -216,9 +216,16 @@ function showMain(view) {
   if (view) win.webContents.send('navigate', view);
 }
 
+/** The app draws its own top bar in the colour of the planner's cover; Windows only adds the three buttons. */
+const BAR = 32;
+const barColors = () => (nativeTheme.shouldUseDarkColors ? { color: '#131c26', symbolColor: '#e5eaea' } : { color: '#e9eeec', symbolColor: '#1d2b3a' });
+function paintBar() { if (alive(win)) { win.setBackgroundColor(barColors().color); win.setTitleBarOverlay({ ...barColors(), height: BAR }); } }
+nativeTheme.on('updated', paintBar); // Auto: the computer switched between light and dark
+
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 720, minHeight: 480, title: 'Memoraine', backgroundColor: '#f4f1ec', icon: path.join(__dirname, 'icon.png'),
+    width: 1280, height: 820, minWidth: 720, minHeight: 480, title: 'Memoraine', backgroundColor: barColors().color, icon: path.join(__dirname, 'icon.png'),
+    titleBarStyle: 'hidden', titleBarOverlay: { ...barColors(), height: BAR }, thickFrame: false, // Windows draws its shadow with the thick frame (hasShadow does nothing on a normal window)
     show: !process.argv.includes('--hidden'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, spellcheck: false },
   });
@@ -233,8 +240,8 @@ function createWindow() {
   for (const e of ['hide', 'minimize']) win.on(e, () => { if (store?.where) releaseLock(); });
 }
 
-// ---- top-center pill popup ----
-const TOAST_W = 420, TOAST_H = 80, TOAST_MS = 10000; // long enough to notice when you glance up
+// ---- pop-up at the top of the screen ----
+const TOAST_W = 480, TOAST_H = 88, TOAST_MS = 10000; // long enough to notice when you glance up
 let toastArea = null; // the screen the pop-ups are stacked on
 function layoutToasts() {
   const workArea = toastArea || screen.getPrimaryDisplay().workArea;
@@ -355,7 +362,7 @@ function createTray() {
     { label: 'Open Calendar', click: () => showMain('calendar') },
     { label: 'Quick capture\tCtrl+Alt+N', click: () => openCapture() },
     { label: 'Pop-up reminders', type: 'checkbox', checked: loadSettings().popups, click: i => saveSettings({ popups: i.checked }) },
-    { label: 'Test notification', click: () => showToast({ title: 'Team stand-up', sub: 'Starts in 5 min · 10:00', color: '#2383e2', icon: '📅' }) },
+    { label: 'Test notification', click: () => showToast({ title: 'Team stand-up', sub: 'Starts in 5 min, at 10:00', color: '#2383e2', icon: '📅' }) },
     { type: 'separator' },
     { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(LOGIN).openAtLogin,
       click: i => { i.checked = setAutostart(i.checked); } },

@@ -57,7 +57,7 @@ export default function Search({ close, open, actions, initial = '' }: { close: 
             <div className={'row link' + (i === sel ? ' sel' : '')} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
               {h.kind === 'page'
                 ? <>{h.page.kind === 'daily' ? <Icon name="calendar" /> : h.page.icon ? <span className="emoji">{h.page.icon}</span> : <Icon name="file" />}
-                    <span className="grow ell"><b>{h.page.kind === 'daily' && h.page.day ? 'Daily note · ' + dayLabel(h.page.day, false) : h.page.title || 'Untitled'}</b> <span className="muted">{h.page.text}</span></span></>
+                    <span className="grow ell"><b>{h.page.kind === 'daily' && h.page.day ? 'Daily note, ' + dayLabel(h.page.day, false) : h.page.title || 'Untitled'}</b> <span className="muted">{h.page.text}</span></span></>
                 : h.kind === 'action'
                 ? <><Icon name="plus" /><span className="grow ell"><b>{h.action.label}</b></span>{h.action.keys && <span className="kbd">{h.action.keys}</span>}</>
                 : <><Icon name="tasks" />

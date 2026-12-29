@@ -10,6 +10,7 @@ import TodayDock from './components/TodayDock';
 import MobileTabs from './components/MobileTabs';
 import Settings, { DEFAULT_PREFS, Prefs } from './components/Settings';
 import { Icon } from './components/Icons';
+import { DayDate } from './components/DayDate';
 import Confirm from './components/Confirm';
 import Tooltip from './components/Tooltip';
 import Toast, { ToastMsg } from './components/Toast';
@@ -182,6 +183,7 @@ export default function App() {
 
   return (
     <PagesContext.Provider value={{ pages, open: pid => setView({ kind: 'page', id: pid }) }}>
+    {!MOBILE && <div className="titlebar">Memoraine</div>}
     <div className={'app' + (focus ? ' focus' : '') + (MOBILE ? ' mobile' : '')}>
       {!focus && !MOBILE && <Rail view={view} setView={setView} treeOpen={treeOpen} toggleTree={() => setTreeOpen(o => !o)} dockOpen={dockOpen} toggleDock={() => setDockOpen(o => !o)}
         openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} openKeys={() => setShowKeys(true)} labels={prefs.railLabels} overdue={overdue} />}
@@ -214,7 +216,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 function Resizer({ width, min, max, sign, onResize, onReset }: { width: number; min: number; max: number; sign: 1 | -1; onResize: (w: number) => void; onReset: () => void }) {
   const [drag, setDrag] = useState(false);
   return (
-    <div className={'resizer' + (drag ? ' drag' : '')} title="Drag to resize · double-click to reset" onDoubleClick={onReset}
+    <div className={'resizer' + (drag ? ' drag' : '')} title="Drag to resize, double-click to reset" onDoubleClick={onReset}
       onMouseDown={e => {
         e.preventDefault(); setDrag(true); document.body.classList.add('resizing');
         const startX = e.clientX, startW = width; // width follows the total movement, so it never drifts from the cursor at a limit
@@ -249,14 +251,8 @@ function Home({ pages, setView, newPage, newMeeting, fromTemplate }: { pages: Pa
   return (
     <div className="doc">
       <div className="hero">
-        <div className="date">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div>
-        <h1>{greet}.</h1>
-        <p>One calm place for your notes, tasks and time.</p>
-      </div>
-      <div className="today-card">
-        <div><b>{stats.due}</b><span>due today</span></div>
-        <div className={stats.late ? 'alert' : ''}><b>{stats.late}</b><span>overdue</span></div>
-        <div><b>{stats.open}</b><span>open tasks</span></div>
+        <h1 className="daydate"><DayDate day={iso(new Date())} /></h1>
+        <p className="daybrief">{greet}. {stats.due ? <><b>{stats.due}</b> {stats.due === 1 ? 'task' : 'tasks'} due today</> : 'Nothing is due today'}{stats.late > 0 && <>, <span className="alert"><b>{stats.late}</b> overdue</span></>}{stats.open > 0 && <>, <b>{stats.open}</b> open in all</>}.</p>
       </div>
       <div className="quick">
         <button className="btn primary" onClick={newPage}><Icon name="plus" size={15} />New page</button>
@@ -308,7 +304,7 @@ function Trash({ pages, all, reload }: { pages: Page[]; all: Page[]; reload: () 
       {pages.length === 0 && <div className="empty">Trash is empty.</div>}
       {pages.map(p => (
         <div key={p.id} className="task">
-          <span className="emoji">{p.icon || '📄'}</span><span className="grow">{p.title || 'Untitled'}{subLabel(p.id) && <span className="muted"> · +{subLabel(p.id)}</span>}</span>
+          <span className="emoji">{p.icon || '📄'}</span><span className="grow">{p.title || 'Untitled'}{subLabel(p.id) && <span className="muted"> and {subLabel(p.id)}</span>}</span>
           <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{daysLeft(p.trashed_at) === 0 ? 'Removed soon' : `${daysLeft(p.trashed_at)} ${daysLeft(p.trashed_at) === 1 ? 'day' : 'days'} left`}</span>
           <button className="btn" onClick={async () => { await restorePage(p.id); reload(); }}>Restore</button>
           <button className="btn danger" onClick={() => setPending(p)}>Delete</button>

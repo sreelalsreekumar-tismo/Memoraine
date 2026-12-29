@@ -2,7 +2,7 @@
   "appId": "local.memoraine.mobile",
   "appName": "Memoraine",
   "webDir": "dist",
-  "backgroundColor": "#f4f1ec",
+  "backgroundColor": "#e9eeec",
   "android": {
     "allowMixedContent": false
   },

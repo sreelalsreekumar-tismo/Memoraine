@@ -70,6 +70,9 @@ export type Section = { id: number; name: string; open: number };
 /** "Wednesday, December 9" (or "Wed, Dec 9") for a YYYY-MM-DD day. */
 export const dayLabel = (day: string, long = true) =>
   new Date(day + 'T00:00:00').toLocaleDateString(undefined, long ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' });
+/** "Dec 3", with the weekday; the year only when it is not this year. */
+export const shortDay = (day: string, today: string) =>
+  new Date(day + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
 /** Id of the daily note for a day, creating the (empty) note the first time. */
 /** SQL condition: the page has something written (text, or an image). A cleared editor leaves blank lines in `text`, and SQLite's trim() only strips spaces, so newlines and tabs are listed too. */
 export const WRITTEN = "(length(trim(text, ' ' || char(9) || char(10) || char(13)))>0 OR content LIKE '%<img%')";

@@ -34,7 +34,7 @@ const typeInEditor = s => a.ev(`(() => { const e = document.querySelector('.Pros
 
 test('Home: the counts follow the data live, and the quick buttons and recent pages navigate', async () => {
   await reset(); await go('Home');
-  assert.ok((await doc()).includes('open tasks'));
+  assert.ok((await doc()).includes('Nothing is due today'));
   await a.run("INSERT INTO tasks(title,due) VALUES('A',?),('B',?),('C',NULL)", [day(), day(-1)]); await refresh();
   assert.equal(await a.ev(`[...document.querySelectorAll('.doc b')].slice(0, 3).map(b => b.textContent).join(',')`), '1,1,3'); // due today, overdue, open
   await a.run("INSERT INTO pages(title,text) VALUES('Recent one','x')"); await refresh();
@@ -189,7 +189,7 @@ test('Side bar: Pages hides the list, Ctrl+1/2/3 and Ctrl+comma switch screens, 
   await a.click('.rail button', 'Pages'); await a.sleep(250); assert.equal(await a.ev(`!!document.querySelector('.tree')`), true);
   await a.key('2', { ctrl: true }); await a.sleep(250); assert.ok(await a.ev(`!!document.querySelector('input.grow')`));
   await a.key('3', { ctrl: true }); await a.sleep(250); assert.ok(await a.ev(`document.querySelectorAll('.cell').length >= 28`));
-  await a.key('1', { ctrl: true }); await a.sleep(250); assert.ok(await hasText('open tasks'));
+  await a.key('1', { ctrl: true }); await a.sleep(250); assert.ok(await hasText('Recent pages'));
   await a.key(',', { ctrl: true }); await a.sleep(250); assert.ok(/appearance/i.test(await text()));
   await a.click('.rail button', 'Focus'); await a.sleep(250); assert.ok(await a.ev(`document.querySelector('.app').className.includes('focus')`));
   await a.key('Escape'); await a.sleep(250); assert.equal(await a.ev(`document.querySelector('.app').className.includes('focus')`), false);
@@ -361,7 +361,8 @@ test('Drag handle: level with the first line of every kind of block, and it show
   const state = () => a.ev(`(() => { const h = document.querySelector('.block-handle'); if (!h) return null; const r = h.getBoundingClientRect(); return { shown: getComputedStyle(h).visibility !== 'hidden', mid: r.top + r.height / 2, right: r.right }; })()`);
   for (const text of ['Alpha paragraph', 'Review the code', 'Heading two', 'bullet item', 'Fold title']) {
     for (const dx of [4, 40, 'right', -8, -30]) {
-      const y = await hover(text, dx), h = await state();
+      const y = await hover(text, dx); let h = await state();
+      for (let i = 0; i < 27 && !(h?.shown && Math.abs(h.mid - y) <= 3); i++) { await a.sleep(100); h = await state(); } // a covered window draws less often, so give the handle up to 3 seconds to settle
       assert.ok(h?.shown, `"${text}": handle should show when hovering at ${dx}`);
       assert.ok(Math.abs(h.mid - y) <= 3, `"${text}": handle is ${(h.mid - y).toFixed(1)}px off the line centre (hover ${dx})`);
     }
@@ -634,7 +635,7 @@ test('Nudges: add one with two times, change it, switch it off, fold the list an
   await a.type('.nudgedlg input', 'Snacks'); await a.click('.nicons button', '🍎'); await pick('Add a time', '16:30', '.nudgedlg'); await pick('Add a time', '11:00', '.nudgedlg');
   await a.click('.nudgedlg .btn.primary', 'Save'); await a.sleep(400);
   assert.deepEqual(await nudgeRow(), [{ title: 'Snacks', times: '11:00,16:30', repeat: 'daily', active: 1 }]);
-  assert.match(await a.ev(`document.querySelector('.nudge').innerText`), /Snacks\s+11:00, 16:30 · every day/);
+  assert.match(await a.ev(`document.querySelector('.nudge').innerText`), /Snacks\s+Every day at 11:00, 16:30/);
   assert.equal((await a.sql('SELECT COUNT(*) n FROM tasks'))[0].n + (await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 0);
   await a.ev(`document.querySelector('.nudge .switch').click()`); await a.sleep(400); assert.equal((await nudgeRow())[0].active, 0); assert.ok(!(await a.ev(`!!document.querySelector('.nudgedlg')`)), 'the switch does not open the editor');
   await a.ev(`document.querySelector('.nedit').click()`); await a.sleep(250); await a.type('.nudgedlg input', 'Fruit'); await pick('Every day', 'Weekdays (Mon–Fri)', '.nudgedlg');

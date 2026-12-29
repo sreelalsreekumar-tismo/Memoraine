@@ -1,38 +1,49 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><style>
-:root{--bg:#fbfaf7;--fg:#2a2825;--muted:#6a655d;--line:#e4dfd6;--accent:#2f7f73}
-[data-theme=dark]{--bg:#1e1d1a;--fg:#e6e1d8;--muted:#9a948a;--line:#2e2c27;--accent:#7cc4b4}
-html,body{margin:0;background:transparent;overflow:hidden;font-family:Inter,"Segoe UI Variable","Segoe UI",system-ui,sans-serif}
-.pill{position:relative;margin:8px;height:64px;box-sizing:border-box;border-radius:32px;background:var(--bg);color:var(--fg);
- border:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 26px 0 14px;overflow:hidden;
- cursor:pointer;animation:in .32s cubic-bezier(.2,.9,.3,1.1)}
-.pill.out{animation:out .35s ease-in forwards}
-.dot{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
-.t{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:290px;letter-spacing:-.01em}
-.s{font-size:12px;color:var(--muted);margin-top:1px}
-.txt{min-width:0}
-.snz{display:flex;flex-direction:column;gap:4px;margin-left:auto;flex:none}
-.snz button{font:600 11px inherit;font-family:inherit;border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:999px;padding:2px 9px;cursor:pointer}
-.snz button:hover{border-color:var(--accent);color:var(--accent)}
-.pill.has-snz .t{max-width:220px}
-.bar{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);width:100%;transform-origin:left;animation:shrink 4.8s linear forwards}
-@keyframes in{from{transform:translateY(-80px) scale(.96);opacity:0}to{transform:none;opacity:1}}
-@keyframes out{to{transform:translateY(-80px);opacity:0}}
-@keyframes shrink{to{transform:scaleX(0)}}
+@font-face{font-family:Cabin;font-weight:400 700;src:url(../dist/fonts/cabin-latin.woff2) format("woff2")}
+:root{--bg:#fdfdfc;--fg:#1d2b3a;--muted:#56636f;--line:#d0dad8;--edge:#aebbb8;--hover:#f1f5f3;--accent:#1a6055;--strip:#237a6d;--on-strip:#fff;--leaf:#eef4f1}
+[data-theme=dark]{--bg:#1a2531;--fg:#e5eaea;--muted:#9aa7b0;--line:#334250;--edge:#4a5b6a;--hover:#22303d;--accent:#7cc4b4;--strip:#7cc4b4;--on-strip:#10211f;--leaf:#202e3a}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:Cabin,"Segoe UI",system-ui,sans-serif}
+/* It opens sideways from the middle, like a diary, and folds back to the middle. The edge itself moves, so the outline stays whole; the contents (.in) keep their width.
+   No shadow: the small window would cut it off. */
+.slip{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:464px;height:76px;box-sizing:border-box;border:1px solid var(--edge);border-radius:7px;background:var(--bg);color:var(--fg);overflow:hidden;cursor:pointer;animation:open .46s cubic-bezier(.2,.85,.25,1) both}
+.in{position:absolute;top:0;bottom:0;left:50%;width:462px;margin-left:-231px;display:flex;align-items:center;animation:show .26s .16s ease-out both}
+.slip.out{animation:fold .26s cubic-bezier(.6,0,.8,.3) forwards}.slip.out .in{animation:hide .14s ease-in forwards}
+@keyframes open{0%{width:2px;height:0;top:44px}30%{width:2px;height:76px;top:6px}100%{width:464px;height:76px;top:6px}}
+@keyframes fold{0%{width:464px;height:76px;top:6px}72%{width:2px;height:76px;top:6px;opacity:1}100%{width:2px;height:0;top:44px;opacity:0}}
+@keyframes show{from{opacity:0}to{opacity:1}}@keyframes hide{to{opacity:0}}
+/* the tear-off leaf: the day on the strip, the time (or the day of the month) in large numbers */
+.leaf{flex:none;align-self:stretch;width:92px;display:flex;flex-direction:column;text-align:center;background:var(--leaf);border-right:1px solid var(--line)}
+.day{height:22px;font:600 13px/22px Cabin,"Segoe UI",sans-serif;background:var(--strip);color:var(--on-strip)}
+.big{flex:1;display:grid;place-items:center;font-size:30px;line-height:1;font-weight:600;letter-spacing:-.02em}
+.big.date{font-size:38px;font-weight:500}
+.txt{flex:1;min-width:0;padding:0 14px 0 16px}
+.t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:17px;line-height:1.3}
+.t b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t i{font-style:normal;font-size:18px;line-height:1;flex:none}
+.s{font-size:14px;line-height:1.35;margin-top:1px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.snz{align-self:stretch;flex:none;width:88px;display:flex;flex-direction:column;border-left:1px solid var(--line)}
+.snz[hidden]{display:none}
+.snz button{flex:1;border:none;background:none;color:var(--accent);font:600 13.5px Cabin,"Segoe UI",sans-serif;cursor:pointer}
+.snz button+button{border-top:1px solid var(--line)}
+.snz button:hover{background:var(--hover)}
+@media (prefers-reduced-motion:reduce){.slip,.in,.slip.out,.slip.out .in{animation-duration:.01s;animation-delay:0s}}
 </style></head><body>
-<div class="pill" id="p"><div class="dot" id="d">📅</div><div class="txt"><div class="t" id="t"></div><div class="s" id="s"></div></div><div class="snz" id="snz" hidden><button data-m="10">10 min</button><button data-m="tomorrow">Tomorrow</button></div><div class="bar"></div></div>
+<div class="slip" id="p"><div class="in">
+<div class="leaf"><div class="day" id="day"></div><div class="big" id="big"></div></div>
+<div class="txt"><div class="t"><i id="d"></i><b id="t"></b></div><div class="s" id="s"></div></div>
+<div class="snz" id="snz" hidden><button data-m="10" title="Show it again in 10 minutes">10 min</button><button data-m="tomorrow" title="Show it again tomorrow">Tomorrow</button></div>
+</div></div>
 <script>
-const q=new URLSearchParams(location.search);
+const q=new URLSearchParams(location.search),$=id=>document.getElementById(id),p=$('p');
 document.documentElement.dataset.theme=q.get('theme')==='dark'?'dark':'light';
-document.getElementById('t').textContent=q.get('title')||'';
-document.getElementById('s').textContent=q.get('sub')||'';
-const d=document.getElementById('d');
-d.style.background=(q.get('color')||'#2f7f73');d.textContent=q.get('icon')||'📅';
-const ms=+q.get('ms')||5000;
-document.querySelector('.bar').style.animationDuration=(ms-200)+'ms';
-const p=document.getElementById('p');
-p.onclick=()=>window.toast.click();
-if(q.get('snooze')==='1'){document.getElementById('snz').hidden=false;p.classList.add('has-snz');
- document.querySelectorAll('#snz button').forEach(b=>b.onclick=e=>{e.stopPropagation();window.toast.snooze(b.dataset.m);});}
-setTimeout(()=>p.classList.add('out'),ms-600);
+const sub=q.get('sub')||'',now=new Date(),wd=now.toLocaleDateString(undefined,{weekday:'short'});
+// "Starts in 5 min, at 10:00": the time goes on the leaf in large numbers, so it is not repeated in the text
+const m=/^((?:Starts|Starting|Due|Reminder)\b.*?),?(?: at)? (\d\d:\d\d)$/.exec(sub);
+$('t').textContent=q.get('title')||'';$('d').textContent=q.get('icon')||'📅';$('s').textContent=m?m[1]:sub;
+$('day').textContent=m?wd+' '+now.getDate():wd;$('big').textContent=m?m[2]:now.getDate();if(!m)$('big').className='big date';
+let gone=false;const leave=then=>{if(gone)return;gone=true;p.classList.add('out');if(then)setTimeout(then,260);}; // folds away first, then does what was asked
+p.onclick=()=>leave(()=>window.toast.click());
+if(q.get('snooze')==='1'){$('snz').hidden=false;
+ document.querySelectorAll('#snz button').forEach(b=>b.onclick=e=>{e.stopPropagation();leave(()=>window.toast.snooze(b.dataset.m));});}
+setTimeout(()=>leave(),(+q.get('ms')||5000)-300);
 </script></body></html>

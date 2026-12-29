@@ -19,7 +19,7 @@ export default function Tooltip() {
         el.setAttribute('data-title', el.getAttribute('title')!); el.removeAttribute('title');
       }
       timer = setTimeout(() => {
-        const text = el.getAttribute('data-title'); if (!text) return;
+        const text = el.getAttribute('data-title'); if (!text || !el.isConnected) return; // the element went away while we waited
         const r = el.getBoundingClientRect();
         setTip({ text, x: r.left + r.width / 2, top: r.top, bottom: r.bottom });
       }, 450);
