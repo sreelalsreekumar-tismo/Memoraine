@@ -1,6 +1,7 @@
 // Background reminder scheduler: runs in the main process so it works while the window is hidden.
 const { iso } = require('./dates.cjs');
 const { isDays, daysOf } = require('./repeat.cjs');
+const nudges = require('./nudges.cjs');
 
 const WINDOW = 5 * 60000; // still fire if we are up to 5 min late (e.g. after wake from sleep)
 const DAY_TIMES = ['06:00', '07:00', '08:00', '09:00', '10:00', '12:00']; // when a task with only a date reminds you
@@ -23,7 +24,7 @@ function occursToday(e, d) {
 /**
  * Which pop-ups are due at `now`? `fired` remembers what was already shown today. Pure apart from `fired`, so tests can drive the clock.
  * Events pop up `reminder` minutes before they start. A task with a time pops up `taskLead` minutes before it is due;
- * a task with only a date pops up at 09:00 that day.
+ * a task with only a date pops up at 09:00 that day. A nudge pops up at each of its times; one that was missed is not made up for.
  */
 function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
   const today = iso(now), out = [], endOfDay = new Date(`${today}T23:59:59`).getTime(); // all-day things stay due all day, so starting the computer late (after 9:05) still shows them
@@ -53,6 +54,14 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
       out.push({ title: t.title, color: '#2f7f73', icon: '✅',
         sub: !hasTime ? 'Task due today' : mins > 0 ? `Due in ${mins} min · ${t.due.slice(11, 16)}` : `Due now · ${t.due.slice(11, 16)}` });
+    }
+  }
+  for (const n of db.prepare('SELECT * FROM nudges WHERE active=1').all()) {
+    if (!nudges.onDay(n, now)) continue;
+    for (const time of nudges.timesOf(n)) {
+      const late = now.getTime() - new Date(`${today}T${time}:00`).getTime(), key = `n${n.id}|${time}|${today}`;
+      if (fired.has(key) || late < 0 || late >= WINDOW) continue;
+      fired.add(key); out.push({ title: n.title, color: '#d9730d', icon: n.icon || '🔔', sub: `Reminder · ${time}`, kind: 'nudge' });
     }
   }
   return out;

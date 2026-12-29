@@ -17,7 +17,7 @@ before(async () => { a = await launch(); });
 after(async () => { await a?.close(); });
 
 const refresh = async () => { await a.ev('window.dispatchEvent(new Event("focus"))'); await a.sleep(350); };
-const reset = async () => { for (const t of ['tasks', 'events', 'pages', 'sections']) await a.run(`DELETE FROM ${t}`); await refresh(); };
+const reset = async () => { for (const t of ['tasks', 'events', 'nudges', 'pages', 'sections']) await a.run(`DELETE FROM ${t}`); await refresh(); };
 const go = async name => { await a.click('.rail button', name); await a.sleep(250); };
 const text = () => a.text();
 const hasText = async s => (await text()).includes(s);
@@ -623,4 +623,38 @@ test('Data folder: move the data to a chosen folder (one file, no -wal), keep wo
   assert.deepEqual((await a.sql('SELECT title FROM pages ORDER BY id')).map(p => p.title), ['Shared note', 'Written in the shared folder']);
   assert.equal((await a.sql('PRAGMA journal_mode'))[0].journal_mode, 'wal');
   assert.ok(!existsSync(path.join(pickDir, 'memoraine.lock')), 'the lock is released');
+});
+
+const nudgeRow = async () => { const r = await a.sql('SELECT title,times,repeat,active FROM nudges ORDER BY id'); return r.map(x => ({ ...x })); };
+test('Nudges: add one with two times, change it, switch it off, fold the list and delete it', async () => {
+  await reset(); await go('Tasks'); await tab('All');
+  await a.click('.nudges .btn', 'New nudge'); await a.until(`document.querySelector('.nudgedlg')`, 'the nudge editor');
+  assert.equal(await a.ev(`document.querySelector('.nudgedlg .btn.primary').disabled`), true, 'needs a name and a time');
+  await a.type('.nudgedlg input', 'Snacks'); await a.click('.nicons button', '🍎'); await pick('Add a time', '16:30', '.nudgedlg'); await pick('Add a time', '11:00', '.nudgedlg');
+  await a.click('.nudgedlg .btn.primary', 'Save'); await a.sleep(400);
+  assert.deepEqual(await nudgeRow(), [{ title: 'Snacks', times: '11:00,16:30', repeat: 'daily', active: 1 }]);
+  assert.match(await a.ev(`document.querySelector('.nudge').innerText`), /Snacks\s+11:00, 16:30 · every day/);
+  assert.equal((await a.sql('SELECT COUNT(*) n FROM tasks'))[0].n + (await a.sql('SELECT COUNT(*) n FROM events'))[0].n, 0);
+  await a.ev(`document.querySelector('.nudge .switch').click()`); await a.sleep(400); assert.equal((await nudgeRow())[0].active, 0); assert.ok(!(await a.ev(`!!document.querySelector('.nudgedlg')`)), 'the switch does not open the editor');
+  await a.ev(`document.querySelector('.nudge').click()`); await a.sleep(250); await a.type('.nudgedlg input', 'Fruit'); await pick('Every day', 'Weekdays (Mon–Fri)', '.nudgedlg');
+  await a.click('.nudgedlg .btn', 'Fill in'); await a.sleep(150); await a.ev(`document.querySelector('.ntimes button[aria-label="Remove 13:00"]').click()`); await a.sleep(150);
+  await a.click('.nudgedlg .btn.primary', 'Save'); await a.sleep(400);
+  assert.deepEqual(await nudgeRow(), [{ title: 'Fruit', times: '09:00,11:00,15:00,17:00', repeat: 'days:1,2,3,4,5', active: 0 }]);
+  await a.ev(`document.querySelector('.nfold').click()`); await a.sleep(200); assert.equal(await a.ev(`document.querySelectorAll('.nudge').length`), 0);
+  await go('Home'); await go('Tasks'); assert.equal(await a.ev(`document.querySelectorAll('.nudge').length`), 0, 'stays folded'); await a.ev(`document.querySelector('.nfold').click()`); await a.sleep(200);
+  await a.ev(`document.querySelector('.nudge').click()`); await a.sleep(250); await a.click('.nudgedlg .btn.danger', 'Delete'); await a.sleep(400); assert.deepEqual(await nudgeRow(), []);
+});
+
+test('Nudges: one that is due now pops up, can be snoozed, and a click only puts it away', async () => {
+  await reset(); await go('Tasks');
+  const now = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  await a.run("INSERT INTO nudges(title,icon,times,repeat) VALUES('Nudge pop','🍎',?,'daily')", [now()]);
+  const url = await toastUrl(/title=Nudge pop/); assert.ok(url, 'it popped up'); assert.match(url, /snooze=1/);
+  const loaded = async p => { for (let i = 0; i < 30 && !(await a.evalIn(p, `document.querySelectorAll('#snz button').length`)); i++) await a.sleep(150); };
+  await loaded(/title=Nudge.*pop/); await a.evalIn(/title=Nudge.*pop/, `document.querySelector('#snz button[data-m="10"]').click()`); await a.sleep(600);
+  const s = settingsFile().snoozed.find(x => x.title === 'Nudge pop'); assert.equal(s.kind, 'nudge');
+  await a.run("INSERT INTO nudges(title,icon,times,repeat) VALUES('Nudge click','🍎',?,'daily')", [now()]);
+  assert.ok(await toastUrl(/title=Nudge click/)); await loaded(/title=Nudge.*click/); await a.evalIn(/title=Nudge.*click/, `document.querySelector('#p').click()`); await a.sleep(500);
+  assert.ok(!(await a.targets()).some(t => /title=Nudge.*click/.test(t.url)), 'the pop-up is gone'); assert.ok(await a.ev(`!!document.querySelector('.nudges')`), 'still on Tasks, not the Calendar');
+  await a.run('DELETE FROM nudges');
 });

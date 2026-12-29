@@ -1,12 +1,13 @@
 // Which reminders to schedule on the phone for the next days. Pure, so it can be tested (no imports).
 export type PlanTask = { id: number; title: string; due: string | null; status: string };
 export type PlanEvent = { id: number; title: string; start: string; end: string | null; all_day: number; reminder: number; repeat: string };
+export type PlanNudge = { title: string; times: string; repeat: string; icon?: string }; // only the ones that are switched on
 export type Planned = { id: number; at: number; title: string; body: string };
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const stamp = (day: string, time: string) => { const [y, m, d] = day.split('-').map(Number), [h, mi] = time.split(':').map(Number); return new Date(y, m - 1, d, h, mi).getTime(); };
 
-export function planReminders(o: { tasks: PlanTask[]; events: PlanEvent[]; now: number; days?: number; taskLead: number; dayTime: string; max?: number; occurs: (e: PlanEvent, d: Date) => boolean }): Planned[] {
+export function planReminders(o: { tasks: PlanTask[]; events: PlanEvent[]; nudges?: PlanNudge[]; now: number; days?: number; taskLead: number; dayTime: string; max?: number; occurs: (e: PlanEvent, d: Date) => boolean }): Planned[] {
   const out: Omit<Planned, 'id'>[] = [], start = new Date(o.now); start.setHours(0, 0, 0, 0);
   for (let i = 0; i < (o.days ?? 14); i++) {
     const d = new Date(start); d.setDate(d.getDate() + i); const k = dayKey(d);
@@ -21,6 +22,17 @@ export function planReminders(o: { tasks: PlanTask[]; events: PlanEvent[]; now: 
     const day = t.due.slice(0, 10), has = t.due.length >= 16;
     out.push({ at: has ? stamp(day, t.due.slice(11, 16)) - o.taskLead * 60000 : stamp(day, o.dayTime), title: t.title, body: has ? `Task due at ${t.due.slice(11, 16)}` : 'Task due today' });
   }
-  const limit = o.now + (o.days ?? 14) * 864e5;
-  return out.filter(r => r.at > o.now && r.at <= limit).sort((a, b) => a.at - b.at).slice(0, o.max ?? 60).map((r, i) => ({ ...r, id: i + 1 }));
+  const small: Omit<Planned, 'id'>[] = [];
+  for (let i = 0; i < (o.days ?? 14); i++) {
+    const d = new Date(start); d.setDate(d.getDate() + i);
+    for (const n of o.nudges ?? []) {
+      if (n.repeat !== 'daily' && !n.repeat.replace('days:', '').split(',').includes(String(d.getDay()))) continue;
+      for (const time of n.times.split(',').filter(Boolean)) small.push({ at: stamp(dayKey(d), time), title: (n.icon ? n.icon + ' ' : '') + n.title, body: `Reminder · ${time}` });
+    }
+  }
+  // Android takes a limited number of planned notifications: events and tasks first, then as many of the next nudges as fit
+  const limit = o.now + (o.days ?? 14) * 864e5, max = o.max ?? 200;
+  const next = (list: Omit<Planned, 'id'>[], n: number) => list.filter(r => r.at > o.now && r.at <= limit).sort((a, b) => a.at - b.at).slice(0, n);
+  const first = next(out, max);
+  return [...first, ...next(small, max - first.length)].sort((a, b) => a.at - b.at).map((r, i) => ({ ...r, id: i + 1 }));
 }

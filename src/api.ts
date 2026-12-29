@@ -19,7 +19,7 @@ declare global { interface Window { native: {
 } } }
 const native = window.native;
 const DATA_EVENT = 'memoraine:data';
-/** Subscribe to task/event changes made anywhere in the app. Returns an unsubscribe function. */
+/** Subscribe to task/event/nudge changes made anywhere in the app. Returns an unsubscribe function. */
 export function onData(cb: () => void) { window.addEventListener(DATA_EVENT, cb); return () => window.removeEventListener(DATA_EVENT, cb); }
 export const emitData = () => window.dispatchEvent(new Event(DATA_EVENT));
 const PAGE_EVENT = 'memoraine:page';
@@ -34,7 +34,7 @@ export const db = {
   ...native,
   run: async (sql: string, p?: any[]) => {
     const r = await native.run(sql, p);
-    if (/^\s*(INSERT|UPDATE|DELETE)\b[^;]*\b(tasks|events)\b/i.test(sql)) window.dispatchEvent(new Event(DATA_EVENT));
+    if (/^\s*(INSERT|UPDATE|DELETE)\b[^;]*\b(tasks|events|nudges)\b/i.test(sql)) window.dispatchEvent(new Event(DATA_EVENT));
     return r;
   },
 };
@@ -80,6 +80,8 @@ export async function openDailyNote(day: string): Promise<number> {
   catch { return (await find())!; } // created by someone else a moment ago: the unique index refused a second one
 }
 export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string; anchor?: string };
+/** A small pop-up at fixed times, with nothing to tick off. times: '11:00,16:30'; repeat: 'daily' or 'days:1,2,3'. */
+export type Nudge = { id: number; title: string; icon: string; times: string; repeat: string; active: number };
 export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; ext?: string };
 
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
