@@ -61,3 +61,24 @@ test('quick task words: every weekday / weekend / mon wed fri / monday and thurs
   assert.equal(p('clean every weekend', n).repeat, 'days:0,6'); assert.equal(p('clean every weekend', n).due, '2026-12-26');
   assert.equal(p('water plants every monday', n).repeat, 'weekly');
 });
+
+test('Done on a pop-up: ticks the task like the app does, and Undo puts everything back', () => {
+  const db = new DatabaseSync(':memory:'); migrate(db);
+  const add = (title, due, repeat = '', status = 'todo') => Number(db.prepare('INSERT INTO tasks(title,due,repeat,status,priority,notes) VALUES(?,?,?,?,2,?)').run(title, due, repeat, status, 'n').lastInsertRowid);
+  const all = () => db.prepare('SELECT title,due,status,repeat,priority,notes FROM tasks ORDER BY id').all().map(x => ({ ...x }));
+  // a plain task that was in progress goes back to in progress
+  const a = add('Report', '2026-12-29T14:30', '', 'doing'); let before = all();
+  const f = R.finishTask(db, a, 'Report'); assert.deepEqual([f.was, f.next, f.nextDue], ['doing', null, '']); assert.equal(all()[0].status, 'done');
+  R.unfinishTask(db, f); assert.deepEqual(all(), before);
+  // a repeating one queues its next copy, with everything it had; Undo removes that copy
+  const b = add('Plants', '2026-12-29T09:00', 'weekly'); before = all();
+  const g = R.finishTask(db, b, 'Plants'); assert.equal(g.nextDue, '2027-01-05T09:00'); assert.deepEqual(all().at(-1), { title: 'Plants', due: '2027-01-05T09:00', status: 'todo', repeat: 'weekly', priority: 2, notes: 'n' });
+  R.unfinishTask(db, g); assert.deepEqual(all(), before);
+  // a next copy that was there already is neither doubled nor removed by Undo
+  add('Plants', '2027-01-05T09:00', 'weekly'); before = all();
+  const h = R.finishTask(db, b, 'Plants'); assert.equal(h.next, null); assert.equal(h.nextDue, '2027-01-05T09:00'); assert.equal(all().length, before.length); R.unfinishTask(db, h); assert.deepEqual(all(), before);
+  // renamed, deleted, or a number that now belongs to another task: nothing is touched
+  assert.equal(R.finishTask(db, a, 'Another name'), null); assert.equal(R.finishTask(db, 999, 'Report'), null); assert.deepEqual(all(), before);
+  // finished somewhere else first: fine, and Undo does not reopen it
+  db.prepare("UPDATE tasks SET status='done' WHERE id=?").run(a); const i = R.finishTask(db, a, 'Report'); assert.equal(i.was, null); R.unfinishTask(db, i); assert.equal(all()[0].status, 'done');
+});

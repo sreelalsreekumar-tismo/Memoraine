@@ -1,17 +1,27 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><style>
 @font-face{font-family:Cabin;font-weight:400 700;src:url(../dist/fonts/cabin-latin.woff2) format("woff2")}
-:root{--bg:#fdfdfc;--fg:#1d2b3a;--muted:#56636f;--line:#d0dad8;--edge:#aebbb8;--hover:#f1f5f3;--accent:#1a6055;--strip:#237a6d;--on-strip:#fff;--leaf:#eef4f1}
-[data-theme=dark]{--bg:#1a2531;--fg:#e5eaea;--muted:#9aa7b0;--line:#334250;--edge:#4a5b6a;--hover:#22303d;--accent:#7cc4b4;--strip:#7cc4b4;--on-strip:#10211f;--leaf:#202e3a}
+:root{--bg:#fdfdfc;--fg:#1d2b3a;--muted:#56636f;--line:#d0dad8;--edge:#aebbb8;--hover:#f1f5f3;--accent:#1a6055;--strip:#237a6d;--danger:#b3392f;--on-strip:#fff;--leaf:#eef4f1}
+[data-theme=dark]{--bg:#1a2531;--fg:#e5eaea;--muted:#9aa7b0;--line:#334250;--edge:#4a5b6a;--hover:#22303d;--accent:#7cc4b4;--strip:#7cc4b4;--danger:#f0938a;--on-strip:#10211f;--leaf:#202e3a}
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:Cabin,"Segoe UI",system-ui,sans-serif}
-/* It opens sideways from the middle, like a diary, and folds back to the middle. The edge itself moves, so the outline stays whole; the contents (.in) keep their width.
-   No shadow: the small window would cut it off. */
-.slip{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:464px;height:76px;box-sizing:border-box;border:1px solid var(--edge);border-radius:7px;background:var(--bg);color:var(--fg);overflow:hidden;cursor:pointer;animation:open .46s cubic-bezier(.2,.85,.25,1) both}
-.in{position:absolute;top:0;bottom:0;left:50%;width:462px;margin-left:-231px;display:flex;align-items:center;animation:show .26s .16s ease-out both}
-.slip.out{animation:fold .26s cubic-bezier(.6,0,.8,.3) forwards}.slip.out .in{animation:hide .14s ease-in forwards}
-@keyframes open{0%{width:2px;height:0;top:44px}30%{width:2px;height:76px;top:6px}100%{width:464px;height:76px;top:6px}}
-@keyframes fold{0%{width:464px;height:76px;top:6px}72%{width:2px;height:76px;top:6px;opacity:1}100%{width:2px;height:0;top:44px;opacity:0}}
-@keyframes show{from{opacity:0}to{opacity:1}}@keyframes hide{to{opacity:0}}
+/* No shadow: the small window would cut it off. */
+.slip{position:absolute;top:6px;left:50%;margin-left:-252px;width:504px;height:76px;box-sizing:border-box;border:1px solid var(--edge);border-radius:7px;background:var(--bg);color:var(--fg);overflow:hidden;cursor:pointer;display:flex;align-items:center}
+.slip.away{visibility:hidden}
+/* Coming and going, the slip is a sheet with three creases, folded like a pocket map: four panels hinged to each other from the middle outwards, each showing its part of the slip.
+   The inner panels lean back and the outer ones come forward again, so nothing swings towards you and out of the small window. Flat, the real slip takes over. */
+.fold{position:absolute;top:6px;left:50%;height:76px;perspective:760px;pointer-events:none}
+.pn{position:absolute;top:0;width:126px;height:76px;transform-style:preserve-3d}
+.r{left:0;transform-origin:0 50%}.l{right:0;transform-origin:100% 50%}.r .r{left:126px}.l .l{right:126px}
+.face{position:absolute;inset:0;overflow:hidden}.face .slip{top:0;margin:0}
+.face::after{content:"";position:absolute;inset:0;background:#0c1a26;opacity:0}
+.fold .r{--a:86deg}.fold .r .r{--a:-172deg}.fold .l{--a:-86deg}.fold .l .l{--a:172deg}
+.fold .r>.face,.fold .l .l>.face{--d:.42}.fold .l>.face,.fold .r .r>.face{--d:.14} /* light from the left */
+.fold .pn{animation:unfold .8s both}.fold .face::after{animation:light .8s both}.fold{animation:come .12s ease-out both}
+.fold.shut .pn{animation:refold .4s cubic-bezier(.5,0,.75,.4) both}.fold.shut .face::after{animation:dim .4s cubic-bezier(.5,0,.75,.4) both}.fold.shut{animation:go .1s .32s ease-in both}
+@keyframes unfold{0%{transform:rotateY(var(--a));animation-timing-function:cubic-bezier(.5,.12,.25,1)}78%{transform:rotateY(calc(var(--a)*-.045));animation-timing-function:ease-in-out}100%{transform:none}}
+@keyframes light{0%{opacity:var(--d);animation-timing-function:cubic-bezier(.5,.12,.25,1)}78%,100%{opacity:0}}
+@keyframes refold{from{transform:rotateY(0deg)}to{transform:rotateY(var(--a))}}@keyframes dim{to{opacity:var(--d)}}
+@keyframes come{from{opacity:0}}@keyframes go{to{opacity:0}}
 /* the tear-off leaf: the day on the strip, the time (or the day of the month) in large numbers */
 .leaf{flex:none;align-self:stretch;width:92px;display:flex;flex-direction:column;text-align:center;background:var(--leaf);border-right:1px solid var(--line)}
 .day{height:22px;font:600 13px/22px Cabin,"Segoe UI",sans-serif;background:var(--strip);color:var(--on-strip)}
@@ -21,29 +31,71 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-famil
 .t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:17px;line-height:1.3}
 .t b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t i{font-style:normal;font-size:18px;line-height:1;flex:none}
 .s{font-size:14px;line-height:1.35;margin-top:1px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.snz{align-self:stretch;flex:none;width:88px;display:flex;flex-direction:column;border-left:1px solid var(--line)}
-.snz[hidden]{display:none}
-.snz button{flex:1;border:none;background:none;color:var(--accent);font:600 13.5px Cabin,"Segoe UI",sans-serif;cursor:pointer}
-.snz button+button{border-top:1px solid var(--line)}
-.snz button:hover{background:var(--hover)}
-@media (prefers-reduced-motion:reduce){.slip,.in,.slip.out,.slip.out .in{animation-duration:.01s;animation-delay:0s}}
+/* a task: "Done" with a tick box above the two snooze choices */
+.act{align-self:stretch;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line)}
+.act button{border:none;background:none;color:var(--accent);font:600 13.5px Cabin,"Segoe UI",sans-serif;cursor:pointer}
+.snz{flex:1;width:88px;display:flex;flex-direction:column}.snz button{flex:1}.snz button+button{border-top:1px solid var(--line)}
+.act button:hover{background:var(--hover)}.slip [hidden]{display:none!important}
+.act .done{flex:none;height:40px;display:flex;align-items:center;justify-content:center;gap:9px;font-size:16px;color:var(--fg);border-bottom:1px solid var(--line)}
+.done::before{content:"";width:15px;height:15px;border:1.6px solid var(--muted);border-radius:4px}.done:hover::before{border-color:var(--accent)}
+.act .undo{flex:1;width:148px;font-size:15px}
+.task .snz{width:148px;flex:1;flex-direction:row;border-left:none}.task .snz button{flex:auto}.task .snz button+button{border-top:none;border-left:1px solid var(--line)}
+.t b{background:linear-gradient(var(--muted),var(--muted)) 0 56%/0 1.5px no-repeat;transition:background-size .28s ease-out,color .28s}
+.ticked .t b{background-size:100% 1.5px;color:var(--muted)}.ticked .s{color:var(--accent);font-weight:600}.failed .s{color:var(--danger)}
+@media (prefers-reduced-motion:reduce){.t b{transition:none}}
+.fold .t b{transition:none}
 </style></head><body>
-<div class="slip" id="p"><div class="in">
+<div class="slip away" id="p">
 <div class="leaf"><div class="day" id="day"></div><div class="big" id="big"></div></div>
 <div class="txt"><div class="t"><i id="d"></i><b id="t"></b></div><div class="s" id="s"></div></div>
-<div class="snz" id="snz" hidden><button data-m="10" title="Show it again in 10 minutes">10 min</button><button data-m="tomorrow" title="Show it again tomorrow">Tomorrow</button></div>
-</div></div>
+<div class="act" id="act" hidden><button class="done" id="done" hidden>Done</button><div class="snz" id="snz" hidden><button data-m="10" title="Show it again in 10 minutes">10 min</button><button data-m="tomorrow" title="Show it again tomorrow">Tomorrow</button></div><button class="undo" id="undo" hidden>Undo</button></div>
+</div>
 <script>
 const q=new URLSearchParams(location.search),$=id=>document.getElementById(id),p=$('p');
 document.documentElement.dataset.theme=q.get('theme')==='dark'?'dark':'light';
 const sub=q.get('sub')||'',now=new Date(),wd=now.toLocaleDateString(undefined,{weekday:'short'});
 // "Starts in 5 min, at 10:00": the time goes on the leaf in large numbers, so it is not repeated in the text
 const m=/^((?:Starts|Starting|Due|Reminder)\b.*?),?(?: at)? (\d\d:\d\d)$/.exec(sub);
-$('t').textContent=q.get('title')||'';$('d').textContent=q.get('icon')||'📅';$('s').textContent=m?m[1]:sub;
+$('t').textContent=$('t').title=q.get('title')||'';$('d').textContent=q.get('icon')||'📅';$('s').textContent=m?m[1]:sub;
 $('day').textContent=m?wd+' '+now.getDate():wd;$('big').textContent=m?m[2]:now.getDate();if(!m)$('big').className='big date';
-let gone=false;const leave=then=>{if(gone)return;gone=true;p.classList.add('out');if(then)setTimeout(then,260);}; // folds away first, then does what was asked
-p.onclick=()=>leave(()=>window.toast.click());
-if(q.get('snooze')==='1'){$('snz').hidden=false;
- document.querySelectorAll('#snz button').forEach(b=>b.onclick=e=>{e.stopPropagation();leave(()=>window.toast.snooze(b.dataset.m));});}
-setTimeout(()=>leave(),(+q.get('ms')||5000)-300);
+const task=q.get('kind')==='task',snooze=q.get('snooze')==='1';
+let gone=false,ticked=false,busy=false,timer;
+/** Fold the slip open (or shut) with copies of it as it looks now; `then` runs when the paper lies still. */
+function fold(shut,then){
+ document.querySelector('.fold')?.remove();
+ if(matchMedia('(prefers-reduced-motion:reduce)').matches){p.classList.toggle('away',shut);return then();}
+ const f=document.createElement('div');f.className='fold'+(shut?' shut':'');f.setAttribute('aria-hidden','true');
+ const panel=(side,n,parent)=>{ // n: which quarter of the slip, from the left
+  const el=document.createElement('div'),face=document.createElement('div'),c=p.cloneNode(true);el.className='pn '+side;face.className='face';
+  c.classList.remove('away');c.style.left=-126*n+'px';for(const x of [c,...c.querySelectorAll('[id]')])x.removeAttribute('id');
+  face.append(c);el.append(face);parent.append(el);return el;};
+ panel('l',0,panel('l',1,f));panel('r',3,panel('r',2,f));
+ document.body.append(f);p.classList.add('away');
+ setTimeout(()=>{if(!shut){p.classList.remove('away');f.remove();}then();},shut?410:810);
+}
+const leave=(then=()=>window.toast.close())=>{if(gone)return;gone=true;fold(true,then);}; // folds away first, then does what was asked
+const stay=ms=>{clearTimeout(timer);timer=setTimeout(()=>leave(),ms);};
+p.onclick=()=>{if(!busy)leave(ticked?undefined:()=>window.toast.click());};
+const press=(el,fn)=>el.onclick=e=>{e.stopPropagation();if(!gone&&!busy)fn();};
+document.querySelectorAll('#snz button').forEach(b=>press(b,()=>leave(()=>window.toast.snooze(b.dataset.m))));
+// what the pop-up shows: the choices, or (after Done) the crossed-out task with Undo
+const text=$('s').textContent;
+function show(){p.classList.toggle('task',task);p.classList.toggle('ticked',ticked);$('done').hidden=!task||ticked;$('snz').hidden=!snooze||ticked;$('undo').hidden=true;$('act').hidden=$('done').hidden&&$('snz').hidden;}
+if(task)$('d').remove(); // the tick box says it is a task
+show();
+const day=k=>new Date(k.slice(0,10)+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+press($('done'),async()=>{
+ busy=true;const r=await window.toast.done().catch(()=>({ok:false,why:'save'}));busy=false;p.classList.toggle('failed',!r.ok);
+ if(!r.ok){$('s').textContent=r.why==='gone'?'This task was changed or deleted, so nothing was ticked.':'Could not save it. Please tick it in Memoraine.';if(r.why==='gone')$('act').hidden=true;return stay(6000);}
+ ticked=true;show();$('s').textContent='Done'+(r.nextDue?', next on '+day(r.nextDue):'');
+ if(r.undo){$('act').hidden=false;$('undo').hidden=false;$('undo').style.pointerEvents='none';setTimeout(()=>$('undo').style.pointerEvents='',500);} // Undo lands where Done was: a double click must not take it back
+ stay(5000);
+});
+press($('undo'),async()=>{
+ busy=true;const ok=await window.toast.undo().catch(()=>false);busy=false;
+ if(!ok){p.classList.remove('ticked');p.classList.add('failed');$('s').textContent='Could not undo it. Please open Memoraine.';return stay(6000);}
+ ticked=false;show();$('s').textContent=text;stay(8000);
+});
+stay((+q.get('ms')||5000)-300);
+document.fonts.load('600 17px Cabin').catch(()=>{}).then(()=>{if(!gone)fold(false,()=>{});});
 </script></body></html>

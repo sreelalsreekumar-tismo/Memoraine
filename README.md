@@ -59,6 +59,7 @@ Tasks have due dates, priorities and repeats, and can be viewed as a **list** or
 </p>
 
 ### Never miss a thing
+- **Done, from the pop-up.** A task's pop-up has a *Done* button: it ticks the task without opening Memoraine (a repeating task gets its next date), and *Undo* stays for a few seconds in case it was a slip. A task you have just added does not pop up at that moment: with a time it reminds you at its time, with only a date it stays quiet that day if your reminder time has passed.
 - **Pop-up reminders** appear on the screen you are using, even when Memoraine is closed to the tray and another program is in front. Turn them on or off in Settings.
 - **Tasks with a time** remind you like Google Calendar does: pick a date and a time when adding a task and a pop-up shows 10 minutes before (change this in Settings). A task with only a date reminds you at 9:00 that day (you can change that time in Settings too).
 - **Nudges** are small pop-ups for things you do not need to tick off, such as snacks, water or a short walk. They sit at the top of Tasks: give one a name, an icon, one or more times and its days, and switch it on or off when you like. They pop up and go away by themselves, and stay out of your task list, calendar and morning brief. One you missed is not repeated.

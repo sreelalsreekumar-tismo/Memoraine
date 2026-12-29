@@ -435,7 +435,7 @@ test('Snooze: a reminder pop-up has 10 min / Tomorrow buttons, snoozing saves it
   assert.equal(await a.evalIn(/title=Snooze/, `[...document.querySelectorAll('#snz button')].map(b => b.textContent).join(',')`), '10 min,Tomorrow');
   assert.equal(await a.evalIn(/title=Snooze/, `document.getElementById('snz').hidden`), false);
   const before = Date.now();
-  await a.evalIn(/title=Snooze/, `document.querySelector('#snz button[data-m="10"]').click()`); await a.sleep(600);
+  await a.evalIn(/title=Snooze/, `document.querySelector('#snz button[data-m="10"]').click()`); await a.sleep(1100); // it folds away first
   const s1 = settingsFile().snoozed; assert.equal(s1.length, 1); assert.equal(s1[0].title, 'Snooze me');
   assert.ok(s1[0].at >= before + 9.9 * 60000 && s1[0].at <= Date.now() + 10.1 * 60000, 'ten minutes from now');
   // pretend the ten minutes passed
@@ -654,12 +654,36 @@ test('Nudges: one that is due now pops up, can be snoozed, and a click only puts
   await a.run("INSERT INTO nudges(title,icon,times,repeat) VALUES('Nudge pop','🍎',?,'daily')", [now()]);
   const url = await toastUrl(/title=Nudge pop/); assert.ok(url, 'it popped up'); assert.match(url, /snooze=1/);
   const loaded = async p => { for (let i = 0; i < 30 && !(await a.evalIn(p, `document.querySelectorAll('#snz button').length`)); i++) await a.sleep(150); };
-  await loaded(/title=Nudge.*pop/); await a.evalIn(/title=Nudge.*pop/, `document.querySelector('#snz button[data-m="10"]').click()`); await a.sleep(600);
+  await loaded(/title=Nudge.*pop/); await a.sleep(1000); assert.deepEqual(await a.evalIn(/title=Nudge.*pop/, `[...document.querySelectorAll('.slip button')].filter(b => b.offsetWidth).map(b => b.textContent)`), ['10 min', 'Tomorrow'], 'a nudge has nothing to tick off'); await a.evalIn(/title=Nudge.*pop/, `document.querySelector('#snz button[data-m="10"]').click()`); await a.sleep(1100);
   const s = settingsFile().snoozed.find(x => x.title === 'Nudge pop'); assert.equal(s.kind, 'nudge');
   await a.run("INSERT INTO nudges(title,icon,times,repeat) VALUES('Nudge click','🍎',?,'daily')", [now()]);
-  assert.ok(await toastUrl(/title=Nudge click/)); await loaded(/title=Nudge.*click/); await a.evalIn(/title=Nudge.*click/, `document.querySelector('#p').click()`); await a.sleep(500);
+  assert.ok(await toastUrl(/title=Nudge click/)); await loaded(/title=Nudge.*click/); await a.evalIn(/title=Nudge.*click/, `document.querySelector('#p').click()`); await a.sleep(1100);
   assert.ok(!(await a.targets()).some(t => /title=Nudge.*click/.test(t.url)), 'the pop-up is gone'); assert.ok(await a.ev(`!!document.querySelector('.nudges')`), 'still on Tasks, not the Calendar');
   await a.run('DELETE FROM nudges');
+});
+
+test('Task pop-up: Done ticks the task and queues the next one, Undo takes it back, and only tasks have it', async () => {
+  await reset(); await go('Tasks');
+  const soon = new Date(Date.now() + 4 * 60000), p2 = n => String(n).padStart(2, '0'), due = `${soon.getFullYear()}-${p2(soon.getMonth() + 1)}-${p2(soon.getDate())}T${p2(soon.getHours())}:${p2(soon.getMinutes())}`;
+  if (due.slice(0, 10) !== day()) return; // the last minutes before midnight: the task would be tomorrow's
+  // (an anchor: a copy the series made by itself, which may pop up at once; one you add yourself must not)
+  await a.run("INSERT INTO tasks(title,due,repeat,status,anchor) VALUES('Popdone',?,'daily','doing',?)", [due, day()]); await refresh();
+  await a.run("INSERT INTO tasks(title,due) VALUES('Popquiet',?)", [day()]);
+  const P = /title=Popdone/, rows = () => a.sql("SELECT due,status FROM tasks WHERE title='Popdone' ORDER BY id"), shown = sel => a.evalIn(P, `document.querySelector('.slip:not(.away) ${sel}')?.offsetWidth > 0`);
+  const press = async id => { await a.evalIn(P, `document.getElementById('${id}').click()`); await a.sleep(500); };
+  assert.match(await toastUrl(P), /kind=task/); for (let i = 0; i < 30 && !(await shown('#done')); i++) await a.sleep(100);
+  await press('done'); let r = await rows(); assert.equal(r.length, 2, 'the next day was added'); assert.deepEqual([r[0].status, r[1].status], ['done', 'todo']); assert.equal(r[1].due.slice(11), due.slice(11));
+  assert.match(await a.evalIn(P, `document.getElementById('s').textContent`), /^Done, next on /); assert.equal(await shown('#done'), false); assert.equal(await shown('#undo'), true);
+  assert.ok(await hasText('2 open, 1 completed'), 'the Tasks page shows it at once');
+  await press('undo'); assert.deepEqual((await rows()).map(x => x.status), ['doing'], 'back as it was, without the extra copy'); assert.equal(await shown('#done'), true); assert.equal(await shown('#undo'), false);
+  await press('done'); assert.equal((await rows())[0].status, 'done'); await a.evalIn(P, `document.getElementById('p').click()`); for (let i = 0; i < 40 && (await a.targets()).some(t => P.test(t.url)); i++) await a.sleep(100);
+  assert.ok(!(await a.targets()).some(t => P.test(t.url)), 'a click puts it away'); assert.ok(await a.ev(`!!document.querySelector('.nudges')`), 'and does not open the Calendar');
+  // renamed while its pop-up is on screen: nothing is ticked
+  await a.run("INSERT INTO tasks(title,due,anchor) VALUES('Poprename',?,?)", [due, day()]); const Q = /title=Poprename/; assert.ok(await toastUrl(Q)); await a.sleep(500);
+  await a.run("UPDATE tasks SET title='Other' WHERE title='Poprename'"); await a.evalIn(Q, `document.getElementById('done').click()`); await a.sleep(400);
+  assert.match(await a.evalIn(Q, `document.getElementById('s').textContent`), /changed or deleted/); assert.equal((await a.sql("SELECT status FROM tasks WHERE title='Other'"))[0].status, 'todo');
+  const log = readFileSync(path.join(a.dir, 'reminders.log'), 'utf8'); assert.ok(log.includes('Poprename') && !log.includes('Popquiet'), 'the task that was just added stayed quiet');
+  await a.run('DELETE FROM tasks'); await refresh();
 });
 
 test('Calendar: remove one day of a repeating event, put it back, give it an end date, delete all days', async () => {

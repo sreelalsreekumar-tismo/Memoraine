@@ -8,7 +8,7 @@ const edit = require('./html-edit.cjs');
 const blocks = require('./blocks.cjs');
 const tagsLib = require('./tags.cjs');
 
-const { nextRepeat, normRepeat, occurs, hasDays } = require('./repeat.cjs');
+const { nextRepeat, normRepeat, occurs, hasDays, queueNext } = require('./repeat.cjs');
 const utc = v => Date.parse(v.slice(0, 16) + ':00Z');
 const realDay = d => { const [y, m, dd] = d.split('-').map(Number), t = new Date(Date.UTC(y, m - 1, dd)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === dd; };
 const checkDay = d => { if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !realDay(d)) throw new Error(`Date must be YYYY-MM-DD, got "${d}"`); return d; };
@@ -233,12 +233,7 @@ function create(db) {
       if (!t) throw new Error(`No task with id ${id}`);
       if (t.status === 'done') return { id, already: true };
       run("UPDATE tasks SET status='done' WHERE id=?", [id]);
-      let next = null;
-      if (t.repeat && t.due) {
-        const anchor = t.anchor || t.due.slice(0, 10), due = nextRepeat(t.due, t.repeat, anchor);
-        const dup = one("SELECT id FROM tasks WHERE title=? AND due=? AND repeat=? AND status!='done'", [t.title, due, t.repeat]);
-        next = dup ? dup.id : run('INSERT INTO tasks(title,notes,due,priority,repeat,anchor) VALUES(?,?,?,?,?,?)', [t.title, t.notes ?? '', due, t.priority, t.repeat, anchor]).id;
-      }
+      const next = t.repeat && t.due ? queueNext(db, t).id : null;
       return { id, done: true, next_task_id: next };
     },
 

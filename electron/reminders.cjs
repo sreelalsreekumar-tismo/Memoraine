@@ -5,14 +5,31 @@ const nudges = require('./nudges.cjs');
 
 const WINDOW = 5 * 60000; // still fire if we are up to 5 min late (e.g. after wake from sleep)
 const DAY_TIMES = ['06:00', '07:00', '08:00', '09:00', '10:00', '12:00']; // when a task with only a date reminds you
+const newSeen = () => ({ due: new Map(), quiet: new Map(), at: 0 });
+/**
+ * A task that was just added, or just moved to another date or time, must not pop up at that same moment: you know about it, you are typing it.
+ * Remembers every open task with its date, and returns those that are new since the last look. Nothing counts as new at the first look, or after a pause
+ * (the computer slept): those tasks were not added just now. The copies that a repeating task makes by itself have an `anchor` and are not new either.
+ */
+function justAdded(db, now, seen) {
+  const out = new Set(), first = Math.abs(now.getTime() - seen.at) > 2 * 60000;
+  for (const t of db.prepare("SELECT id,due,anchor FROM tasks WHERE status!='done' AND due IS NOT NULL").all()) {
+    if (seen.due.get(t.id) === t.due) continue;
+    if (!first && !t.anchor) out.add(t.id);
+    seen.due.set(t.id, t.due); seen.quiet.delete(t.id);
+  }
+  seen.at = now.getTime();
+  return out;
+}
 const TASK_LEADS = [0, 5, 10, 15, 30]; // minutes before a task's due time that its pop-up can appear
 
 /**
  * Which pop-ups are due at `now`? `fired` remembers what was already shown today. Pure apart from `fired`, so tests can drive the clock.
  * Events pop up `reminder` minutes before they start. A task with a time pops up `taskLead` minutes before it is due;
  * a task with only a date pops up at 09:00 that day. A nudge pops up at each of its times; one that was missed is not made up for.
+ * `seen` (from newSeen) is what tells a task you just added from one that was there: see justAdded.
  */
-function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
+function check(db, now, fired, taskLead = 10, dayTime = '09:00', seen = null) {
   const today = iso(now), out = [], endOfDay = new Date(`${today}T23:59:59`).getTime(); // all-day things stay due all day, so starting the computer late (after 9:05) still shows them
   for (const k of fired) if (!k.endsWith(today)) fired.delete(k); // forget old days
   for (const e of db.prepare('SELECT * FROM events').all()) {
@@ -30,11 +47,15 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
   }
   const dayAt = DAY_TIMES.includes(dayTime) ? dayTime : '09:00';
   const lead = TASK_LEADS.includes(taskLead) ? taskLead : 10;
+  const added = seen ? justAdded(db, now, seen) : new Set();
   for (const t of db.prepare("SELECT * FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)=?").all(today)) {
     const hasTime = t.due.length > 10;
     const at = new Date(hasTime ? t.due : `${today}T${dayAt}:00`);
     const trigger = at.getTime() - (hasTime ? lead : 0) * 60000;
     const key = `t${t.id}|${today}`;
+    // added after its reminder should have come: one with a time comes at that time instead, one without stays quiet today
+    if (added.has(t.id) && now.getTime() >= trigger) seen.quiet.set(t.id, hasTime && at.getTime() > now.getTime() ? at.getTime() : endOfDay);
+    if (now.getTime() < (seen?.quiet.get(t.id) ?? 0)) continue;
     if (!fired.has(key) && now.getTime() >= trigger && now.getTime() < (hasTime ? at.getTime() + WINDOW : endOfDay)) {
       fired.add(key);
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
@@ -84,9 +105,9 @@ function snoozeAt(choice, now, dayTime = '09:00') {
 
 /** `use(fn)` runs fn with the open database (and returns nothing while there is none). `taskLead` is a function so a change in Settings applies at once. */
 function start(use, notify, taskLead = () => 10, dayTime = () => '09:00') {
-  const fired = new Set();
+  const fired = new Set(), seen = newSeen();
   const tick = () => {
-    try { for (const n of use(db => check(db, new Date(), fired, taskLead(), dayTime())) || []) notify(n); }
+    try { for (const n of use(db => check(db, new Date(), fired, taskLead(), dayTime(), seen)) || []) notify(n); }
     catch (err) { console.error('reminder tick failed', err); }
   };
   tick();
@@ -95,4 +116,4 @@ function start(use, notify, taskLead = () => 10, dayTime = () => '09:00') {
 /** A snoozed task that was finished, or a nudge that was switched off, stays quiet; so does one that was deleted. */
 const STILL = { nudge: 'SELECT 1 FROM nudges WHERE id=? AND active=1', task: "SELECT 1 FROM tasks WHERE id=? AND status!='done'" };
 const stillWanted = (db, x) => !STILL[x.kind] || !x.id || !!db.prepare(STILL[x.kind]).get(x.id);
-module.exports = { stillWanted, start, check, TASK_LEADS, DAY_TIMES, BRIEF_TIMES, buildBrief, briefDue, splitSnoozed, snoozeAt };
+module.exports = { stillWanted, start, check, newSeen, TASK_LEADS, DAY_TIMES, BRIEF_TIMES, buildBrief, briefDue, splitSnoozed, snoozeAt };
