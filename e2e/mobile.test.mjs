@@ -43,6 +43,10 @@ test('Phone: the screens fit a 360px-wide phone (no sideways scrolling) and Sett
   await m.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true }); await m.sleep(300);
   for (const t of ['Home', 'Pages', 'Tasks', 'Calendar', 'Settings']) { await tab(t); assert.equal(await m.ev(over), 0, t + ' runs off the screen'); }
   const settings = (await m.text()).toLowerCase();
+  await tab('Tasks'); await m.ev(`document.querySelector('.nudges .btn').click()`); await m.until(`document.querySelector('.nudgedlg')`, 'the nudge editor');
+  assert.equal(await m.ev(over), 0, 'the nudge editor runs off the screen'); assert.ok(await m.ev(`(() => { const d = document.querySelector('.nudgedlg'); return d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth; })()`), 'the nudge editor is too wide');
+  await m.ev(`(() => { const e = document.querySelector('.nudgedlg input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, 'Water with a rather long name for a small screen'); e.dispatchEvent(new Event('input', { bubbles: true })); })()`); await m.ev(`[...document.querySelectorAll('.nudgedlg .btn')].find(b => b.textContent === 'Fill in').click()`); await m.sleep(150);
+  await m.ev(`[...document.querySelectorAll('.nudgedlg .btn')].find(b => b.textContent === 'Save').click()`); await m.until(`document.querySelector('.nudge')`, 'the nudge'); assert.equal(await m.ev(over), 0, 'a nudge runs off the screen');
   assert.ok(settings.includes('appearance') && settings.includes('backup'));
   for (const gone of ['Claude Code', 'Start with Windows', 'Show your Google Calendar events', 'Ctrl']) assert.ok(!settings.includes(gone.toLowerCase()), gone + ' should not show on the phone');
   await tab('Pages'); await m.ev(`document.querySelector('.tree .item').click()`); await m.until(`document.querySelector('.ProseMirror')`, 'the editor');

@@ -2,6 +2,7 @@
 const { iso } = require('./dates.cjs');
 const tagsLib = require('./tags.cjs');
 const { nextRepeat } = require('./repeat.cjs');
+const nudges = require('./nudges.cjs');
 
 const COVERS = ['sunrise', 'ocean', 'lavender', 'forest', 'dusk', 'slate', 'sand', 'rose'];
 const like = s => `%${String(s).replace(/[%_\\]/g, m => '\\' + m)}%`;
@@ -119,6 +120,21 @@ function create(db, base) {
       if (!one("SELECT id FROM tasks WHERE title=? AND due=? AND repeat=? AND status!='done'", [t.title, due, t.repeat])) run('INSERT INTO tasks(title,notes,due,priority,repeat,anchor) VALUES(?,?,?,?,?,?)', [t.title, t.notes ?? '', due, t.priority, t.repeat, anchor]);
       run('DELETE FROM tasks WHERE id=?', [id]); return { id, skipped: true, next: due };
     },
+
+    // nudges: pop-ups at fixed times with nothing to tick off
+    listNudges() { return all('SELECT id,title,icon,times,repeat,active FROM nudges ORDER BY times, id').map(n => ({ ...n, times: nudges.timesOf(n), active: !!n.active })); },
+    addNudge({ title, times, repeat, icon = '' }) {
+      if (!String(title ?? '').trim()) throw new Error('A nudge needs a name');
+      return { id: run('INSERT INTO nudges(title,icon,times,repeat) VALUES(?,?,?,?)', [String(title).trim(), String(icon).trim(), nudges.cleanTimes(times), nudges.cleanDays(repeat)]).id };
+    },
+    updateNudge(id, f = {}) {
+      const n = one('SELECT * FROM nudges WHERE id=?', [id]); if (!n) throw new Error(`No nudge with id ${id}`);
+      if (f.title !== undefined && !String(f.title).trim()) throw new Error('A nudge needs a name');
+      run('UPDATE nudges SET title=?,icon=?,times=?,repeat=?,active=? WHERE id=?', [f.title !== undefined ? String(f.title).trim() : n.title, f.icon !== undefined ? String(f.icon).trim() : n.icon,
+        f.times !== undefined ? nudges.cleanTimes(f.times) : n.times, f.repeat !== undefined ? nudges.cleanDays(f.repeat) : n.repeat, f.active !== undefined ? (f.active ? 1 : 0) : n.active, id]);
+      return { id, updated: true };
+    },
+    deleteNudge(id) { if (!run('DELETE FROM nudges WHERE id=?', [id]).changes) throw new Error(`No nudge with id ${id}`); return { id, deleted: true }; },
 
     getEvent(id) { const e = one('SELECT id,title,start,end,all_day,repeat,reminder,color,ext FROM events WHERE id=?', [id]); if (!e) throw new Error(`No event with id ${id}`); return { ...e, google: e.ext ? true : undefined, ext: undefined }; },
     searchEvents(query, limit = 50) {

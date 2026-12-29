@@ -69,6 +69,11 @@ function importChanges(base, local, target, device) {
       count.events++;
       if (untouched) update('events', eventCols, row, row.id); else insert('events', eventCols, was ? { ...row, title: label(row.title) } : row);
     }
+    const nudgeCols = colsOf('nudges');
+    for (const { row, was, untouched } of changes('nudges', nudgeCols)) {
+      if (untouched) update('nudges', nudgeCols, row, row.id);
+      else if (!target.prepare('SELECT id FROM nudges WHERE title=? AND times=? AND repeat=?').get(row.title, row.times, row.repeat)) insert('nudges', nudgeCols, was ? { ...row, title: label(row.title) } : row);
+    }
     const templateCols = colsOf('templates');
     for (const { row } of changes('templates', templateCols)) if (!target.prepare('SELECT id FROM templates WHERE name=? AND content=?').get(row.name, row.content)) insert('templates', templateCols, row);
 

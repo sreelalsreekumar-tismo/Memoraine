@@ -35,6 +35,8 @@ function migrate(db) {
   addColumn('pages', "cover TEXT DEFAULT ''");
   addColumn('pages', "tags TEXT DEFAULT ''");
   db.exec("CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT DEFAULT '', content TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
+  // small pop-ups at fixed times, with nothing to tick off (see nudges.cjs)
+  db.exec("CREATE TABLE IF NOT EXISTS nudges(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, icon TEXT DEFAULT '', times TEXT NOT NULL DEFAULT '', repeat TEXT DEFAULT 'daily', active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
   // an earlier version kept a copy-history of pages; that feature is gone, so remove what it left behind
   db.exec('DROP TRIGGER IF EXISTS pages_history; DROP TRIGGER IF EXISTS pages_history_gone; DROP TABLE IF EXISTS page_versions;');
 }

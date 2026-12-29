@@ -100,6 +100,12 @@ tool('list_tasks', 'List tasks. filter: open (default), today, overdue, done or 
 tool('add_task', 'Add a task. due is YYYY-MM-DD (optionally with THH:MM); priority 0-3; repeat daily, weekdays, weekends, weekly, monthly, yearly or chosen days like days:1,3,5 (0 = Sunday ... 6 = Saturday).',
   { title: z.string(), due: z.string().optional(), priority: z.number().int().optional(), repeat: z.string().optional(), notes: z.string().optional() }, a => t.addTask(a));
 tool('complete_task', 'Mark a task done. A repeating task gets its next copy automatically.', { id: z.number().int() }, a => t.completeTask(a.id));
+const nudgeTimes = z.array(z.string()).min(1).describe('Times of day as HH:MM, for example ["11:00","16:30"]'), nudgeDays = z.string().optional().describe('daily, weekdays, weekends or chosen days like days:1,3,5 (0 = Sunday ... 6 = Saturday)');
+tool('list_nudges', 'List the nudges: small pop-ups at fixed times (snacks, water, a break) that need no ticking off and are not in the calendar.', {}, () => t.listNudges());
+tool('add_nudge', 'Add a nudge: a pop-up at one or more times a day, every day unless repeat says otherwise. Use this instead of a repeating task when there is nothing to mark as done.',
+  { title: z.string(), times: nudgeTimes, repeat: nudgeDays, icon: z.string().optional().describe('One emoji') }, a => t.addNudge(a));
+tool('update_nudge', 'Change a nudge, or switch it on or off (active).', { id: z.number().int(), title: z.string().optional(), times: nudgeTimes.optional(), repeat: nudgeDays, icon: z.string().optional(), active: z.boolean().optional() }, a => t.updateNudge(a.id, a));
+tool('delete_nudge', 'Permanently delete a nudge. To pause it, use update_nudge with active=false.', { id: z.number().int() }, a => t.deleteNudge(a.id));
 tool('list_events', 'List calendar events (including repeats and Google events) from one date to another, at most a year.', { from: day, to: day }, a => t.listEvents(a.from, a.to));
 tool('add_event', 'Add a calendar event. start is YYYY-MM-DD or YYYY-MM-DDTHH:MM; reminder minutes before (-1 for none).',
   { title: z.string(), start: z.string(), end: z.string().optional(), all_day: z.boolean().optional(), repeat: z.string().optional(), reminder: z.number().int().optional() }, a => t.addEvent(a));

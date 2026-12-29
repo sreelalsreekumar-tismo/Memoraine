@@ -243,7 +243,7 @@ function layoutToasts() {
     width: TOAST_W, height: TOAST_H }));
 }
 const toastData = new WeakMap(); // what each pop-up window shows, so Snooze can show the same thing later
-function showToast({ title, sub, color, icon, snooze }) {
+function showToast({ title, sub, color, icon, snooze, kind }) {
   if (!toasts.length) toastArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; // on the monitor you are working on
   const t = new BrowserWindow({
     width: TOAST_W, height: TOAST_H, frame: false, transparent: true, resizable: false, movable: false,
@@ -252,7 +252,7 @@ function showToast({ title, sub, color, icon, snooze }) {
   });
   t.setAlwaysOnTop(true, 'screen-saver');
   toasts.push(t); layoutToasts();
-  toastData.set(t.webContents, { title, sub, color, icon });
+  toastData.set(t.webContents, { title, sub, color, icon, kind });
   t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), snooze: snooze ? '1' : '0', theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
   t.once('ready-to-show', () => t.showInactive());
   const close = () => { if (!t.isDestroyed()) t.destroy(); };
@@ -301,7 +301,10 @@ function housekeeping() {
     }
   } catch (err) { console.error('housekeeping failed', err); }
 }
-ipcMain.on('toast:click', () => { showMain('calendar'); toasts.slice().forEach(t => !t.isDestroyed() && t.destroy()); });
+ipcMain.on('toast:click', e => {
+  if (toastData.get(e.sender)?.kind === 'nudge') { BrowserWindow.fromWebContents(e.sender)?.destroy(); return; } // a nudge has nothing to open: a click only puts it away
+  showMain('calendar'); toasts.slice().forEach(t => !t.isDestroyed() && t.destroy());
+});
 
 // ---- quick capture: global hotkey opens a small box over any app ----
 const escHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

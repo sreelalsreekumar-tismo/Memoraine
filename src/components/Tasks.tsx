@@ -4,6 +4,7 @@ import { Icon } from './Icons';
 import { DatePicker, Select, timeOptions } from './Pickers';
 import { parseQuickTask } from '../nlp';
 import RepeatPicker, { repeatLabel } from './RepeatPicker';
+import Nudges from './Nudges';
 
 const timeLabel = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 const PRI = ['None', 'Low', 'Medium', 'High'];
@@ -88,6 +89,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
     <div className="doc">
       <h1>Tasks</h1>
       <p className="muted" style={{ margin: 0 }}>{open} open · {tasks.length - open} completed</p>
+      {!q && <Nudges />}
       <div className="addbar">
         <input className="grow" placeholder="Add a task and press Enter…" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} />
         <DatePicker value={due} onChange={d => { setDue(d); if (!d) setTime(''); }} placeholder="Due date" />
