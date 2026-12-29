@@ -93,7 +93,7 @@ function ExternalEvent({ ev, onClose }: { ev: Partial<Ev>; onClose: () => void }
   const start = ev.start ?? '';
   return (<>
     <h3>{ev.title}</h3>
-    <p className="muted" style={{ margin: 0 }}>{ev.all_day ? start.slice(0, 10) + ' · all day' : start.replace('T', ' · ') + (ev.end ? ' – ' + ev.end.slice(11, 16) : '')}</p>
+    <p className="muted" style={{ margin: 0 }}>{ev.all_day ? start.slice(0, 10) + ', all day' : start.replace('T', ', ') + (ev.end ? ' – ' + ev.end.slice(11, 16) : '')}</p>
     <p className="muted small" style={{ margin: 0 }}>From your Google Calendar. It is read-only here; change it in Google Calendar.</p>
     <div className="addrow"><span className="spacer" /><button className="btn primary" autoFocus onClick={onClose}>Close</button></div>
   </>);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { db, Task, iso, toggleTask, onData, queueNext } from '../api';
+import { db, Task, iso, toggleTask, onData, queueNext, shortDay } from '../api';
 import { Icon } from './Icons';
 import { DatePicker, Select, timeOptions } from './Pickers';
 import { parseQuickTask } from '../nlp';
@@ -81,7 +81,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
         {t.repeat && <span className="tag"><Icon name="repeat" size={12} />{repeatLabel(t.repeat)}</span>}
         {late && t.repeat && <button className="skip-btn" title="Skip this missed one. The next one stays on your list." onClick={async e => { e.stopPropagation(); await queueNext(t); await db.run('DELETE FROM tasks WHERE id=?', [t.id]); }}>Skip</button>}
         {t.priority > 0 && <span className={'tag p' + t.priority}>{PRI[t.priority]}</span>}
-        {d && <span className={'tag' + (late ? ' late' : d === today ? ' today' : '')}>{d === today ? 'Today' : d}{t.due!.length > 10 && ` · ${t.due!.slice(11, 16)}`}</span>}
+        {d && <span className={'tag' + (late ? ' late' : d === today ? ' today' : '')}>{d === today ? 'Today' : shortDay(d, today)}{t.due!.length > 10 && ` ${t.due!.slice(11, 16)}`}</span>}
         <button className="x" title="Delete" onClick={async e => { e.stopPropagation(); await db.run('DELETE FROM tasks WHERE id=?', [t.id]); }}><Icon name="x" size={15} /></button>
       </div>);
   };
@@ -89,7 +89,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
   return (
     <div className="doc">
       <h1>Tasks</h1>
-      <p className="muted" style={{ margin: 0 }}>{open} open · {tasks.length - open} completed</p>
+      <p className="muted" style={{ margin: 0 }}>{open} open, {tasks.length - open} completed</p>
       <Nudges />
       <div className="addbar">
         <input className="grow" placeholder="Add a task and press Enter…" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} />
@@ -99,7 +99,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
         <RepeatPicker value={rep} onChange={setRep} className="w150" />
         <button className="btn primary" onClick={add}><Icon name="plus" size={15} />Add</button>
       </div>
-      {heard.length > 0 && title.trim() && <div className="heard muted small" aria-live="polite">Understood: {heard.map(h => <span key={h} className="chip">{h}</span>)}<span> · the boxes above override this</span></div>}
+      {heard.length > 0 && title.trim() && <div className="heard muted small" aria-live="polite">Understood: {heard.map(h => <span key={h} className="chip">{h}</span>)}<span>The boxes above override this.</span></div>}
       <div className="tabrow">
       <div className="seg">
         {TABS.map(([f, label]) => <button key={f} className={!q && filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{label}</button>)}
@@ -115,7 +115,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
       </div>
       </div>
       {q && <p className="muted" style={{ margin: '0 0 8px' }}>{shown.length} {shown.length === 1 ? 'result' : 'results'} for “{query.trim()}”</p>}
-      {mode === 'list' ? <>{shown.map(card)}{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'Nothing here. Enjoy the calm ✨'}</div>}</> :
+      {mode === 'list' ? <>{shown.map(card)}{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'No tasks here. Write one on the line above.'}</div>}</> :
         <><div className="board">{COLS.map(([k, label]) => (
           <div key={k} className={'col' + (over === k ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(k); }} onDragLeave={() => setOver('')}
             onDrop={async e => {
@@ -125,7 +125,7 @@ export default function Tasks({ initialQuery = '' }: { initialQuery?: string }) 
             }}>
             <h4>{label} <span>{shown.filter(t => t.status === k).length}</span></h4>
             {shown.filter(t => t.status === k).map(t => <div key={t.id} draggable onDragStart={e => e.dataTransfer.setData('id', String(t.id))}>{card(t)}</div>)}
-          </div>))}</div>{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'Nothing here. Enjoy the calm ✨'}</div>}</>}
+          </div>))}</div>{shown.length === 0 && <div className="empty">{q ? `No tasks match “${query.trim()}”.` : 'No tasks here. Write one on the line above.'}</div>}</>}
       {editing && <TaskEditor task={editing} close={() => setEditing(null)} />}
     </div>
   );

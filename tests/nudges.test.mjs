@@ -16,7 +16,7 @@ test('a nudge pops up at each of its times, once each, and says what it is', () 
   const db = fresh(), fired = new Set(); add(db, 'Snacks', '11:00,16:30');
   assert.deepEqual(check(db, at('10:59'), fired), []);
   const r = check(db, at('11:00'), fired); assert.equal(r.length, 1);
-  assert.deepEqual([r[0].title, r[0].icon, r[0].sub, r[0].kind], ['Snacks', '🍎', 'Reminder · 11:00', 'nudge']);
+  assert.deepEqual([r[0].title, r[0].icon, r[0].sub, r[0].kind], ['Snacks', '🍎', 'Reminder at 11:00', 'nudge']);
   assert.deepEqual(check(db, at('11:01'), fired), []); assert.deepEqual(titles(check(db, at('16:30'), fired)), ['Snacks']); assert.deepEqual(check(db, at('16:31'), fired), []);
   assert.deepEqual(titles(check(db, at('11:00', '2026-12-10'), fired)), ['Snacks'], 'and again the next day');
 });

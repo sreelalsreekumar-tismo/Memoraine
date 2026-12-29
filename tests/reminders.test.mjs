@@ -15,7 +15,7 @@ test('a task with a time pops up 10 minutes before by default, like a calendar e
   const db = fresh(), fired = new Set(); task(db, 'Call the bank', `${today}T14:30`);
   assert.deepEqual(check(db, at('14:19'), fired), []);              // too early
   const n = check(db, at('14:20'), fired);
-  assert.equal(n.length, 1); assert.equal(n[0].title, 'Call the bank'); assert.equal(n[0].sub, 'Due in 10 min · 14:30');
+  assert.equal(n.length, 1); assert.equal(n[0].title, 'Call the bank'); assert.equal(n[0].sub, 'Due in 10 min, at 14:30');
 });
 
 test('the early-warning setting is honoured: at the time, or 5, 15, 30 minutes before', () => {
@@ -29,7 +29,7 @@ test('the early-warning setting is honoured: at the time, or 5, 15, 30 minutes b
 
 test('it says "Due now" at the time, and only pops up once', () => {
   const db = fresh(), fired = new Set(); task(db, 'Standup notes', `${today}T09:00`);
-  assert.equal(check(db, at('09:00'), fired, 0)[0].sub, 'Due now · 09:00');
+  assert.equal(check(db, at('09:00'), fired, 0)[0].sub, 'Due now, 09:00');
   assert.deepEqual(check(db, at('09:00'), fired, 0), []); assert.deepEqual(check(db, at('09:02'), fired, 0), []);
 });
 
@@ -80,7 +80,7 @@ test('events are unchanged: they still pop up at their own reminder time, and re
   assert.deepEqual(check(db, at('13:45'), new Set()).map(n => n.title), ['Lecture']);
 });
 
-test('the pop-up pill follows the app theme', async () => {
+test('the pop-up follows the app theme', async () => {
   const fs = await import('node:fs');
   const html = fs.readFileSync(new URL('../electron/toast.html', import.meta.url), 'utf8');
   assert.match(html, /data-theme=dark/);
@@ -101,4 +101,15 @@ test('the time a date-only task reminds you can be changed; an unknown value fal
 test('a task with a time ignores the date-only reminder time', () => {
   const db = fresh(); task(db, 'Call', `${today}T15:00`);
   assert.equal(check(db, at('14:50'), new Set(), 10, '06:00').length, 1);
+});
+
+test('the pop-up opens from its middle and folds back to it, also after a click or a snooze', async () => {
+  const fs = await import('node:fs'), html = fs.readFileSync(new URL('../electron/toast.html', import.meta.url), 'utf8');
+  assert.match(html, /@keyframes open\{0%\{width:2px/); assert.match(html, /@keyframes fold\{.*100%\{width:2px/);
+  assert.match(html, /leave\(\(\)=>window\.toast\.click\(\)\)/); assert.match(html, /leave\(\(\)=>window\.toast\.snooze\(/);
+  assert.match(html, /prefers-reduced-motion/);
+  // the time moves from the text to the leaf, for every wording that reminders.cjs uses; the morning brief keeps its sentence
+  const re = new RegExp(html.match(/const m=\/(.+)\/\.exec/)[1]);
+  for (const [sub, text] of [['Starts in 5 min, at 10:00', 'Starts in 5 min'], ['Starting now, 10:00', 'Starting now'], ['Due in 10 min, at 10:00', 'Due in 10 min'], ['Due now, 10:00', 'Due now'], ['Reminder at 10:00', 'Reminder']]) assert.deepEqual(re.exec(sub)?.slice(1), [text, '10:00'], sub);
+  assert.equal(re.exec('2 events, first at 09:30'), null); assert.equal(re.exec('Task due today'), null);
 });

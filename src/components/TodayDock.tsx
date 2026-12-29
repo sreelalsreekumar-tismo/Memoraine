@@ -29,8 +29,8 @@ export default function TodayDock({ width, openToday }: { width?: number; openTo
         <div className="sub">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
         {upcoming ? (
           <div className="next"><small>Next up</small><b>{upcoming.title}</b>
-            <span>{mins(upcoming) === 0 ? 'Starting now' : mins(upcoming) < 60 ? `in ${mins(upcoming)} min` : `in ${Math.floor(mins(upcoming) / 60)} h ${mins(upcoming) % 60} min`} · {hhmm(upcoming)}</span></div>
-        ) : <div className="next"><small>Next up</small><b>Nothing scheduled</b><span>Enjoy the open time</span></div>}
+            <span>{mins(upcoming) === 0 ? 'Starting now' : mins(upcoming) < 60 ? `in ${mins(upcoming)} min` : `in ${Math.floor(mins(upcoming) / 60)} h ${mins(upcoming) % 60} min`}, {hhmm(upcoming)}</span></div>
+        ) : <div className="next"><small>Next up</small><b>Nothing more today</b></div>}
         <h4>Schedule</h4>
         <div className="tl">
           {events.length === 0 && <div className="none">No events today.</div>}
@@ -42,7 +42,7 @@ export default function TodayDock({ width, openToday }: { width?: number; openTo
         <h4>Daily note</h4>
         <button className="dnote" onClick={openToday}>{note ? <span className="dn-text">{note.slice(0, 90)}</span> : <span className="muted">Write today's note…</span>}</button>
         <h4>Tasks</h4>
-        {tasks.length === 0 && <div className="none">All clear.</div>}
+        {tasks.length === 0 && <div className="none">No tasks due today.</div>}
         {tasks.map(t => (
           <div key={t.id} className="dt">
             <input type="checkbox" className="chk" onChange={async () => { await toggleTask(t); load(); }} />

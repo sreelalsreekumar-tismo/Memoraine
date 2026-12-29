@@ -7,7 +7,7 @@ import { useEscape } from './useEscape';
 
 const ICONS = ['🔔', '🍎', '🍽️', '💧', '☕', '💊', '🚶', '🧘', '👀', '🌙'];
 const timesOf = (n: { times: string }) => n.times.split(',').filter(Boolean);
-const summary = (n: Nudge) => { const t = timesOf(n); return (t.length > 4 ? t.slice(0, 3).join(', ') + ` +${t.length - 3} more` : t.join(', ')) + ' · ' + (n.repeat === 'daily' ? 'every day' : repeatLabel(n.repeat)); };
+const summary = (n: Nudge) => { const t = timesOf(n), days = n.repeat === 'daily' ? 'every day' : repeatLabel(n.repeat); return days[0].toUpperCase() + days.slice(1) + ' at ' + (t.length > 4 ? t.slice(0, 3).join(', ') + ` and ${t.length - 3} more` : t.join(', ')); };
 
 /** Pop-ups at fixed times (snacks, water) that need no ticking off: a section above the tasks that folds away. */
 export default function Nudges() {

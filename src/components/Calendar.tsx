@@ -89,7 +89,7 @@ function DayTasks({ tasks }: { tasks: Task[] }) {
   const sorted = [...tasks].sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.due ?? '').localeCompare(b.due ?? ''));
   return (
     <div className="dm-tasks">
-      <div className="dm-head">{tasks.length ? `Tasks · ${done} of ${tasks.length} done` : 'Tasks'}</div>
+      <div className="dm-head">{tasks.length ? `Tasks, ${done} of ${tasks.length} done` : 'Tasks'}</div>
       {!tasks.length && <div className="dm-empty">No tasks due this day.</div>}
       {sorted.map(t => (
         <label key={t.id} className={'dm-task' + (t.status === 'done' ? ' done' : '')}>

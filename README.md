@@ -29,7 +29,7 @@ Most note apps want you to sign in, sync to a server and learn a lot of menus. M
 
 - **Private by design.** Everything is stored in one file on your computer. Nothing is uploaded.
 - **Works offline.** No internet needed, ever. (Google Calendar sync is optional and read-only.)
-- **Calm to look at.** A warm paper theme (Light) and a soft dark theme (Night), or Auto to follow your computer's setting, with large readable type.
+- **Calm to look at.** It looks like a paper planner: ink on plain paper (Light) or a deep blue night version (Night), or Auto to follow your computer's setting, with large readable type.
 - **Always at hand.** Lives in the tray, and a global shortcut jots a note down from any program.
 
 ## What you can do

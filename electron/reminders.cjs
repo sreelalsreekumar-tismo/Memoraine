@@ -25,7 +25,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
       fired.add(key);
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
       out.push({ title: e.title, color: e.ext || e.color === '#2383e2' ? '#2f7f73' : e.color, icon: '📅', // the standard colour, as in the calendar
-        sub: e.all_day ? 'Today · all day' : mins > 0 ? `Starts in ${mins} min · ${time}` : `Starting now · ${time}` });
+        sub: e.all_day ? 'Today, all day' : mins > 0 ? `Starts in ${mins} min, at ${time}` : `Starting now, ${time}` });
     }
   }
   const dayAt = DAY_TIMES.includes(dayTime) ? dayTime : '09:00';
@@ -39,7 +39,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
       fired.add(key);
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
       out.push({ title: t.title, color: '#2f7f73', icon: '✅',
-        sub: !hasTime ? 'Task due today' : mins > 0 ? `Due in ${mins} min · ${t.due.slice(11, 16)}` : `Due now · ${t.due.slice(11, 16)}`, kind: 'task', id: t.id });
+        sub: !hasTime ? 'Task due today' : mins > 0 ? `Due in ${mins} min, at ${t.due.slice(11, 16)}` : `Due now, ${t.due.slice(11, 16)}`, kind: 'task', id: t.id });
     }
   }
   for (const n of db.prepare('SELECT * FROM nudges WHERE active=1').all()) {
@@ -47,7 +47,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
     for (const time of nudges.timesOf(n)) {
       const late = now.getTime() - new Date(`${today}T${time}:00`).getTime(), key = `n${n.id}|${time}|${today}`;
       if (fired.has(key) || late < 0 || late >= WINDOW) continue;
-      fired.add(key); out.push({ title: n.title, color: '#d9730d', icon: n.icon || '🔔', sub: `Reminder · ${time}`, kind: 'nudge', id: n.id });
+      fired.add(key); out.push({ title: n.title, color: '#d9730d', icon: n.icon || '🔔', sub: `Reminder at ${time}`, kind: 'nudge', id: n.id });
     }
   }
   return out;
@@ -68,8 +68,8 @@ function buildBrief(db, now) {
   if (due) parts.push(`${due} ${due === 1 ? 'task' : 'tasks'} due`);
   if (late) parts.push(`${late} overdue`);
   const first = events.find(e => !e.all_day && (e.repeat || e.start.slice(0, 10) === today) && e.start.slice(11, 16) > hhmm(now));
-  let sub = parts.length ? parts.join(' · ') : 'Nothing scheduled today. Enjoy the open time';
-  if (first) sub += ` · first at ${first.start.slice(11, 16)}`;
+  let sub = parts.length ? parts.join(', ') : 'Nothing scheduled today. Enjoy the open time';
+  if (first) sub += `, first at ${first.start.slice(11, 16)}`;
   return { title: greet, sub, color: '#2f7f73', icon: '☀️', counts: { events: events.length, due, late } };
 }
 /** Should the morning brief show now? Once a day, from the chosen time on. */

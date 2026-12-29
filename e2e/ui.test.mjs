@@ -320,7 +320,7 @@ test('Calendar day panel: clicking a day lists its tasks, open first, finished s
   await a.run("INSERT INTO tasks(title,due,status) VALUES('Open task',?,'todo'),('Timed task',?,'todo'),('Finished task',?,'done'),('Other day',?,'todo')", [k, k + 'T15:30', k, day(1)]);
   await refresh(); await go('Calendar'); await openDay(k);
   const p = await panel();
-  assert.ok(p.includes('Tasks · 1 of 3 done'), p); assert.ok(p.includes('Open task') && p.includes('Timed task') && p.includes('15:30') && p.includes('Finished task'));
+  assert.ok(p.includes('Tasks, 1 of 3 done'), p); assert.ok(p.includes('Open task') && p.includes('Timed task') && p.includes('15:30') && p.includes('Finished task'));
   assert.ok(!p.includes('Other day'));
   assert.ok(p.indexOf('Finished task') > p.indexOf('Open task'), 'open tasks come first');
   assert.equal(await a.ev(`getComputedStyle([...document.querySelectorAll('.dm-task')].find(l => l.textContent.includes('Finished task')).querySelector('span')).textDecorationLine`), 'line-through');
@@ -333,10 +333,10 @@ test('Calendar day panel: ticking a task there finishes it, ticking again reopen
   const box = () => a.ev(`[...document.querySelectorAll('.dm-task')].find(l => l.textContent.includes('Water plants')).querySelector('input')`);
   await a.ev(`[...document.querySelectorAll('.dm-task')].find(l => l.textContent.includes('Water plants')).querySelector('input').click()`); await a.sleep(500);
   assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'done');
-  assert.ok((await panel()).includes('Tasks · 1 of 1 done')); // still open, count updated
+  assert.ok((await panel()).includes('Tasks, 1 of 1 done')); // still open, count updated
   assert.equal(await a.ev(`document.querySelectorAll('.cell .chip.task').length`), 0); // a finished task leaves the grid
   await a.ev(`[...document.querySelectorAll('.dm-task')].find(l => l.textContent.includes('Water plants')).querySelector('input').click()`); await a.sleep(500);
-  assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'todo'); assert.ok((await panel()).includes('Tasks · 0 of 1 done'));
+  assert.equal((await a.sql('SELECT status FROM tasks'))[0].status, 'todo'); assert.ok((await panel()).includes('Tasks, 0 of 1 done'));
   assert.equal(await a.ev(`document.querySelectorAll('.cell .chip.task').length`), 1);
 });
 
