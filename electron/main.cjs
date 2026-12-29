@@ -250,7 +250,7 @@ function layoutToasts() {
     width: TOAST_W, height: TOAST_H }));
 }
 const toastData = new WeakMap(); // what each pop-up window shows, so Snooze can show the same thing later
-function showToast({ title, sub, color, icon, snooze, kind, id }) {
+function showToast({ title, sub, color, icon, snooze, kind, id, made }) {
   if (!toasts.length) toastArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; // on the monitor you are working on
   const t = new BrowserWindow({
     width: TOAST_W, height: TOAST_H, frame: false, transparent: true, resizable: false, movable: false,
@@ -259,12 +259,12 @@ function showToast({ title, sub, color, icon, snooze, kind, id }) {
   });
   t.setAlwaysOnTop(true, 'screen-saver');
   toasts.push(t); layoutToasts();
-  toastData.set(t.webContents, { title, sub, color, icon, kind, id });
+  toastData.set(t.webContents, { title, sub, color, icon, kind, id, made });
   t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), snooze: snooze ? '1' : '0', kind: kind || '', theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
-  t.once('ready-to-show', () => t.showInactive());
   const close = () => { if (!t.isDestroyed()) t.destroy(); };
   t.on('closed', () => { const i = toasts.indexOf(t); if (i >= 0) toasts.splice(i, 1); layoutToasts(); });
   let timer; const stay = () => { clearTimeout(timer); timer = setTimeout(close, TOAST_MS + 600); }; stay();
+  t.once('ready-to-show', () => { stay(); t.showInactive(); }); // counted from when it is on screen, so a page that loads slowly still closes by itself first
   toastData.get(t.webContents).stay = stay;
 }
 /** Small settings the main process itself needs (the renderer keeps its look-and-feel prefs in localStorage). */
@@ -291,17 +291,16 @@ function logReminder(t, muted) {
 `);
   } catch { /* logging must never break a reminder */ }
 }
-ipcMain.on('toast:snooze', (e, choice) => { // "10 min" or "Tomorrow" on a reminder: show it again later (kept in settings.json, so it survives a restart)
+ipcMain.on('toast:snooze', (e, choice) => { // "10 min" or "Tomorrow" on a reminder: show it again later (kept in settings.json, so it survives a restart). Saved at once; the pop-up then folds away and closes itself
   const t = toastData.get(e.sender); if (!t) return;
-  const s = loadSettings(); saveSettings({ snoozed: [...(s.snoozed || []), { title: t.title, sub: t.sub, color: t.color, icon: t.icon, kind: t.kind, id: t.id, at: reminders.snoozeAt(choice, new Date(), s.taskDayTime) }].slice(-50) });
-  const w = BrowserWindow.fromWebContents(e.sender); if (w && !w.isDestroyed()) w.destroy();
+  t.stay(); const s = loadSettings(); saveSettings({ snoozed: [...(s.snoozed || []), { title: t.title, sub: t.sub, color: t.color, icon: t.icon, kind: t.kind, id: t.id, made: t.made, at: reminders.snoozeAt(choice, new Date(), s.taskDayTime) }].slice(-50) });
 });
 /** Every few seconds: pop-ups whose snooze ended, and the morning brief. */
 function housekeeping() {
   try {
     if (store.where && store.quiet() && store.use(db => repeat.rollForward(db))) sendToWin('data-changed'); // an unfinished repeating task never stops the series
     const s = loadSettings(), { due, rest } = reminders.splitSnoozed(s.snoozed || [], Date.now());
-    if (due.length) { const wanted = store.where ? store.use(db => due.filter(x => reminders.stillWanted(db, x))) : due; saveSettings({ snoozed: rest }); if (s.popups) wanted.forEach(x => showToast({ ...x, snooze: true })); }
+    if (due.length) { const wanted = store.where ? store.use(db => due.map(x => reminders.again(db, x)).filter(Boolean)) : due; saveSettings({ snoozed: rest }); if (s.popups) wanted.forEach(x => showToast({ ...x, snooze: true })); }
     if (store.where && reminders.briefDue(s, new Date())) {
       const brief = store.use(db => reminders.buildBrief(db, new Date()));
       saveSettings({ lastBrief: iso(new Date()) });
@@ -310,11 +309,13 @@ function housekeeping() {
   } catch (err) { console.error('housekeeping failed', err); }
 }
 ipcMain.on('toast:close', e => { BrowserWindow.fromWebContents(e.sender)?.destroy(); });
-/** "Done" on a task's pop-up. Saved at once; the pop-up stays a few seconds so a wrong click can be undone. */
+/** "Done" on a task's pop-up. Saved at once; the pop-up stays a few seconds so a wrong click can be undone.
+ *  Pop-ups also come while the app sits in the tray, when another device may be working with the shared data: then nothing is written, or one side's changes could be lost. */
 ipcMain.handle('toast:done', async e => {
   const t = toastData.get(e.sender); if (t?.kind !== 'task') return { ok: false, why: 'gone' };
   t.stay();
   try {
+    await ready; const device = store.usedBy(); if (device) return { ok: false, why: 'inuse', device };
     const f = await useData(db => repeat.finishTask(db, t.id, t.title));
     if (!f) return { ok: false, why: 'gone' };
     t.finished = f; if (f.was) { store.edited(); sendToWin('data-changed'); }
@@ -323,10 +324,10 @@ ipcMain.handle('toast:done', async e => {
   } catch (err) { console.error('could not finish the task', err); return { ok: false, why: 'save' }; }
 });
 ipcMain.handle('toast:undo', async e => {
-  const t = toastData.get(e.sender); if (!t?.finished) return false;
+  const t = toastData.get(e.sender); if (!t?.finished) return { ok: false };
   t.stay();
-  try { await useData(db => repeat.unfinishTask(db, t.finished)); t.finished = null; store.edited(); sendToWin('data-changed'); return true; }
-  catch (err) { console.error('could not undo', err); return false; }
+  try { const device = store.usedBy(); if (device) return { ok: false, why: 'inuse', device }; await useData(db => repeat.unfinishTask(db, t.finished)); t.finished = null; store.edited(); sendToWin('data-changed'); return { ok: true }; }
+  catch (err) { console.error('could not undo', err); return { ok: false }; }
 });
 ipcMain.on('toast:click', e => {
   if (toastData.get(e.sender)?.kind === 'nudge') { BrowserWindow.fromWebContents(e.sender)?.destroy(); return; } // a nudge has nothing to open: a click only puts it away
@@ -406,7 +407,7 @@ else {
     createWindow(); createTray();
     initDb().catch(e => { console.error('opening the data failed', e); dialog.showErrorBox('Memoraine', 'Your notes could not be opened.\n\n' + e.message); }); // may take a while when the data folder is not there yet: everything else starts without it
     if (!globalShortcut.register(CAPTURE_KEY, openCapture)) console.warn('Quick capture hotkey is taken by another app');
-    reminders.start(fn => (store.where ? store.use(fn) : null), t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast({ ...t, snooze: true }); }, () => loadSettings().taskLead, () => loadSettings().taskDayTime);
+    reminders.start(fn => (store.where ? store.use(fn) : null), t => { const on = loadSettings().popups; logReminder(t, !on); if (on) showToast({ ...t, snooze: true }); }, () => loadSettings().taskLead, () => loadSettings().taskDayTime, () => store.outside());
     setInterval(housekeeping, 15000); setTimeout(housekeeping, 3000);
     setInterval(watchData, 5000);
     ready.then(() => {

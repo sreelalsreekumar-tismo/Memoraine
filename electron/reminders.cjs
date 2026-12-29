@@ -5,20 +5,26 @@ const nudges = require('./nudges.cjs');
 
 const WINDOW = 5 * 60000; // still fire if we are up to 5 min late (e.g. after wake from sleep)
 const DAY_TIMES = ['06:00', '07:00', '08:00', '09:00', '10:00', '12:00']; // when a task with only a date reminds you
-const newSeen = () => ({ due: new Map(), quiet: new Map(), at: 0 });
+const newSeen = () => ({ due: new Map(), quiet: new Map(), at: 0, outside: 0 });
+const JUST_NOW = 2 * 60000;
+/** One task, also when another data folder is opened in which a different task has the same number. */
+const keyOf = t => `${t.id}|${t.created_at}`;
 /**
  * A task that was just added, or just moved to another date or time, must not pop up at that same moment: you know about it, you are typing it.
- * Remembers every open task with its date, and returns those that are new since the last look. Nothing counts as new at the first look, or after a pause
- * (the computer slept): those tasks were not added just now. The copies that a repeating task makes by itself have an `anchor` and are not new either.
+ * Added: not seen before and made in the last two minutes. (A task that arrives from another device, or with another data folder, was made earlier;
+ * the copies that a repeating task makes by itself have an `anchor`.) Moved: seen before, with another date. Nothing counts as moved after a pause
+ * (the computer slept) or when another device changed the data: that did not happen here, at this moment.
  */
-function justAdded(db, now, seen) {
-  const out = new Set(), first = Math.abs(now.getTime() - seen.at) > 2 * 60000;
-  for (const t of db.prepare("SELECT id,due,anchor FROM tasks WHERE status!='done' AND due IS NOT NULL").all()) {
-    if (seen.due.get(t.id) === t.due) continue;
-    if (!first && !t.anchor) out.add(t.id);
-    seen.due.set(t.id, t.due); seen.quiet.delete(t.id);
+function justAdded(db, now, seen, outside = 0) {
+  const out = new Set(), here = Math.abs(now.getTime() - seen.at) <= JUST_NOW && outside === seen.outside;
+  for (const t of db.prepare('SELECT id,due,anchor,created_at,status FROM tasks').all()) {
+    const k = keyOf(t), due = t.status === 'done' ? '' : t.due || '', known = seen.due.has(k);
+    if (known && seen.due.get(k) === due) continue;
+    const made = Date.parse(String(t.created_at).replace(' ', 'T') + 'Z');
+    if (due && (known ? here : !t.anchor && Math.abs(now.getTime() - made) <= JUST_NOW)) out.add(t.id);
+    seen.due.set(k, due); seen.quiet.delete(k);
   }
-  seen.at = now.getTime();
+  seen.at = now.getTime(); seen.outside = outside;
   return out;
 }
 const TASK_LEADS = [0, 5, 10, 15, 30]; // minutes before a task's due time that its pop-up can appear
@@ -27,9 +33,9 @@ const TASK_LEADS = [0, 5, 10, 15, 30]; // minutes before a task's due time that 
  * Which pop-ups are due at `now`? `fired` remembers what was already shown today. Pure apart from `fired`, so tests can drive the clock.
  * Events pop up `reminder` minutes before they start. A task with a time pops up `taskLead` minutes before it is due;
  * a task with only a date pops up at 09:00 that day. A nudge pops up at each of its times; one that was missed is not made up for.
- * `seen` (from newSeen) is what tells a task you just added from one that was there: see justAdded.
+ * `seen` (from newSeen) is what tells a task you just added from one that was there: see justAdded. `outside` is a number that changes when another device changed the data.
  */
-function check(db, now, fired, taskLead = 10, dayTime = '09:00', seen = null) {
+function check(db, now, fired, taskLead = 10, dayTime = '09:00', seen = null, outside = 0) {
   const today = iso(now), out = [], endOfDay = new Date(`${today}T23:59:59`).getTime(); // all-day things stay due all day, so starting the computer late (after 9:05) still shows them
   for (const k of fired) if (!k.endsWith(today)) fired.delete(k); // forget old days
   for (const e of db.prepare('SELECT * FROM events').all()) {
@@ -47,20 +53,20 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00', seen = null) {
   }
   const dayAt = DAY_TIMES.includes(dayTime) ? dayTime : '09:00';
   const lead = TASK_LEADS.includes(taskLead) ? taskLead : 10;
-  const added = seen ? justAdded(db, now, seen) : new Set();
+  const added = seen ? justAdded(db, now, seen, outside) : new Set();
   for (const t of db.prepare("SELECT * FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)=?").all(today)) {
     const hasTime = t.due.length > 10;
     const at = new Date(hasTime ? t.due : `${today}T${dayAt}:00`);
     const trigger = at.getTime() - (hasTime ? lead : 0) * 60000;
     const key = `t${t.id}|${today}`;
     // added after its reminder should have come: one with a time comes at that time instead, one without stays quiet today
-    if (added.has(t.id) && now.getTime() >= trigger) seen.quiet.set(t.id, hasTime && at.getTime() > now.getTime() ? at.getTime() : endOfDay);
-    if (now.getTime() < (seen?.quiet.get(t.id) ?? 0)) continue;
+    if (added.has(t.id) && now.getTime() >= trigger) seen.quiet.set(keyOf(t), hasTime && at.getTime() > now.getTime() ? at.getTime() : endOfDay);
+    if (now.getTime() < (seen?.quiet.get(keyOf(t)) ?? 0)) continue;
     if (!fired.has(key) && now.getTime() >= trigger && now.getTime() < (hasTime ? at.getTime() + WINDOW : endOfDay)) {
       fired.add(key);
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
       out.push({ title: t.title, color: '#2f7f73', icon: '✅',
-        sub: !hasTime ? 'Task due today' : mins > 0 ? `Due in ${mins} min, at ${t.due.slice(11, 16)}` : `Due now, ${t.due.slice(11, 16)}`, kind: 'task', id: t.id });
+        sub: !hasTime ? 'Task due today' : mins > 0 ? `Due in ${mins} min, at ${t.due.slice(11, 16)}` : `Due now, ${t.due.slice(11, 16)}`, kind: 'task', id: t.id, made: t.created_at });
     }
   }
   for (const n of db.prepare('SELECT * FROM nudges WHERE active=1').all()) {
@@ -103,11 +109,11 @@ function snoozeAt(choice, now, dayTime = '09:00') {
   const mins = Number(choice); return now.getTime() + ([5, 10, 30, 60].includes(mins) ? mins : 10) * 60000;
 }
 
-/** `use(fn)` runs fn with the open database (and returns nothing while there is none). `taskLead` is a function so a change in Settings applies at once. */
-function start(use, notify, taskLead = () => 10, dayTime = () => '09:00') {
+/** `use(fn)` runs fn with the open database (and returns nothing while there is none). `taskLead` is a function so a change in Settings applies at once; `outside`: see check. */
+function start(use, notify, taskLead = () => 10, dayTime = () => '09:00', outside = () => 0) {
   const fired = new Set(), seen = newSeen();
   const tick = () => {
-    try { for (const n of use(db => check(db, new Date(), fired, taskLead(), dayTime(), seen)) || []) notify(n); }
+    try { for (const n of use(db => check(db, new Date(), fired, taskLead(), dayTime(), seen, outside())) || []) notify(n); }
     catch (err) { console.error('reminder tick failed', err); }
   };
   tick();
@@ -116,4 +122,11 @@ function start(use, notify, taskLead = () => 10, dayTime = () => '09:00') {
 /** A snoozed task that was finished, or a nudge that was switched off, stays quiet; so does one that was deleted. */
 const STILL = { nudge: 'SELECT 1 FROM nudges WHERE id=? AND active=1', task: "SELECT 1 FROM tasks WHERE id=? AND status!='done'" };
 const stillWanted = (db, x) => !STILL[x.kind] || !x.id || !!db.prepare(STILL[x.kind]).get(x.id);
-module.exports = { stillWanted, start, check, newSeen, TASK_LEADS, DAY_TIMES, BRIEF_TIMES, buildBrief, briefDue, splitSnoozed, snoozeAt };
+/** A snoozed pop-up as it should come back: with the name its task has now, because "Done" only ticks the task that is named on the pop-up. null: not wanted any more. */
+function again(db, x) {
+  if (!stillWanted(db, x)) return null;
+  if (x.kind !== 'task' || !x.id) return x;
+  const t = db.prepare('SELECT title,created_at FROM tasks WHERE id=?').get(x.id);
+  return x.made && x.made !== t.created_at ? x : { ...x, title: t.title }; // another task with the same number (another data folder): the old name stays, so Done cannot tick the wrong one
+}
+module.exports = { again, stillWanted, start, check, newSeen, TASK_LEADS, DAY_TIMES, BRIEF_TIMES, buildBrief, briefDue, splitSnoozed, snoozeAt };

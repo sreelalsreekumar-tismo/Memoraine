@@ -366,11 +366,13 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const filtered = menuItems;
   menuRef.current = menu ? { items: filtered, sel: menu.sel } : null;
   useEffect(() => { document.querySelector('.slash .opt.sel')?.scrollIntoView({ block: 'nearest' }); }, [menu?.sel]);
-  // open under the caret, or above it when there is no room below
-  const menuH = Math.min(320, filtered.length * 52 + 12);
+  // open under the caret, or above it when there is more room there; never over the top bar, whose buttons belong to Windows, or over the line you are typing
+  const topEdge = (document.querySelector('.titlebar')?.getBoundingClientRect().bottom ?? 0) + 8;
+  const roomBelow = window.innerHeight - 14 - (menu?.bottom ?? 0), roomAbove = (menu?.top ?? 0) - 6 - topEdge, wanted = Math.min(320, filtered.length * 52 + 12);
+  const menuUp = wanted > roomBelow && roomAbove > roomBelow, menuH = Math.max(120, Math.min(wanted, menuUp ? roomAbove : roomBelow));
   const menuPos = menu ? {
     left: Math.max(8, Math.min(menu.x, window.innerWidth - 290)),
-    top: menu.bottom + 6 + menuH <= window.innerHeight - 8 ? menu.bottom + 6 : Math.max(8, menu.top - 6 - menuH),
+    top: menuUp ? Math.max(topEdge, menu.top - 6 - menuH) : menu.bottom + 6, maxHeight: menuH,
   } : undefined;
 
   if (!page) return <div className="doc muted">Loading…</div>;

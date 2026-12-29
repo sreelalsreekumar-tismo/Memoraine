@@ -39,7 +39,7 @@ button,input,select{font:inherit;color:inherit}
 /* our own top bar (32px, as BAR in electron/main.cjs): drag it to move the window. The thin line round the window stands in for the shadow */
 .titlebar{height:32px;padding:0 150px 0 14px;display:flex;align-items:center;font-size:13px;color:var(--muted);background:var(--bg);user-select:none;-webkit-app-region:drag}
 html:not(.mobile) body::after{content:"";position:fixed;inset:0;border:1px solid var(--line);pointer-events:none;z-index:200}
-.toast,.pop,.modal{-webkit-app-region:no-drag}
+.toast,.pop,.modal,.slash{-webkit-app-region:no-drag}
 .app{display:flex;height:calc(100vh - 32px)}
 .rail{width:64px;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0}
 .rail .logo{margin:4px 0 14px;display:grid;place-items:center;cursor:pointer}

@@ -77,23 +77,25 @@ const leave=(then=()=>window.toast.close())=>{if(gone)return;gone=true;fold(true
 const stay=ms=>{clearTimeout(timer);timer=setTimeout(()=>leave(),ms);};
 p.onclick=()=>{if(!busy)leave(ticked?undefined:()=>window.toast.click());};
 const press=(el,fn)=>el.onclick=e=>{e.stopPropagation();if(!gone&&!busy)fn();};
-document.querySelectorAll('#snz button').forEach(b=>press(b,()=>leave(()=>window.toast.snooze(b.dataset.m))));
+document.querySelectorAll('#snz button').forEach(b=>press(b,()=>{window.toast.snooze(b.dataset.m);leave();}));
 // what the pop-up shows: the choices, or (after Done) the crossed-out task with Undo
 const text=$('s').textContent;
 function show(){p.classList.toggle('task',task);p.classList.toggle('ticked',ticked);$('done').hidden=!task||ticked;$('snz').hidden=!snooze||ticked;$('undo').hidden=true;$('act').hidden=$('done').hidden&&$('snz').hidden;}
 if(task)$('d').remove(); // the tick box says it is a task
 show();
+// the data is in a shared folder and another device is working with it: writing from two devices at once can lose changes
+const inUse=(device,what)=>`In use on ${device}, so nothing was ${what}. Please do it there.`;
 const day=k=>new Date(k.slice(0,10)+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
 press($('done'),async()=>{
- busy=true;const r=await window.toast.done().catch(()=>({ok:false,why:'save'}));busy=false;p.classList.toggle('failed',!r.ok);
- if(!r.ok){$('s').textContent=r.why==='gone'?'This task was changed or deleted, so nothing was ticked.':'Could not save it. Please tick it in Memoraine.';if(r.why==='gone')$('act').hidden=true;return stay(6000);}
+ clearTimeout(timer);busy=true;const r=await window.toast.done().catch(()=>({ok:false,why:'save'}));busy=false;p.classList.toggle('failed',!r.ok);
+ if(!r.ok){$('s').textContent=r.why==='gone'?'This task was changed or deleted, so nothing was ticked.':r.why==='inuse'?inUse(r.device,'ticked'):'Could not save it. Please tick it in Memoraine.';if(r.why==='gone')$('act').hidden=true;return stay(6000);}
  ticked=true;show();$('s').textContent='Done'+(r.nextDue?', next on '+day(r.nextDue):'');
  if(r.undo){$('act').hidden=false;$('undo').hidden=false;$('undo').style.pointerEvents='none';setTimeout(()=>$('undo').style.pointerEvents='',500);} // Undo lands where Done was: a double click must not take it back
  stay(5000);
 });
 press($('undo'),async()=>{
- busy=true;const ok=await window.toast.undo().catch(()=>false);busy=false;
- if(!ok){p.classList.remove('ticked');p.classList.add('failed');$('s').textContent='Could not undo it. Please open Memoraine.';return stay(6000);}
+ clearTimeout(timer);busy=true;const r=await window.toast.undo().catch(()=>({ok:false}));busy=false;
+ if(!r.ok){p.classList.remove('ticked');p.classList.add('failed');$('s').textContent=r.why==='inuse'?inUse(r.device,'undone'):'Could not undo it. Please open Memoraine.';return stay(6000);}
  ticked=false;show();$('s').textContent=text;stay(8000);
 });
 stay((+q.get('ms')||5000)-300);

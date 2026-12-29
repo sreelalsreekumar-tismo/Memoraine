@@ -18,7 +18,7 @@ const WHY = {
 
 function create({ userData, device = df.device() }) {
   const backups = path.join(userData, 'backups'), baseFile = path.join(userData, 'away-base.db');
-  let where = null, db = null, sig = '', changed = false, problem = '';
+  let where = null, db = null, sig = '', changed = false, problem = '', outside = 0;
   const fail = why => Object.assign(new Error(WHY[why]), { why });
 
   /** What stops the shared data at `w` from being used, or ''. */
@@ -63,7 +63,7 @@ function create({ userData, device = df.device() }) {
     let now = df.signature(where.file);
     for (let i = 0; !now && i < 6; i++) { df.pause(50); now = df.signature(where.file); } // a sync tool that swaps the file leaves it missing for a moment
     if (!now) throw fail(fs.existsSync(where.dir) ? 'missing' : 'folder');
-    if (now !== sig) { sig = prepare(where); changed = true; }
+    if (now !== sig) { sig = prepare(where); changed = true; outside++; }
     const d = df.openExisting(where.file);
     try { return fn(d); } finally { d.close(); sig = df.signature(where.file); }
   }
@@ -72,7 +72,7 @@ function create({ userData, device = df.device() }) {
     if (where?.shared) {
       const now = df.signature(where.file), had = problem;
       if (now && now === sig) problem = '';
-      else try { sig = prepare(where); changed = true; problem = ''; } catch (e) { problem = e.message; }
+      else try { sig = prepare(where); changed = true; outside++; problem = ''; } catch (e) { problem = e.message; }
       if (had && !problem) changed = true;
     }
     const r = { changed, problem }; changed = false; return r;
@@ -129,7 +129,7 @@ function create({ userData, device = df.device() }) {
         try { if (base) migrate(base); count = use(d => importChanges(base, own, d, device)); } finally { base?.close(); }
       } finally { own.close(); }
     }
-    endAway(true); return count;
+    outside++; endAway(true); return count;
   }
   /** Give up on the chosen folder and stay with the copy on this computer. */
   function stayHere() {
@@ -141,6 +141,10 @@ function create({ userData, device = df.device() }) {
     get where() { return where; }, backups, problemWith, why: w => WHY[w] || '', open, use, poll, switchTo, standIn, ownCopyDate, edited, awayChanges, settleAway, stayHere,
     /** Nobody else is working with the data, so changes the app makes by itself cannot collide with theirs. */
     quiet: () => !!where && (!where.shared || !df.otherOwner(where.dir, device)),
+    /** The device that is working with the shared data right now, or ''. */
+    usedBy: () => (where?.shared && df.otherOwner(where.dir, device)?.device) || '',
+    /** Goes up each time something other than this program changed the data. */
+    outside: () => outside,
     close() { release(); where = null; },
   };
 }
