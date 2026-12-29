@@ -1,46 +1,65 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><style>
+<html lang="en"><head><meta charset="utf-8"><title>Quick capture</title><style>
 @font-face{font-family:Cabin;font-weight:400 700;src:url(../dist/fonts/cabin-latin.woff2) format("woff2")}
-:root{--surface:#fdfdfc;--surface-2:#f1f5f3;--ink:#1d2b3a;--muted:#56636f;--line:#d0dad8;--accent:#237a6d;--accent-soft:#d9ebe6;--on:#fff}
-@media (prefers-color-scheme:dark){:root{--surface:#1a2531;--surface-2:#22303d;--ink:#e5eaea;--muted:#9aa7b0;--line:#334250;--accent:#7cc4b4;--accent-soft:#1f4344;--on:#10211f}}
-html,body{margin:0;background:transparent;overflow:hidden;font-family:Cabin,"Segoe UI",system-ui,sans-serif;color:var(--ink);-webkit-app-region:no-drag}
-.box{margin:10px;border-radius:8px;background:var(--surface);border:1px solid var(--line);padding:14px 16px 12px;animation:in .16s ease-out}
-@keyframes in{from{transform:translateY(-8px) scale(.98);opacity:0}to{transform:none;opacity:1}}
-.top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.logo{width:18px;height:18px;border-radius:4px;background:var(--accent);flex:none}
-.seg{display:flex;gap:14px}
-.seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:3px 1px;cursor:pointer}
+:root{--surface:#fdfdfc;--ink:#1d2b3a;--ink-2:#42505e;--muted:#56636f;--line:#d0dad8;--edge:#aebbb8;--accent:#237a6d;--strong:#1a6055;--soft:#d9ebe6;--on:#fff;--leaf:#eef4f1;--danger:#b3392f}
+@media (prefers-color-scheme:dark){:root{--surface:#1a2531;--ink:#e5eaea;--ink-2:#bcc6cb;--muted:#9aa7b0;--line:#334250;--edge:#4a5b6a;--accent:#7cc4b4;--strong:#7cc4b4;--soft:#1f4344;--on:#10211f;--leaf:#202e3a;--danger:#f0938a}}
+html,body{margin:0;background:transparent;overflow:hidden;font-family:Cabin,"Segoe UI",system-ui,sans-serif;color:var(--ink)}
+/* the tear-off leaf on the left shows the day the task is for, and follows the choice of day */
+.box{box-sizing:border-box;margin:10px;width:600px;height:172px;display:flex;border:1px solid var(--edge);border-radius:8px;background:var(--surface);overflow:hidden;animation:open .22s ease-out}
+@keyframes open{from{clip-path:inset(0 50%)}to{clip-path:inset(0 0)}}@media (prefers-reduced-motion:reduce){.box{animation:none}}
+.leaf{flex:none;box-sizing:border-box;width:112px;display:flex;flex-direction:column;text-align:center;background:var(--leaf);border-right:1px solid var(--line)}
+.day{height:26px;font:600 14px/26px Cabin,"Segoe UI",sans-serif;background:var(--accent);color:var(--on)}
+.num{margin-top:28px;font-size:56px;line-height:.9;font-weight:500;letter-spacing:-.03em}.mon{margin-top:9px;font-size:13.5px;color:var(--muted)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;padding:8px 18px 14px}
+.top{display:flex;align-items:center;gap:16px}
+button{font:inherit;cursor:pointer}button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.seg button{border:0;background:none;color:var(--muted);font-size:14.5px;font-weight:600;height:36px;padding:0 1px;margin-right:16px}
 .seg button.on{color:var(--ink);box-shadow:inset 0 -2px var(--accent)}
-.sp{flex:1}.hint{font-size:11px;color:var(--muted)}
-input{width:100%;box-sizing:border-box;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:17px;padding:6px 0}
-input::placeholder{color:var(--muted)}
-.chips{display:flex;gap:6px;margin-top:8px;align-items:center;min-height:26px}
-.chips button{border:1px solid var(--line);background:none;color:var(--muted);font:inherit;font-size:12px;padding:3px 10px;border-radius:5px;cursor:pointer}
-.chips button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
-.ok{color:var(--accent);font-weight:600;font-size:13px}
+.hint{font-size:12.5px;color:var(--muted)}.top .hint{margin-left:auto}
+input{flex:1;min-width:0;width:100%;box-sizing:border-box;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:19px;padding:0}
+input::placeholder{color:var(--muted);opacity:1}
+.foot{display:flex;gap:7px;align-items:center;height:32px}.foot[hidden]{display:none}
+.foot button{height:32px;border:1px solid var(--line);background:none;color:var(--ink-2);font-size:13.5px;font-weight:500;padding:0 12px;border-radius:5px}
+.foot button.on{background:var(--soft);color:var(--strong);border-color:var(--accent)}
+.ok{color:var(--strong);font-weight:600;font-size:14.5px}.bad{color:var(--danger);font-weight:600;font-size:14.5px}
 </style></head><body>
 <div class="box">
-  <div class="top"><div class="logo"></div>
-    <div class="seg"><button id="bt" class="on">Task</button><button id="bn">Note</button></div>
-    <span class="sp"></span><span class="hint">Tab to switch, Enter to save, Esc to close</span></div>
-  <input id="in" placeholder="What's on your mind?" autofocus autocomplete="off">
-  <div class="chips" id="chips"><span class="hint">Due</span>
-    <button data-d="" class="on">None</button><button data-d="0">Today</button><button data-d="1">Tomorrow</button><button data-d="7">Next week</button></div>
+  <div class="leaf" aria-hidden="true"><div class="day" id="day"></div><div class="num" id="num"></div><div class="mon" id="mon"></div></div>
+  <div class="main">
+    <div class="top"><div class="seg"><button id="bt" class="on" aria-pressed="true">Task</button><button id="bn" aria-pressed="false">Note</button></div><span class="hint">Tab to switch, Enter to save, Esc to close</span></div>
+    <input id="in" placeholder="Add a task…" aria-label="Quick capture" autofocus autocomplete="off">
+    <div class="foot" id="chips"><span class="hint">Due</span>
+      <button data-d="" class="on">None</button><button data-d="0">Today</button><button data-d="1">Tomorrow</button><button data-d="7">Next week</button></div>
+    <div class="foot" id="msg" role="status" hidden></div>
+  </div>
 </div>
 <script>
 let kind='task',due='';const $=id=>document.getElementById(id);
-function setKind(k){kind=k;$('bt').classList.toggle('on',k==='task');$('bn').classList.toggle('on',k==='note');$('chips').style.visibility=k==='task'?'visible':'hidden';$('in').placeholder=k==='task'?'Add a task…':'Jot a note — it goes to your Inbox page';$('in').focus()}
+const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return d};
+const iso=n=>{const d=plus(n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+/** What the box shows now: the leaf has the day of the task (a note is written today), the line under the text the choices of day or where a note goes. */
+function draw(msg,cls){
+  const none=kind==='task'&&due==='',d=plus(kind==='task'?+due:0);
+  $('day').textContent=none?'No date':d.toLocaleDateString(undefined,{weekday:'long'});$('num').textContent=none?'–':d.getDate();$('mon').textContent=none?'any day':d.toLocaleDateString(undefined,{month:'long'});
+  for(const [id,k] of [['bt','task'],['bn','note']]){$(id).classList.toggle('on',kind===k);$(id).setAttribute('aria-pressed',kind===k)}
+  $('chips').querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.d===due);b.setAttribute('aria-pressed',b.dataset.d===due)});
+  $('in').placeholder=kind==='task'?'Add a task…':'Write a note…';
+  $('chips').hidden=!!msg||kind==='note';$('msg').hidden=!msg&&kind==='task';$('msg').className='foot '+(cls||'hint');$('msg').textContent=msg||'Goes to your Inbox page';
+}
+const setKind=k=>{kind=k;draw();$('in').focus()};
 $('bt').onclick=()=>setKind('task');$('bn').onclick=()=>setKind('note');
-$('chips').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b)return;due=b.dataset.d;[...$('chips').querySelectorAll('button')].forEach(x=>x.classList.toggle('on',x===b));$('in').focus()};
-const iso=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+$('chips').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b)return;due=b.dataset.d;draw();$('in').focus()};
+$('in').oninput=()=>draw();
 let saving=false;
 addEventListener('keydown',async e=>{
   if(e.key==='Escape'){capture.close();return}
   if(e.key==='Tab'){e.preventDefault();setKind(kind==='task'?'note':'task');return}
-  if(e.key==='Enter'){if(e.isComposing||saving)return;const t=$('in').value.trim();if(!t)return;saving=true;
-    await capture.save({kind,text:t,due:kind==='task'&&due!==''?iso(+due):null});
-    $('chips').style.visibility='visible';$('chips').innerHTML='<span class="ok">✓ Saved to '+(kind==='task'?'Tasks':'Inbox')+'</span>';$('in').value='';setTimeout(()=>capture.close(),550)}
+  if(e.key==='Enter'&&e.target===$('in')){if(e.isComposing||saving)return;const t=$('in').value.trim();if(!t)return;saving=true;
+    const ok=await capture.save({kind,text:t,due:kind==='task'&&due!==''?iso(+due):null}).catch(()=>false);
+    if(!ok){saving=false;return draw('It could not be saved. Please try again.','bad')}
+    $('in').value='';draw('Saved to '+(kind==='task'?'Tasks':'Inbox'),'ok');setTimeout(()=>capture.close(),650)}
 });
 addEventListener('blur',()=>setTimeout(()=>capture.close(),120));
 addEventListener('focus',()=>{$('in').focus()});
+draw();
 </script></body></html>

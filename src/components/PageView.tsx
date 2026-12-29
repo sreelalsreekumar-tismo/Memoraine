@@ -63,29 +63,29 @@ function alignHandle(el: any) {
 /** Open a web address in the browser (the main process only lets http(s) through). */
 const openUrl = (u: string) => { window.open(/^www\./i.test(u) ? 'https://' + u : u, '_blank'); };
 
-type Cmd = { label: string; desc: string; glyph: string; run: (e: any) => void };
+type Cmd = { label: string; desc: string; glyph: string; icon?: string; /* a drawn icon instead of the glyph */ run: (e: any) => void };
 const CMDS: Cmd[] = [
   { label: 'Heading 1', desc: 'Big section title', glyph: 'H1', run: e => e.chain().focus().toggleHeading({ level: 1 }).run() },
   { label: 'Heading 2', desc: 'Medium section title', glyph: 'H2', run: e => e.chain().focus().toggleHeading({ level: 2 }).run() },
   { label: 'Heading 3', desc: 'Small section title', glyph: 'H3', run: e => e.chain().focus().toggleHeading({ level: 3 }).run() },
-  { label: 'To-do list', desc: 'Track tasks with checkboxes', glyph: '☑', run: e => e.chain().focus().toggleTaskList().run() },
-  { label: 'Bulleted list', desc: 'Simple bulleted list', glyph: '•', run: e => e.chain().focus().toggleBulletList().run() },
+  { label: 'To-do list', desc: 'Track tasks with checkboxes', glyph: '☑', icon: 'tasks', run: e => e.chain().focus().toggleTaskList().run() },
+  { label: 'Bulleted list', desc: 'Simple bulleted list', glyph: '•', icon: 'list', run: e => e.chain().focus().toggleBulletList().run() },
   { label: 'Numbered list', desc: 'List with numbering', glyph: '1.', run: e => e.chain().focus().toggleOrderedList().run() },
-  { label: 'Quote', desc: 'Capture a quote', glyph: '❝', run: e => e.chain().focus().toggleBlockquote().run() },
+  { label: 'Quote', desc: 'Capture a quote', glyph: '❝', icon: 'quote', run: e => e.chain().focus().toggleBlockquote().run() },
   { label: 'Code block', desc: 'Code with monospace font', glyph: '</>', run: e => e.chain().focus().toggleCodeBlock().run() },
-  { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', run: () => document.getElementById('img-pick')?.click() },
-  { label: 'Meeting note', desc: 'Insert attendees, agenda, notes and action items here', glyph: '✎', run: e => e.chain().focus().insertContent(meetingBody()).run() },
-  { label: 'Make a task', desc: 'Turn this line into a task (Ctrl+Shift+T). Words like tomorrow 5pm !high set the date.', glyph: '✅', run: () => window.dispatchEvent(new Event('memoraine:maketask')) },
-  { label: 'Link', desc: 'Web link with the words you want to show (Ctrl+L)', glyph: '🔗', run: () => window.dispatchEvent(new Event('memoraine:addlink')) },
+  { label: 'Image', desc: 'Upload a picture (or just paste one)', glyph: '▣', icon: 'image', run: () => document.getElementById('img-pick')?.click() },
+  { label: 'Meeting note', desc: 'Insert attendees, agenda, notes and action items here', glyph: '✎', icon: 'edit', run: e => e.chain().focus().insertContent(meetingBody()).run() },
+  { label: 'Make a task', desc: 'Turn this line into a task (Ctrl+Shift+T). Words like tomorrow 5pm !high set the date.', glyph: '✅', icon: 'tasks', run: () => window.dispatchEvent(new Event('memoraine:maketask')) },
+  { label: 'Link', desc: 'Web link with the words you want to show (Ctrl+L)', glyph: '🔗', icon: 'link', run: () => window.dispatchEvent(new Event('memoraine:addlink')) },
   ...Object.entries({ info: ['Callout', 'A tinted box for a tip or note'], warning: ['Warning callout', 'A box that stands out, for cautions'], success: ['Success callout', 'A green box for good news or done'], danger: ['Danger callout', 'A red box for things not to do'] })
     .map(([kind, [label, desc]]): Cmd => ({ label, desc, glyph: CALLOUTS[kind], run: e => e.chain().focus().toggleCallout(kind).run() })),
-  { label: "Today's date", desc: 'A date you can click to open in the Calendar (or type @today)', glyph: '📅', run: e => e.chain().focus().insertDate(iso(new Date())).run() },
-  { label: "Tomorrow's date", desc: 'A clickable date for tomorrow (or type @tomorrow)', glyph: '📆', run: e => e.chain().focus().insertDate(iso(addDays(new Date(), 1))).run() },
+  { label: "Today's date", desc: 'A date you can click to open in the Calendar (or type @today)', glyph: '📅', icon: 'calendar', run: e => e.chain().focus().insertDate(iso(new Date())).run() },
+  { label: "Tomorrow's date", desc: 'A clickable date for tomorrow (or type @tomorrow)', glyph: '📆', icon: 'calendar', run: e => e.chain().focus().insertDate(iso(addDays(new Date(), 1))).run() },
   { label: 'Link to page', desc: 'Connect to another page (or type [[)', glyph: '↗', run: e => e.chain().focus().insertContent('[[').run() },
   { label: 'Toggle list', desc: 'Collapsible heading with hidden content', glyph: '▸', run: e => e.chain().focus().toggleToggle().run() },
   ...[1, 2, 3].map((n): Cmd => ({ label: `Toggle heading ${n}`, desc: 'Collapsible heading, fold sections away', glyph: 'H' + n + '▸', run: e => e.chain().focus().setNode('heading', { level: n }).wrapIn('toggle', { open: true }).run() })),
   { label: 'Divider', desc: 'Visually separate sections', glyph: '—', run: e => e.chain().focus().setHorizontalRule().run() },
-  { label: 'Database', desc: 'Table with typed columns (text, select, date…)', glyph: '▤', run: e => e.chain().focus().insertContent({ type: 'database', attrs: { data: JSON.stringify(newDb()) } }).run() },
+  { label: 'Database', desc: 'Table with typed columns (text, select, date…)', glyph: '▤', icon: 'table', run: e => e.chain().focus().insertContent({ type: 'database', attrs: { data: JSON.stringify(newDb()) } }).run() },
   { label: 'Simple table', desc: 'Plain 3×3 table with header row', glyph: '▦', run: e => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
 ];
 const EMOJIS = graphemes('😀😃😄😁😊🙂😉😍🤩🤔😎🥳😴🤯🧠💡📝📄📚📖📌📎📅🗓️⏰⏳✅☑️⭐🌟🔥🚀🎯🏆💼🗂️📁📊📈📉💻🖥️⌨️📱🔧🛠️⚙️🔒🔑📧📞🧾💰🏠🏢🌍🌱🌳☀️🌙☕🍎🍕🎵🎨🎬🧩❤️💙💚💛🟢🔵🟣🟠🔴⚠️❓❗🔖🏷️✏️🖊️📋🗒️👥🤝🙌👍');
@@ -416,6 +416,9 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
   const fmt = (label: string, active: string, run: () => void, node: React.ReactNode) => (
     <button key={label} title={label} className={editor?.isActive(active) ? 'on' : ''} onMouseDown={e => { e.preventDefault(); run(); }}>{node}</button>);
 
+  const secSelect = sections.length > 0 && <Select className="secsel" value={me?.parent_id == null ? me?.section_id ?? 0 : -1} placeholder="Section"
+    options={[...(me?.parent_id == null ? [] : [{ value: -1, label: 'Subpage' }]), { value: 0, label: 'No section' }, ...sections.map(s => ({ value: s.id, label: s.name }))]}
+    onChange={async v => { if (v < 0) return; await movePageToSection(id, v || null); reload(); }} />;
   return (
     <div className="page">
       {finding && editor && <FindBar editor={editor} close={() => { setFinding(false); editor.commands.focus(); }} />}
@@ -426,10 +429,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
           <button className="iconbtn" title="Previous day" onClick={() => goDay(-1)}><Icon name="left" /></button>
           <button className="btn" onClick={() => goDay('today')}>Today</button>
           <button className="iconbtn" title="Next day" onClick={() => goDay(1)}><Icon name="right" /></button>
-        </div> : <div className="crumbs muted grow">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} /</span>)}</div>}
-        {!day && sections.length > 0 && <Select className="secsel" value={me?.parent_id == null ? me?.section_id ?? 0 : -1} placeholder="Section"
-          options={[...(me?.parent_id == null ? [] : [{ value: -1, label: 'Subpage' }]), { value: 0, label: 'No section' }, ...sections.map(s => ({ value: s.id, label: s.name }))]}
-          onChange={async v => { if (v < 0) return; await movePageToSection(id, v || null); reload(); }} />}
+        </div> : <>{secSelect}<div className="crumbs muted grow">{crumbs.map(c => <span key={c.id} className="link" onClick={() => setView({ kind: 'page', id: c.id })}>{c.title || 'Untitled'} /</span>)}</div></>}
         {!day && <button className="btn ghost" onClick={async () => { await db.run('UPDATE pages SET favorite=? WHERE id=?', [me?.favorite ? 0 : 1, id]); reload(); }}>
           <Icon name="star" size={15} />{me?.favorite ? 'Favorited' : 'Favorite'}</button>}
         {actionItems.length > 0 && <button className="btn ghost accent" onClick={() => setShowActions(true)}><Icon name="tasks" size={15} />Action items to Tasks ({actionItems.length})</button>}
@@ -470,9 +470,9 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
             {fmt('Strikethrough', 'strike', () => editor.chain().focus().toggleStrike().run(), <s>S</s>)}
             {fmt('Code', 'code', () => editor.chain().focus().toggleCode().run(), <span>{'</>'}</span>)}
             {fmt('Toggle', 'toggle', () => editor.chain().focus().toggleToggle().run(), <span>▸</span>)}
-            {fmt('Make a task (Ctrl+Shift+T)', 'maketask', () => window.dispatchEvent(new Event('memoraine:maketask')), <span>✅</span>)}
-            {fmt('Link (Ctrl+L)', 'link', () => window.dispatchEvent(new Event('memoraine:addlink')), <span>🔗</span>)}
-            {fmt('Highlight', 'highlight', () => editor.chain().focus().toggleHighlight().run(), <span>🖍</span>)}
+            {fmt('Make a task (Ctrl+Shift+T)', 'maketask', () => window.dispatchEvent(new Event('memoraine:maketask')), <Icon name="tasks" size={15} />)}
+            {fmt('Link (Ctrl+L)', 'link', () => window.dispatchEvent(new Event('memoraine:addlink')), <Icon name="link" size={15} />)}
+            {fmt('Highlight', 'highlight', () => editor.chain().focus().toggleHighlight().run(), <Icon name="marker" size={15} />)}
           </div>
         </BubbleMenu>}
         {editor?.isActive('table') && (
@@ -497,7 +497,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
           {filtered.map((c, i) => (
             <div key={c.label + i} className={'opt' + (i === menu.sel ? ' sel' : '')} onMouseEnter={() => setMenu({ ...menu, sel: i })}
               onMouseDown={e => { e.preventDefault(); pickRef.current(c); }}>
-              <div className="g">{c.glyph}</div><div><div className="n">{c.label}</div><div className="d">{c.desc}</div></div>
+              <div className="g">{c.icon ? <Icon name={c.icon} /> : c.glyph}</div><div><div className="n">{c.label}</div><div className="d">{c.desc}</div></div>
             </div>))}
         </div>}
       </div>

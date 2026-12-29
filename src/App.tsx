@@ -197,7 +197,7 @@ export default function App() {
         {view.kind === 'calendar' && <Calendar key={view.day ?? ''} initialDay={view.day} openDaily={openDaily} />}
         {view.kind === 'settings' && <Settings prefs={prefs} set={p => setPrefs(s => ({ ...s, ...p }))} />}
         {view.kind === 'trash' && <Trash pages={pages.filter(p => p.trashed === 1)} all={pages} reload={reload} />}
-        {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} setView={setView} newPage={() => newPage(null)} newMeeting={newMeeting} fromTemplate={() => setPicking(true)} />}
+        {view.kind === 'home' && <Home pages={pages.filter(p => !p.trashed)} sections={sections} openToday={() => openDaily(iso(new Date()))} setView={setView} newPage={() => newPage(null)} newMeeting={newMeeting} fromTemplate={() => setPicking(true)} />}
       </main>
       {MOBILE && !focus && <MobileTabs view={view} setView={setView} openSearch={() => setSearching(true)} overdue={overdue} />}
       {!focus && !MOBILE && dockOpen && <><Resizer width={dockW} min={220} max={560} sign={-1} onResize={setDockW} onReset={() => setDockW(300)} /><TodayDock width={dockW} openToday={() => openDaily(iso(new Date()))} /></>}
@@ -227,7 +227,7 @@ function Resizer({ width, min, max, sign, onResize, onReset }: { width: number; 
   );
 }
 
-function Home({ pages, setView, newPage, newMeeting, fromTemplate }: { pages: Page[]; setView: (v: View) => void; newPage: () => void; newMeeting: () => void; fromTemplate: () => void }) {
+function Home({ pages, sections, openToday, setView, newPage, newMeeting, fromTemplate }: { pages: Page[]; sections: Section[]; openToday: () => void; setView: (v: View) => void; newPage: () => void; newMeeting: () => void; fromTemplate: () => void }) {
   const [stats, setStats] = useState({ due: 0, late: 0, open: 0 });
   const loadStats = useCallback(async () => {
     const today = iso(new Date());
@@ -248,9 +248,11 @@ function Home({ pages, setView, newPage, newMeeting, fromTemplate }: { pages: Pa
     while (cur && names.length < 5) { names.unshift(cur.title || 'Untitled'); cur = pages.find(x => x.id === cur!.parent_id); }
     return names.join(' / ');
   };
+  const sectionOf = (p: Page) => sections.find(s => s.id === p.section_id)?.name ?? '';
   return (
     <div className="doc">
       <div className="hero">
+        {MOBILE && <button className="iconbtn home-set" aria-label="Settings" onClick={() => setView({ kind: 'settings' })}><Icon name="settings" size={22} /></button>}
         <h1 className="daydate"><DayDate day={iso(new Date())} /></h1>
         <p className="daybrief">{greet}. {stats.due ? <><b>{stats.due}</b> {stats.due === 1 ? 'task' : 'tasks'} due today</> : 'Nothing is due today'}{stats.late > 0 && <>, <span className="alert"><b>{stats.late}</b> overdue</span></>}{stats.open > 0 && <>, <b>{stats.open}</b> open in all</>}.</p>
       </div>
@@ -258,11 +260,10 @@ function Home({ pages, setView, newPage, newMeeting, fromTemplate }: { pages: Pa
         <button className="btn primary" onClick={newPage}><Icon name="plus" size={15} />New page</button>
         <button className="btn" onClick={newMeeting}><Icon name="clock" size={15} />New meeting note</button>
         <button className="btn" onClick={fromTemplate}><Icon name="file" size={15} />From template</button>
-        <button className="btn" onClick={() => setView({ kind: 'tasks' })}><Icon name="tasks" size={15} />Tasks</button>
-        <button className="btn" onClick={() => setView({ kind: 'calendar' })}><Icon name="calendar" size={15} />Calendar</button>
       </div>
-      {tagCounts.length > 0 && <><h3>Tags</h3><div className="tagcloud">{tagCounts.map(([t, n]) => <button key={t} className="tagchip big" onClick={() => window.dispatchEvent(new CustomEvent('memoraine:search', { detail: '#' + t }))}>#{t} <span>{n}</span></button>)}</div></>}
-      <h3>Recent pages</h3>
+      {MOBILE && <TodayDock inline openToday={openToday} />}
+      <div className="ruled-head"><h3>Recent pages</h3>
+        {tagCounts.length > 0 && <div className="tagcloud" aria-label="Tags">{tagCounts.map(([t, n]) => <button key={t} className="tagchip big" onClick={() => window.dispatchEvent(new CustomEvent('memoraine:search', { detail: '#' + t }))}>#{t} <span>{n}</span></button>)}</div>}</div>
       {recent.length === 0 ? MOBILE ? <div className="tips">
         <p>A blank page is a good place to begin. Three things worth knowing:</p>
         <ol>
@@ -282,9 +283,9 @@ function Home({ pages, setView, newPage, newMeeting, fromTemplate }: { pages: Pa
       </div> :
         recent.map(p => (
           <div key={p.id} className="list-row" onClick={() => setView({ kind: 'page', id: p.id })}>
-            {p.icon ? <span className="emoji">{p.icon}</span> : <Icon name="file" size={16} />}
+            {p.icon ? <span className="emoji">{p.icon}</span> : <Icon name="file" size={17} />}
             <span className="grow">{p.title || 'Untitled'}{parentPath(p) && <span className="path">in {parentPath(p)}</span>}</span>
-            <span className="when">{new Date(p.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+            <span className="when">{sectionOf(p) && sectionOf(p) + ', '}{new Date(p.updated_at.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
           </div>))}
     </div>
   );
@@ -304,7 +305,7 @@ function Trash({ pages, all, reload }: { pages: Page[]; all: Page[]; reload: () 
       {pages.length === 0 && <div className="empty">Trash is empty.</div>}
       {pages.map(p => (
         <div key={p.id} className="task">
-          <span className="emoji">{p.icon || '📄'}</span><span className="grow">{p.title || 'Untitled'}{subLabel(p.id) && <span className="muted"> and {subLabel(p.id)}</span>}</span>
+          {p.icon ? <span className="emoji">{p.icon}</span> : <Icon name="file" size={17} />}<span className="grow">{p.title || 'Untitled'}{subLabel(p.id) && <span className="muted"> and {subLabel(p.id)}</span>}</span>
           <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{daysLeft(p.trashed_at) === 0 ? 'Removed soon' : `${daysLeft(p.trashed_at)} ${daysLeft(p.trashed_at) === 1 ? 'day' : 'days'} left`}</span>
           <button className="btn" onClick={async () => { await restorePage(p.id); reload(); }}>Restore</button>
           <button className="btn danger" onClick={() => setPending(p)}>Delete</button>

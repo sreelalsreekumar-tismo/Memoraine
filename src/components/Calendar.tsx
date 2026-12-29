@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import EventEditor, { newEvent } from './EventEditor';
 import { Icon } from "./Icons";
 import { Popover } from "./Pickers";
 import { db, WRITTEN, Ev, Task, iso, addDays, occurs, onData, dayLabel, toggleTask, eventColor, eventTime } from '../api';
 
 const SHOW = 5; // items in a day of the month before the rest becomes "+3 more" (the day menu lists them all)
+const MOBILE = !!(window as any).__mobile;
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export default function Calendar({ initialDay, openDaily }: { initialDay?: string; openDaily: (day: string) => void }) {
   const [anchor, setAnchor] = useState(() => (initialDay ? new Date(initialDay + 'T00:00:00') : new Date()));
   const [notes, setNotes] = useState<Set<string>>(new Set()); // days that have a daily note with something written
   const [dayMenu, setDayMenu] = useState<{ day: string; el: HTMLElement } | null>(null);
+  const [picked, setPicked] = useState(initialDay || iso(new Date())); // the phone lists this day under the month
   const [mode, setMode] = useState<'month' | 'week'>('month');
   const [events, setEvents] = useState<Ev[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -29,7 +31,7 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
   const startMonth = addDays(first, -((first.getDay() + 6) % 7));
   const startWeek = addDays(anchor, -((anchor.getDay() + 6) % 7));
   const start = mode === 'month' ? startMonth : startWeek;
-  const count = mode === 'month' ? 42 : 7;
+  const count = mode === 'month' ? (new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate() + (first.getDay() + 6) % 7 > 35 ? 42 : 35) : 7; // five weeks, or six when the month needs them
   const cells = Array.from({ length: count }, (_, i) => addDays(start, i));
   const move = (n: number) => mode === 'month' ? setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + n, 1)) : setAnchor(addDays(anchor, 7 * n));
   const today = iso(new Date());
@@ -38,17 +40,27 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
   const closeEditor = useCallback(() => setEditing(null), []);
   const eventsOn = (d: Date) => events.filter(e => occurs(e, d)).sort((a, b) => a.start.slice(11).localeCompare(b.start.slice(11)));
 
+  /** One day: its events and tasks, a new event, its daily note. A menu on the computer, a list under the month on the phone. */
+  const dayPanel = (day: string): ReactNode => (
+    <div className="daymenu">
+      <div className="dm-head">{dayLabel(day, false)}</div>
+      <button className="mopt" onClick={() => open(newEvent(day), day)}><Icon name="plus" size={16} />New event</button>
+      <button className="mopt" onClick={() => { setDayMenu(null); openDaily(day); }}><Icon name="file" size={16} />{notes.has(day) ? 'Open daily note' : 'Daily note'}</button>
+      {eventsOn(new Date(day + 'T00:00:00')).map(e => <button key={e.id} className="mopt dm-event" style={{ ['--c' as any]: eventColor(e) }} onClick={() => open(e, day)}><time>{eventTime(e, day)}</time><span className="grow">{e.title}</span></button>)}
+      <DayTasks tasks={tasks.filter(t => t.due!.slice(0, 10) === day)} />
+    </div>);
+
   return (
-    <div className="doc wide">
+    <div className={'doc wide cal-' + mode}>
       <div className="calhead">
         <h1>{anchor.toLocaleString('default', { month: 'long', year: 'numeric' })}</h1>
         <span className="spacer" />
         <span className="navgrp"><button className="iconbtn" aria-label="Previous" title={mode === 'month' ? 'Previous month' : 'Previous week'} onClick={() => move(-1)}><Icon name="left" /></button>
-        <button className="btn" onClick={() => { setAnchor(new Date()); setJump(jump + 1); }}>Today</button>
+        <button className="btn" onClick={() => { setAnchor(new Date()); setPicked(today); setJump(jump + 1); }}>Today</button>
         <button className="iconbtn" aria-label="Next" title={mode === 'month' ? 'Next month' : 'Next week'} onClick={() => move(1)}><Icon name="right" /></button></span>
         <span className="seg" style={{ margin: 0 }}><button className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>Month</button>
         <button className={mode === 'week' ? 'on' : ''} onClick={() => setMode('week')}>Week</button></span>
-        <button className="btn primary" onClick={() => open(newEvent(today), today)}><Icon name="plus" size={15} />Event</button>
+        <button className="btn primary" onClick={() => { const d = MOBILE ? picked : today; open(newEvent(d), d); }}><Icon name="plus" size={15} />Event</button>
       </div>
       <div className="grid head">{DAYS.map(d => <div key={d}>{d}</div>)}</div>
       <div className={'grid cal ' + mode}>
@@ -58,8 +70,8 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
           const ts = tasks.filter(t => t.status !== 'done' && t.due!.slice(0, 10) === k);
           const all = evs.length + ts.length, room = mode === 'week' || all <= SHOW ? all : SHOW - 1;
           return (
-            <div key={k} data-day={DAYS[(d.getDay() + 6) % 7]} className={'cell' + (k === today ? ' today' : '') + (mode === 'month' && d.getMonth() !== anchor.getMonth() ? ' dim' : '')}
-              onClick={ev => setDayMenu({ day: k, el: ev.currentTarget })}>
+            <div key={k} data-day={DAYS[(d.getDay() + 6) % 7]} className={'cell' + (k === today ? ' today' : '') + (mode === 'month' && d.getMonth() !== anchor.getMonth() ? ' dim' : '') + (MOBILE && k === picked ? ' picked' : '')}
+              onClick={ev => (MOBILE ? setPicked(k) : setDayMenu({ day: k, el: ev.currentTarget }))}>
               <div className={'num' + (notes.has(k) ? ' has-note' : '')} title={notes.has(k) ? 'Has a daily note' : undefined}>{d.getDate()}</div>
               {evs.slice(0, room).map(e => <div key={e.id} className={'chip' + (e.all_day ? ' allday' : '')} style={{ ["--c" as any]: eventColor(e) }} title={e.title} onClick={ev => { ev.stopPropagation(); open(e, k); }}>
                 <span>{e.title}</span>{!e.all_day && <time>{eventTime(e, k)}</time>}</div>)}
@@ -68,16 +80,8 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
             </div>);
         })}
       </div>
-      <p className="muted hint">{(window as any).__mobile ? 'Tap' : 'Click'} a day to see its events and tasks (and tick them off), add an event or write its daily note.</p>
-      {dayMenu && <Popover anchor={dayMenu.el} onClose={() => setDayMenu(null)}>
-        <div className="daymenu">
-          <div className="dm-head">{dayLabel(dayMenu.day, false)}</div>
-          <div className="mopt" onClick={() => open(newEvent(dayMenu.day), dayMenu.day)}><Icon name="plus" size={15} />New event</div>
-          <div className="mopt" onClick={() => { const k = dayMenu.day; setDayMenu(null); openDaily(k); }}><Icon name="file" size={15} />{notes.has(dayMenu.day) ? 'Open daily note' : 'Daily note'}</div>
-          {eventsOn(new Date(dayMenu.day + 'T00:00:00')).map(e => <button key={e.id} className="mopt dm-event" style={{ ['--c' as any]: eventColor(e) }} onClick={() => open(e, dayMenu.day)}><time>{eventTime(e, dayMenu.day)}</time><span className="grow">{e.title}</span></button>)}
-          <DayTasks tasks={tasks.filter(t => t.due!.slice(0, 10) === dayMenu.day)} />
-        </div>
-      </Popover>}
+      {MOBILE && dayPanel(picked)}
+      {dayMenu && <Popover anchor={dayMenu.el} onClose={() => setDayMenu(null)}>{dayPanel(dayMenu.day)}</Popover>}
       {editing && <EventEditor event={editing.event} day={editing.day} close={closeEditor} />}
     </div>
   );

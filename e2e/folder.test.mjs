@@ -30,7 +30,7 @@ test('A folder that stays away: this computer\'s copy stands in, Settings says s
   await withApp({ prepare: d => { make(d, ['Old copy']); chosen(dir)(d); }, env: { MEMORAINE_FOLDER_WAIT: '0', ...answers({ folder: 1, stay: 0 }) } }, async a => {
     assert.deepEqual(await titles(a), ['Old copy']); await a.run("INSERT INTO pages(title) VALUES('Meanwhile')");
     assert.equal(JSON.parse(fs.readFileSync(path.join(a.dir, 'location.json'), 'utf8')).away.edited, true);
-    await a.key(',', { ctrl: true }); await a.until(`document.getElementById('data-fallback')`, 'the note in Settings');
+    await a.key(',', { ctrl: true }); await a.until(`document.querySelector('.setnav .badge')`, 'a dot on Backup, because the folder is away'); await a.click('.setnav button', 'Backup'); await a.until(`document.getElementById('data-fallback')`, 'the note in Settings');
     await a.ev(`document.getElementById('data-default').click()`); await a.until(`!document.getElementById('data-default')`, 'back on the default');
     assert.ok(!fs.existsSync(path.join(a.dir, 'location.json'))); assert.deepEqual(await titles(a), ['Old copy', 'Meanwhile']);
   });

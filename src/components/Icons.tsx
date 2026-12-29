@@ -1,3 +1,5 @@
+import '../../electron/pop-icons.js';
+
 const P: Record<string, string> = {
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4-4',
@@ -25,6 +27,12 @@ const P: Record<string, string> = {
   dock: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM15 5v14',
   bell: 'M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7zM10 20a2 2 0 0 0 4 0',
   right: 'M9 6l6 6-6 6',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7L12 6.3M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1',
+  marker: 'M4 20h16M7 16l-1-3L15 4l5 5-9 9H8zM12 7l5 5',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  quote: 'M5 8h5v5c0 2-1 3.5-3.5 4M14 8h5v5c0 2-1 3.5-3.5 4',
+  image: 'M4 5h16v14H4zM8 10.5h.01M4 17l5-4 3 2.5 4-4 4 4',
+  table: 'M4 5h16v14H4zM4 10h16M10 10v9',
 };
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   return (
@@ -33,4 +41,10 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
       <path d={P[name]} />
     </svg>
   );
+}
+
+/** A drawn icon for an emoji the app itself hands out (nudges, reminders); any other emoji is shown as it is. */
+export function PopIcon({ emoji, size = 19 }: { emoji: string; size?: number }) {
+  const d = (globalThis as any).POP_ICONS[emoji] as string | undefined;
+  return d ? <svg className="popicon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg> : <span className="emoji">{emoji}</span>;
 }

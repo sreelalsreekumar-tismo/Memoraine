@@ -7,7 +7,12 @@ const MOBILE = !!(window as any).__mobile; // the phone app has no Google link, 
 export type Prefs = { theme: 'light' | 'dark' | 'auto'; font: 'serif' | 'sans'; size: 'S' | 'M' | 'L'; width: 'narrow' | 'normal' | 'wide' | 'full'; eyeRest: boolean; railLabels: boolean };
 export const DEFAULT_PREFS: Prefs = { theme: 'auto', font: 'serif', size: 'M', width: 'normal', eyeRest: false, railLabels: true };
 
+const SECTIONS = ['Appearance', 'Wellbeing', 'Reminders', ...(MOBILE ? [] : ['Google Calendar', 'Claude Code']), 'Backup', ...(MOBILE ? [] : ['System', 'Shortcuts'])];
+let last = SECTIONS[0]; // the section that was open, until the app closes
+
 export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) {
+  const [sec, setSecState] = useState(last);
+  const setSec = (s: string) => { last = s; setSecState(s); };
   const [auto, setAuto] = useState(false);
   useEffect(() => { db.getAutostart().then(setAuto); }, []);
   const [ics, setIcs] = useState<IcsStatus | null>(null), [url, setUrl] = useState(''), [busy, setBusy] = useState(false);
@@ -29,20 +34,25 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
   const seg = <K extends keyof Prefs>(key: K, opts: [Prefs[K], string][]) => (
     <div className="seg" style={{ margin: 0 }}>{opts.map(([v, label]) => <button key={String(v)} className={prefs[key] === v ? 'on' : ''} onClick={() => set({ [key]: v } as Partial<Prefs>)}>{label}</button>)}</div>);
   return (
-    <div className="doc">
+    <div className="doc settings">
       <h1>Settings</h1>
-      <p className="muted" style={{ margin: 0 }}>Make Memoraine comfortable for long working days.</p>
-      <h3>Appearance</h3>
+      <div className="setcols">
+      <nav className="setnav" aria-label="Settings">{SECTIONS.map(s => <button key={s} className={s === sec ? 'on' : ''} aria-current={s === sec ? 'page' : undefined} onClick={() => setSec(s)}>{s}
+        {s === 'Backup' && (folder?.fallback || folder?.pending) && <i className="badge" role="img" aria-label="needs attention" />}</button>)}</nav>
+      <div className="setbody">
+      {sec === 'Appearance' && <><h2>Appearance</h2>
       <div className="setting"><div className="info"><b>Theme</b><span>Auto follows your computer's light or dark setting. Night is the dark theme.</span></div>{seg('theme', [['light', 'Light'], ['dark', 'Night'], ['auto', 'Auto']])}</div>
       <div className="setting"><div className="info"><b>Editor font</b><span>Serif reads like a book; Sans is more compact.</span></div>{seg('font', [['serif', 'Serif'], ['sans', 'Sans']])}</div>
       <div className="setting"><div className="info"><b>Text size</b></div>{seg('size', [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']])}</div>
       <div className="setting"><div className="info"><b>Page width</b><span>Applies to every screen. Full uses all the space; narrower lines are easier to read.</span></div>{seg('width', [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide'], ['full', 'Full']])}</div>
-      <div className="setting"><div className="info"><b>Labels on the side bar</b><span>Show a short name under each icon. Turn off for a slimmer, quieter bar.</span></div>
-        <input type="checkbox" className="switch" checked={prefs.railLabels} onChange={e => set({ railLabels: e.target.checked })} /></div>
-      <h3>Wellbeing</h3>
+      {!MOBILE && <div className="setting"><div className="info"><b>Labels on the side bar</b><span>Show a short name under each icon. Turn off for a slimmer, quieter bar.</span></div>
+        <input type="checkbox" className="switch" checked={prefs.railLabels} onChange={e => set({ railLabels: e.target.checked })} /></div>}
+      </>}
+      {sec === 'Wellbeing' && <><h2>Wellbeing</h2>
       <div className="setting"><div className="info"><b>Eye-rest reminder</b><span>Every 20 minutes, a gentle nudge to look away for 20 seconds.</span></div>
         <input type="checkbox" className="switch" checked={prefs.eyeRest} onChange={e => set({ eyeRest: e.target.checked })} /></div>
-      <h3>Reminders</h3>
+      </>}
+      {sec === 'Reminders' && <><h2>Reminders</h2>
       <div className="setting"><div className="info"><b>Pop-up reminders</b><span>Reminders for events and tasks, and your nudges, drop in at the top of the screen, even when Memoraine is closed to the tray and another app is in front. Turn off to stop them all.</span></div>
         <input type="checkbox" className="switch" checked={popups} onChange={async e => setPopups((await db.settings.set({ popups: e.target.checked })).popups)} /></div>
       <div className="setting"><div className="info"><b>Pop-up before a task is due</b><span>For tasks that have a time, like Google Calendar.</span></div>
@@ -56,15 +66,15 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <div className="setting"><div className="info"><b>Morning brief time</b><span>It shows from this time on, the first time Memoraine is running that day.</span></div>
         <Select value={briefTime} className="w150" disabled={!brief} onChange={async v => setBriefTime((await db.settings.set({ briefTime: v })).briefTime)}
           options={['06:30', '07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00'].map(t => ({ value: t, label: t }))} /></div>
-      {!MOBILE && <>
-      <h3>Google Calendar</h3>
+      </>}
+      {sec === 'Google Calendar' && <><h2>Google Calendar</h2>
       {ics?.connected ? (<>
         <div className="setting"><div className="info"><b>Connected</b>
           <span>{ics.error ? <span className="err">{ics.error}</span> : `${ics.count} events shown, read-only. Last updated ${ics.last ? new Date(ics.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'just now'}; refreshes every 15 minutes.`}</span></div>
           <span style={{ display: 'flex', gap: 6 }}>
             <button className="btn" disabled={busy} onClick={() => run(db.ics.sync())}>{busy ? 'Updating…' : 'Update now'}</button>
             <button className="btn danger" disabled={busy} onClick={() => run(db.ics.remove())}>Disconnect</button></span></div>
-        <div className="setting"><div className="info"><b>Pop-up before Google events</b><span>How early the reminder pill appears. All-day events remind you at 9:00.</span></div>
+        <div className="setting"><div className="info"><b>Pop-up before Google events</b><span>How early the reminder appears. All-day events remind you at 9:00.</span></div>
           <Select value={ics.reminder ?? 10} options={[-1, 0, 5, 10, 15, 30].map(m => ({ value: m, label: m < 0 ? 'Off' : m ? m + ' min before' : 'At start' }))} onChange={m => run(db.ics.setReminder(m))} /></div>
       </>) : (
         <div className="setting" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
@@ -76,13 +86,14 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
           {ics?.error && <span className="small err">{ics.error}</span>}
         </div>
       )}
-      <h3>Claude Code</h3>
+      </>}
+      {sec === 'Claude Code' && <><h2>Claude Code</h2>
       <div className="setting"><div className="info"><b>Let Claude Code use your notes</b>
         <span>Run this once in a terminal. Claude can then search, read and edit your notes, tasks and events. Pages it removes go to the Trash (restorable for 30 days); it never empties the Trash.</span></div></div>
       <div className="mcpcmd"><code>{mcpCmd}</code>
         <button className="btn" onClick={() => navigator.clipboard.writeText(mcpCmd).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? 'Copied' : 'Copy'}</button></div>
       </>}
-      <h3>Backup</h3>
+      {sec === 'Backup' && <><h2>Backup</h2>
       {folder && <div className="setting"><div className="info"><b>Where your data is kept</b>
         <span>{folder.shared ? 'A folder you chose: ' : MOBILE ? 'Inside the app, on this phone' : 'The default folder for this computer: '}{(folder.shared || !MOBILE) && <code id="data-dir">{folder.dir}</code>}</span>
         <span>{MOBILE ? 'Pick a folder that is kept in sync with your computer to open the same notes on both. Android lists only the cloud apps that let other apps use a whole folder, so yours may be missing or may refuse. In that case pick a folder on this phone and let a separate folder-sync app keep it in step with your cloud storage.'
@@ -95,13 +106,15 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
         <button className="btn" id="export-all" onClick={() => db.backup.export()}>Export…</button></div>
       <div className="setting"><div className="info"><b>Import pages</b><span>Add pages from a folder of Markdown or HTML files, including a Notion export. Nothing is overwritten.</span></div>
         <button className="btn" id="import-all" onClick={() => db.backup.import()}>Import…</button></div>
-      {!MOBILE && <>
-      <h3>System</h3>
+      </>}
+      {sec === 'System' && <><h2>System</h2>
       <div className="setting"><div className="info"><b>Start with Windows</b><span>Runs quietly in the tray so reminders always fire.</span></div>
         <input type="checkbox" className="switch" checked={auto} onChange={async e => setAuto(await db.setAutostart(e.target.checked))} /></div>
-      <h3>Shortcuts</h3>
+      </>}
+      {sec === 'Shortcuts' && <><h2>Shortcuts</h2>
       <ShortcutList />
       </>}
+      </div></div>
     </div>
   );
 }
