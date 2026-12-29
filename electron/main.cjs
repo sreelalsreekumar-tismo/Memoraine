@@ -334,7 +334,7 @@ const escHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g
 function openCapture() {
   if (alive(capWin)) { capWin.show(); capWin.focus(); return; }
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const W = 560, H = 150;
+  const W = 620, H = 192; // the box in capture.html with 10px around it
   capWin = new BrowserWindow({
     width: W, height: H, x: Math.round(workArea.x + (workArea.width - W) / 2), y: Math.round(workArea.y + workArea.height * 0.22),
     frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false,

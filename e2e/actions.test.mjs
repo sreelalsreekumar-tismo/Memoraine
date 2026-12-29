@@ -20,6 +20,7 @@ const refresh = async () => { await a.ev('window.dispatchEvent(new Event("focus"
 const closeAll = async () => { for (let i = 0; i < 5 && await a.ev(`(() => { const o = [...document.querySelectorAll('.overlay')].at(-1); o?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return !!o; })()`); i++) await a.sleep(120); }; // windows an earlier test left open
 const reset = async () => { await closeAll(); for (const t of ['tasks', 'events', 'nudges', 'pages', 'sections']) await a.run(`DELETE FROM ${t}`); await refresh(); };
 const go = async name => { await a.click('.rail button', name); await a.sleep(250); };
+const settings = async section => { await go('Settings'); await a.click('.setnav button', section); await a.sleep(120); }; // Settings shows one section at a time
 const text = () => a.text();
 const hasText = async s => (await text()).includes(s);
 const doc = () => a.ev("document.querySelector('.doc').innerText");
@@ -32,14 +33,12 @@ const confirmIfAsked = async () => { await a.sleep(250); if (await a.ev(`!!docum
 const openDay = async k => { await a.ev(`[...document.querySelectorAll('.cell')].find(c => c.querySelector('.num') && !c.classList.contains('dim') && c.querySelector('.num').textContent.trim() === '${+k.slice(8)}').click()`); await a.sleep(250); };
 const typeInEditor = s => a.ev(`(() => { const e = document.querySelector('.ProseMirror'); e.focus(); document.execCommand('insertText', false, ${JSON.stringify(s)}); })()`);
 
-test('Home: the counts follow the data live, and the quick buttons and recent pages navigate', async () => {
+test('Home: the counts follow the data live, and the recent pages navigate', async () => {
   await reset(); await go('Home');
   assert.ok((await doc()).includes('Nothing is due today'));
   await a.run("INSERT INTO tasks(title,due) VALUES('A',?),('B',?),('C',NULL)", [day(), day(-1)]); await refresh();
   assert.equal(await a.ev(`[...document.querySelectorAll('.doc b')].slice(0, 3).map(b => b.textContent).join(',')`), '1,1,3'); // due today, overdue, open
   await a.run("INSERT INTO pages(title,text) VALUES('Recent one','x')"); await refresh();
-  await a.click('.doc button', 'Tasks'); await a.sleep(250); assert.ok(await a.ev(`!!document.querySelector('input.grow')`));
-  await go('Home'); await a.click('.doc button', 'Calendar'); await a.sleep(250); assert.ok((await a.ev(`document.querySelectorAll('.cell').length`)) >= 28);
   await go('Home'); await openPage('Recent one'); assert.ok(await a.ev(`!!document.querySelector('.ProseMirror')`));
   await go('Home'); await a.click('.doc button', 'New page'); await a.until(`document.querySelector('.ProseMirror')`, 'the new page');
   assert.equal((await a.sql("SELECT COUNT(*) n FROM pages WHERE COALESCE(kind,'')=''"))[0].n, 2);
@@ -218,22 +217,23 @@ test('Search: an empty box lists recent pages, typing finds pages and tasks, and
 });
 
 test('Settings: side bar labels, eye-rest and the font buttons toggle and are remembered', async () => {
-  await go('Settings');
+  await settings('Appearance');
   const sw = label => `[...document.querySelectorAll('.setting')].find(r => r.textContent.includes(${JSON.stringify(label)})).querySelector('input.switch')`;
   assert.equal(await a.ev(`!!document.querySelector('.rail.labels')`), true);
   await a.ev(sw('Labels on the side bar') + '.click()'); await a.sleep(250);
   assert.equal(await a.ev(`!!document.querySelector('.rail.labels')`), false); assert.equal(JSON.parse(await a.ev(`localStorage.getItem('prefs')`)).railLabels, false);
   await a.ev(sw('Labels on the side bar') + '.click()'); await a.sleep(250); assert.equal(await a.ev(`!!document.querySelector('.rail.labels')`), true);
-  const eye = await a.ev(sw('Eye-rest reminder') + '.checked'); await a.ev(sw('Eye-rest reminder') + '.click()'); await a.sleep(250);
+  await settings('Wellbeing'); const eye = await a.ev(sw('Eye-rest reminder') + '.checked'); await a.ev(sw('Eye-rest reminder') + '.click()'); await a.sleep(250);
   assert.equal(JSON.parse(await a.ev(`localStorage.getItem('prefs')`)).eyeRest, !eye); await a.ev(sw('Eye-rest reminder') + '.click()'); await a.sleep(200);
-  await a.click('.seg button', 'Sans'); await a.sleep(200); assert.ok((await a.ev(`document.documentElement.style.getPropertyValue('--editor-font')`)).includes('sans')); await a.click('.seg button', 'Serif');
+  await settings('Appearance'); await a.click('.seg button', 'Sans'); await a.sleep(200); assert.ok((await a.ev(`document.documentElement.style.getPropertyValue('--editor-font')`)).includes('sans')); await a.click('.seg button', 'Serif');
 });
 
 test('Settings: the Claude Code command has a working Copy button, and Update / Disconnect show only when Google is connected', async () => {
-  await go('Settings');
+  await settings('Claude Code');
   assert.ok((await a.ev(`document.querySelector('.mcpcmd code').textContent`)).includes('claude mcp add memoraine'));
   await a.ev(`window.__copied = ''; navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }`);
   await a.click('.mcpcmd .btn', 'Copy'); await a.sleep(250); assert.ok((await a.ev('window.__copied')).includes('claude mcp add memoraine')); assert.ok(await hasText('Copied'));
+  await settings('Google Calendar'); assert.ok(await a.ev(`!!${a.q('.btn', 'Connect')}`));
   assert.equal(await a.ev(`!!${a.q('.btn', 'Update now')}`), false); assert.equal(await a.ev(`!!${a.q('.btn', 'Disconnect')}`), false);
 });
 
@@ -277,7 +277,7 @@ test('Page list: a name like "Project 2" shows in full even with the list at its
 
 test('Pop-up notifications use the same light or night theme as the app', async () => {
   for (const [label, want] of [['Night', 'dark'], ['Light', 'light']]) {
-    await go('Settings'); await a.click('.seg button', label); await a.sleep(300);
+    await settings('Appearance'); await a.click('.seg button', label); await a.sleep(300);
     await a.ev(`window.native.toast({ title: 'Theme check ${want}', sub: 'sub' })`);
     let url = '';
     for (let i = 0; i < 40 && !url; i++) { url = (await a.targets()).map(t => t.url).find(u => /toast\.html/.test(u) && u.includes('Theme%20check%20' + want)) || ''; if (!url) await a.sleep(100); }
@@ -530,14 +530,14 @@ test('Backup: Export writes every page as Markdown, and Import brings them back'
   const sec = (await a.sql('SELECT id FROM sections'))[0].id;
   await a.run("INSERT INTO pages(title,content,text,section_id,tags) VALUES('Roadmap','<h2>Goals</h2><ul><li><p>ship it</p></li></ul>','Goals ship it',?,',plan,')", [sec]);
   await a.run("INSERT INTO pages(title,content,text) VALUES('Loose note','<p>just text</p>','just text')");
-  await go('Settings'); await a.ev("document.getElementById('export-all').click()"); await a.sleep(800);
+  await settings('Backup'); await a.ev("document.getElementById('export-all').click()"); await a.sleep(800);
   const file = path.join(pickDir, 'Memoraine export', 'Work', 'Roadmap.md');
   assert.ok(existsSync(file), 'exported file: ' + readdirSync(pickDir));
   const md = readFileSync(file, 'utf8');
   assert.ok(md.includes('# Roadmap') && md.includes('Tags: #plan') && md.includes('## Goals') && md.includes('- ship it'), md);
   assert.ok(existsSync(path.join(pickDir, 'Memoraine export', 'Loose note.md')));
   await a.run('DELETE FROM pages'); await a.run('DELETE FROM sections'); await refresh();
-  await go('Settings'); await a.ev("document.getElementById('import-all').click()");
+  await settings('Backup'); await a.ev("document.getElementById('import-all').click()");
   await a.until(`document.body.innerText.length > 0`, 'page'); await a.sleep(800);
   const pages = await a.sql("SELECT title,tags,section_id FROM pages ORDER BY title");
   assert.deepEqual(pages.map(p => p.title), ['Loose note', 'Roadmap']);
@@ -607,7 +607,7 @@ test('Data folder: move the data to a chosen folder (one file, no -wal), keep wo
   await reset();
   await a.run("INSERT INTO pages(title,content,text) VALUES('Shared note','<p>hi</p>','hi')"); await refresh();
   const defaultDir = (await a.ev('window.native.dataFolder.info()')).dir;
-  await go('Settings'); await a.until(`document.getElementById('data-dir')`, 'the data folder row');
+  await settings('Backup'); await a.until(`document.getElementById('data-dir')`, 'the data folder row');
   assert.equal(await a.ev(`document.getElementById('data-dir').textContent`), defaultDir);
   assert.equal(await a.ev(`!!document.getElementById('data-default')`), false, 'no "use the default" button while on the default');
   await a.ev(`document.getElementById('data-change').click()`);
@@ -634,7 +634,7 @@ test('Nudges: add one with two times, change it, switch it off, fold the list an
   await reset(); await go('Tasks'); await tab('All');
   await a.click('.nudges .btn', 'New nudge'); await a.until(`document.querySelector('.nudgedlg')`, 'the nudge editor');
   assert.equal(await a.ev(`document.querySelector('.nudgedlg .btn.primary').disabled`), true, 'needs a name and a time');
-  await a.type('.nudgedlg input', 'Snacks'); await a.click('.nicons button', '🍎'); await pick('Add a time', '16:30', '.nudgedlg'); await pick('Add a time', '11:00', '.nudgedlg');
+  await a.type('.nudgedlg input', 'Snacks'); await a.click('.nicons button', 'Icon 🍎'); await pick('Add a time', '16:30', '.nudgedlg'); await pick('Add a time', '11:00', '.nudgedlg');
   await a.click('.nudgedlg .btn.primary', 'Save'); await a.sleep(400);
   assert.deepEqual(await nudgeRow(), [{ title: 'Snacks', times: '11:00,16:30', repeat: 'daily', active: 1 }]);
   assert.match(await a.ev(`document.querySelector('.nudge').innerText`), /Snacks\s+Every day at 11:00, 16:30/);
@@ -755,7 +755,7 @@ test('Calendar: moving the start keeps the length, a busy day shows "+n more", a
 
 test('Screens open at the top, and Today brings the day into view', async () => {
   await reset(); await a.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 520, deviceScaleFactor: 1, mobile: false }); // low enough for both screens to scroll
-  await go('Settings'); await a.ev(`document.querySelector('.canvas').scrollTo(0, 9999)`); await a.sleep(150); assert.ok(await a.ev(`document.querySelector('.canvas').scrollTop > 200`));
+  await settings('Reminders'); await a.ev(`document.querySelector('.canvas').scrollTo(0, 9999)`); await a.sleep(150); assert.ok(await a.ev(`document.querySelector('.canvas').scrollTop > 200`));
   await go('Calendar'); assert.ok(await a.ev(`(c => c.scrollHeight - c.clientHeight > 100)(document.querySelector('.canvas'))`), 'the calendar is long enough to tell'); assert.equal(await a.ev(`document.querySelector('.canvas').scrollTop`), 0);
   await a.click('.calhead .btn', 'Today'); await a.sleep(300);
   assert.ok(await a.ev(`(() => { const r = document.querySelector('.cell.today').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 40; })()`)); await a.send('Emulation.clearDeviceMetricsOverride');

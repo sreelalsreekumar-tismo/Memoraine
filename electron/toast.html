@@ -29,7 +29,7 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-famil
 .big.date{font-size:38px;font-weight:500}
 .txt{flex:1;min-width:0;padding:0 14px 0 16px}
 .t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:17px;line-height:1.3}
-.t b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t i{font-style:normal;font-size:18px;line-height:1;flex:none}
+.t b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t i{font-style:normal;font-size:18px;line-height:1;flex:none;color:var(--accent)}.t i svg{display:block}
 .s{font-size:14px;line-height:1.35;margin-top:1px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* a task: "Done" with a tick box above the two snooze choices */
 .act{align-self:stretch;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line)}
@@ -50,13 +50,14 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-famil
 <div class="txt"><div class="t"><i id="d"></i><b id="t"></b></div><div class="s" id="s"></div></div>
 <div class="act" id="act" hidden><button class="done" id="done" hidden>Done</button><div class="snz" id="snz" hidden><button data-m="10" title="Show it again in 10 minutes">10 min</button><button data-m="tomorrow" title="Show it again tomorrow">Tomorrow</button></div><button class="undo" id="undo" hidden>Undo</button></div>
 </div>
+<script src="pop-icons.js"></script>
 <script>
 const q=new URLSearchParams(location.search),$=id=>document.getElementById(id),p=$('p');
 document.documentElement.dataset.theme=q.get('theme')==='dark'?'dark':'light';
 const sub=q.get('sub')||'',now=new Date(),wd=now.toLocaleDateString(undefined,{weekday:'short'});
 // "Starts in 5 min, at 10:00": the time goes on the leaf in large numbers, so it is not repeated in the text
 const m=/^((?:Starts|Starting|Due|Reminder)\b.*?),?(?: at)? (\d\d:\d\d)$/.exec(sub);
-$('t').textContent=$('t').title=q.get('title')||'';$('d').textContent=q.get('icon')||'📅';$('s').textContent=m?m[1]:sub;
+$('t').textContent=$('t').title=q.get('title')||'';{const i=q.get('icon')||'📅',path=POP_ICONS[i];if(path)$('d').innerHTML=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;else $('d').textContent=i;}$('s').textContent=m?m[1]:sub;
 $('day').textContent=m?wd+' '+now.getDate():wd;$('big').textContent=m?m[2]:now.getDate();if(!m)$('big').className='big date';
 const task=q.get('kind')==='task',snooze=q.get('snooze')==='1';
 let gone=false,ticked=false,busy=false,timer;

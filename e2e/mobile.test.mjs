@@ -13,12 +13,13 @@ before(async () => { if (browserAvailable) m = await launchMobile(); });
 after(async () => { await m?.close(); });
 const opts = { skip: !browserAvailable && 'no Edge or Chrome found' };
 const tab = async name => { await m.click('.mtab', name); await m.sleep(350); };
+const settings = async section => { await tab('Home'); await m.click('.home-set', 'Settings'); await m.sleep(300); if (section) { await m.click('.setnav button', section); await m.sleep(200); } }; // the gear at the top of Home, one section at a time
 const over = `Math.max(document.documentElement.scrollWidth - innerWidth, (document.querySelector('.canvas') ? document.querySelector('.canvas').scrollWidth - document.querySelector('.canvas').clientWidth : 0))`;
 
 test('Phone: a tab bar replaces the side bar, and the app starts from its own empty database', opts, async () => {
   assert.equal(await m.ev('window.__mobile'), true);
   assert.equal(await m.ev(`!!document.querySelector('.rail')`), false);
-  assert.deepEqual(await m.ev(`[...document.querySelectorAll('.mtab')].map(b => b.textContent.trim())`), ['Home', 'Pages', 'Tasks', 'Calendar', 'Search', 'Settings']);
+  assert.deepEqual(await m.ev(`[...document.querySelectorAll('.mtab')].map(b => b.textContent.trim())`), ['Home', 'Pages', 'Tasks', 'Calendar', 'Search']);
   assert.equal((await m.sql('SELECT COUNT(*) n FROM pages'))[0].n, 0);
   assert.ok((await m.text()).includes('Tap New page'), 'the tips talk about taps, not keyboard shortcuts');
 });
@@ -41,8 +42,8 @@ test('Phone: write a page, add a task and an event, reload, and everything is st
 
 test('Phone: the screens fit a 360px-wide phone (no sideways scrolling) and Settings leaves out the desktop-only parts', opts, async () => {
   await m.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true }); await m.sleep(300);
-  for (const t of ['Home', 'Pages', 'Tasks', 'Calendar', 'Settings']) { await tab(t); assert.equal(await m.ev(over), 0, t + ' runs off the screen'); }
-  const settings = (await m.text()).toLowerCase();
+  for (const t of ['Home', 'Pages', 'Tasks', 'Calendar']) { await tab(t); assert.equal(await m.ev(over), 0, t + ' runs off the screen'); }
+  await settings(); let all = ''; for (const s of await m.ev(`[...document.querySelectorAll('.setnav button')].map(b => b.textContent)`)) { await m.click('.setnav button', s); await m.sleep(150); assert.equal(await m.ev(over), 0, s + ' runs off the screen'); all += (await m.text()).toLowerCase(); }
   await tab('Tasks'); await m.ev(`document.querySelector('.nudges .btn').click()`); await m.until(`document.querySelector('.nudgedlg')`, 'the nudge editor');
   assert.equal(await m.ev(over), 0, 'the nudge editor runs off the screen'); assert.ok(await m.ev(`(() => { const d = document.querySelector('.nudgedlg'); return d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth; })()`), 'the nudge editor is too wide');
   await m.ev(`(() => { const e = document.querySelector('.nudgedlg input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, 'Water with a rather long name for a small screen'); e.dispatchEvent(new Event('input', { bubbles: true })); })()`); await m.click('.nudgedlg .sel-btn', 'Add a time'); await m.click('.mopt', '10:00'); await m.sleep(150);
@@ -52,8 +53,8 @@ test('Phone: the screens fit a 360px-wide phone (no sideways scrolling) and Sett
   await m.ev(`document.querySelector('.dm-event').click()`); await m.until(`document.querySelector('.modal.form')`, 'the event editor'); assert.ok(await m.ev(`(() => { const d = document.querySelector('.modal.form'), b = d.querySelector('.btn.primary').getBoundingClientRect(); return d.scrollWidth <= d.clientWidth && b.bottom <= innerHeight && b.right <= innerWidth; })()`), 'the event editor fits');
   assert.ok(await m.ev(`[...document.querySelectorAll('.dt-field .sel-btn.date')].every(b => b.scrollWidth <= b.clientWidth)`), 'the dates stay inside their boxes');
   await m.click('.modal .btn', 'Remove only this day'); await m.until(`!document.querySelector('.modal.form')`, 'the editor to close'); assert.equal((await m.sql("SELECT skip FROM events WHERE title='Gym with a long name'"))[0].skip, today);
-  assert.ok(settings.includes('appearance') && settings.includes('backup'));
-  for (const gone of ['Claude Code', 'Start with Windows', 'Show your Google Calendar events', 'Ctrl']) assert.ok(!settings.includes(gone.toLowerCase()), gone + ' should not show on the phone');
+  assert.ok(all.includes('appearance') && all.includes('backup'));
+  for (const gone of ['Claude Code', 'Start with Windows', 'Show your Google Calendar events', 'Ctrl']) assert.ok(!all.includes(gone.toLowerCase()), gone + ' should not show on the phone');
   await tab('Pages'); await m.ev(`document.querySelector('.tree .item').click()`); await m.until(`document.querySelector('.ProseMirror')`, 'the editor');
   assert.equal(await m.ev(over), 0, 'the page editor runs off the screen');
 });
@@ -87,7 +88,7 @@ test('Phone: keeping the data in a chosen folder writes the computer app\'s own 
   await m.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await fakeFolder(); await m.nav();
   await m.run("DELETE FROM pages"); await m.run("INSERT INTO pages(title) VALUES('Made on the phone')");
-  await tab('Settings'); await m.until(`document.getElementById('data-change')`, 'the data folder row');
+  await settings('Backup'); await m.until(`document.getElementById('data-change')`, 'the data folder row');
   assert.ok((await m.text()).includes('Inside the app, on this phone'));
   await m.ev(`document.getElementById('data-change').click()`);
   await m.until(`document.getElementById('data-default')`, 'the folder is in use');
@@ -108,7 +109,7 @@ test('Phone: keeping the data in a chosen folder writes the computer app\'s own 
   await m.run("INSERT INTO pages(title) VALUES('Added after')"); await m.sleep(1500);
   db = asDb(await folderFile('memoraine.db')); assert.deepEqual(db.prepare('SELECT title FROM pages ORDER BY id').all().map(r => r.title), ['Made on the phone', 'Made on the computer', 'Added after']); db.close();
   // back to the phone's own storage
-  await tab('Settings'); await m.until(`document.getElementById('data-default')`, 'the "use the default" button'); await m.ev(`document.getElementById('data-default').click()`);
+  await settings('Backup'); await m.until(`document.getElementById('data-default')`, 'the "use the default" button'); await m.ev(`document.getElementById('data-default').click()`);
   await m.until(`!document.getElementById('data-default')`, 'back on the phone only');
   assert.equal(await m.ev(`localStorage.getItem('mem.folder')`), null);
 });

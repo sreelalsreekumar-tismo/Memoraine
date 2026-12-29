@@ -38,7 +38,7 @@ Most note apps want you to sign in, sync to a server and learn a lot of menus. M
 Pages are rich documents: headings, lists, checklists, quotes, tables, images, and collapsible **toggle lists** (type `> ` and a space). Type `/` on any line to insert a block, or `[[` to link to another page. Pages can have subpages, and everything saves as you type. Hover any block and drag the dots on its left (or press Ctrl+Shift+Up / Down) to move it, including into or out of a toggle or list.
 
 <p align="center">
-  <img src="docs/screenshots/page.png" alt="A page with headings, a bullet list and toggle lists" width="900">
+  <img src="docs/screenshots/page.png" alt="A page with headings, a to-do list, a bullet list and a quote" width="900">
 </p>
 
 ### Group pages into sections
@@ -48,7 +48,7 @@ Make sections such as **Study** or **Work** in the page list, then drag pages in
 Click any day in the **Calendar** and choose *Daily note*. It opens as a full page that does not clutter your page list, and shows that day's events and tasks above it. Days with something written get a dark-green circle, and today is shaded light green. `Ctrl D` jumps straight to today's note.
 
 <p align="center">
-  <img src="docs/screenshots/calendar.png" alt="Month calendar with today shaded and days that have a daily note circled" width="900">
+  <img src="docs/screenshots/calendar.png" alt="Month calendar with today shaded and circled, and events in colour" width="900">
 </p>
 
 ### Plan with tasks and a calendar
@@ -100,7 +100,7 @@ Where your data lives: `%APPDATA%\memoraine\memoraine.db` (notes, tasks, events)
 
 ## Settings
 
-Open **Settings** from the side bar (or `Ctrl ,`). Changes apply at once.
+Open **Settings** from the side bar (or `Ctrl ,`), or with the gear at the top of Home on the phone. It shows one section at a time; pick one from the list. Changes apply at once.
 
 | Section | What you can set |
 | --- | --- |

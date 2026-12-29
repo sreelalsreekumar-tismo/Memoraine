@@ -3,7 +3,7 @@ import { db, Ev, Task, iso, occurs, toggleTask, onData, eventColor, eventTime } 
 
 const hhmm = (e: Ev) => (e.all_day ? 'All day' : e.start.slice(11, 16));
 
-export default function TodayDock({ width, openToday }: { width?: number; openToday: () => void }) {
+export default function TodayDock({ width, openToday, inline }: { width?: number; openToday: () => void; inline?: boolean /* on the phone's Home, which already shows the date */ }) {
   const [note, setNote] = useState('');
   const [events, setEvents] = useState<Ev[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -23,10 +23,10 @@ export default function TodayDock({ width, openToday }: { width?: number; openTo
   const upcoming = timed.find(e => mins(e) >= 0);
   const today = iso(now);
   return (
-    <aside className="dock" style={{ width }}>
+    <aside className={'dock' + (inline ? ' inline' : '')} style={{ width }}>
       <div className="panel">
-        <h2>Today</h2>
-        <div className="sub">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+        {!inline && <><h2>Today</h2>
+        <div className="sub">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div></>}
         {upcoming ? (
           <div className="next"><small>Next up</small><b>{upcoming.title}</b>
             <span>{mins(upcoming) === 0 ? 'Starting now' : mins(upcoming) < 60 ? `in ${mins(upcoming)} min` : `in ${Math.floor(mins(upcoming) / 60)} h ${mins(upcoming) % 60} min`}, {hhmm(upcoming)}</span></div>
@@ -45,7 +45,7 @@ export default function TodayDock({ width, openToday }: { width?: number; openTo
         {tasks.length === 0 && <div className="none">No tasks due today.</div>}
         {tasks.map(t => (
           <div key={t.id} className="dt">
-            <input type="checkbox" className="chk" onChange={async () => { await toggleTask(t); load(); }} />
+            <input type="checkbox" className="chk" aria-label={'Done: ' + t.title} onChange={async () => { await toggleTask(t); load(); }} />
             <span className="grow">{t.title}</span>
             {t.due!.slice(0, 10) < today && <span className="tag late">Overdue</span>}
           </div>))}

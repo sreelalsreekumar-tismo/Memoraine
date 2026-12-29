@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, Nudge, onData } from '../api';
-import { Icon } from './Icons';
+import { Icon, PopIcon } from './Icons';
 import { Select, timeOptions } from './Pickers';
 import RepeatPicker, { repeatLabel } from './RepeatPicker';
 import { useEscape } from './useEscape';
@@ -12,7 +12,7 @@ const summary = (n: Nudge) => { const t = timesOf(n), days = n.repeat === 'daily
 /** Pop-ups at fixed times (snacks, water) that need no ticking off: a section above the tasks that folds away. */
 export default function Nudges() {
   const [list, setList] = useState<Nudge[]>([]);
-  const [open, setOpenState] = useState(() => localStorage.getItem('memoraine.nudgesOpen') !== 'false');
+  const [open, setOpenState] = useState(() => (localStorage.getItem('memoraine.nudgesOpen') ?? String(!(window as any).__mobile)) === 'true');
   const setOpen = (v: boolean) => { setOpenState(v); localStorage.setItem('memoraine.nudgesOpen', String(v)); };
   const [edit, setEdit] = useState<Partial<Nudge> | null>(null);
   const [popups, setPopups] = useState(true);
@@ -31,7 +31,7 @@ export default function Nudges() {
       {open && list.length === 0 && <p className="muted small nempty">For snacks, water or a break: a small reminder at the times you choose, and nothing to mark as done.</p>}
       {open && list.map(n => (
         <div key={n.id} className={'nudge' + (n.active === 1 ? '' : ' off')}>
-          <button className="nedit" title="Click to edit" onClick={() => setEdit(n)}><span className="emoji">{n.icon || '🔔'}</span>
+          <button className="nedit" title="Click to edit" onClick={() => setEdit(n)}><PopIcon emoji={n.icon || '🔔'} />
             <span className="grow"><span className="nname">{n.title}</span><small>{summary(n)}</small></span></button>
           <input type="checkbox" className="switch" aria-label={`${n.title} on or off`} checked={n.active === 1} onChange={e => db.run('UPDATE nudges SET active=? WHERE id=?', [e.target.checked ? 1 : 0, n.id])} />
         </div>))}
@@ -59,8 +59,8 @@ function NudgeEditor({ nudge, close }: { nudge: Partial<Nudge>; close: () => voi
     <div className="overlay" onMouseDown={close}>
       <div className="modal form nudgedlg" onMouseDown={e => e.stopPropagation()}>
         <h3>{nudge.id ? 'Edit nudge' : 'New nudge'}</h3>
-        <input autoFocus placeholder="What for? Snacks, water, a short walk…" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()} />
-        <div className="nicons" role="group" aria-label="Icon">{(ICONS.includes(icon) ? ICONS : [icon, ...ICONS]).map(i => <button type="button" key={i} className={i === icon ? 'on' : ''} aria-pressed={i === icon} aria-label={'Icon ' + i} onClick={() => setIcon(i)}>{i}</button>)}</div>
+        <input autoFocus className="ftitle" placeholder="What for? Snacks, water, a short walk…" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()} />
+        <div className="nicons" role="group" aria-label="Icon">{(ICONS.includes(icon) ? ICONS : [icon, ...ICONS]).map(i => <button type="button" key={i} className={i === icon ? 'on' : ''} aria-pressed={i === icon} aria-label={'Icon ' + i} onClick={() => setIcon(i)}><PopIcon emoji={i} size={18} /></button>)}</div>
         <div className="frow"><span>Days</span><RepeatPicker value={repeat} onChange={setRepeat} daysOnly /></div>
         <div className="frow"><span>Times</span><Select value="" placeholder="Add a time" openAt="08:00" options={timeOptions().filter(o => !times.includes(o.value))} onChange={add} /></div>
         {times.length > 0 && <div className="ntimes">{times.map(t => <span key={t} className="tag">{t}<button type="button" aria-label={'Remove ' + t} onClick={() => setTimes(times.filter(x => x !== t))}><Icon name="x" size={12} /></button></span>)}

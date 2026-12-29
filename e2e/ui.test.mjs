@@ -13,6 +13,7 @@ after(async () => { await a?.close(); });
 const refresh = async () => { await a.ev('window.dispatchEvent(new Event("focus"))'); await a.sleep(350); };
 const reset = async () => { for (const t of ['tasks', 'events', 'pages']) await a.run(`DELETE FROM ${t}`); await refresh(); };
 const go = async name => { await a.click('.rail button', name); await a.sleep(250); };
+const settings = async section => { await go('Settings'); await a.click('.setnav button', section); await a.sleep(120); }; // Settings shows one section at a time
 const hasText = async s => (await a.text()).includes(s);
 const doc = () => a.ev("document.querySelector('.doc').innerText"); // the main area only (the Today panel on the right repeats today's tasks)
 // click the tick box of the task row with this title
@@ -161,7 +162,7 @@ test('Daily note: open it from the calendar, type, and the day gets its dark cir
 });
 
 test('Settings: the theme buttons change the whole look and are remembered', async () => {
-  await go('Settings');
+  await settings('Appearance');
   await a.click('.seg button', 'Night'); await a.sleep(250);
   assert.equal(await a.ev('document.documentElement.dataset.theme'), 'dark');
   assert.equal(JSON.parse(await a.ev(`localStorage.getItem('prefs')`)).theme, 'dark');
@@ -171,7 +172,7 @@ test('Settings: the theme buttons change the whole look and are remembered', asy
 });
 
 test('Settings: text size and page width change the page', async () => {
-  await go('Settings');
+  await settings('Appearance');
   await a.click('.seg button', 'Large'); await a.sleep(150);
   assert.equal(await a.ev(`document.documentElement.style.getPropertyValue('--editor-size')`), '19px');
   await a.click('.seg button', 'Full'); await a.sleep(150);
@@ -180,19 +181,19 @@ test('Settings: text size and page width change the page', async () => {
 });
 
 test('Settings: the task reminder pickers save their choice and show it after reopening', async () => {
-  await go('Settings');
+  await settings('Reminders');
   await a.click('button.sel-btn', '10 min before'); await a.click('.mopt', '15 min before'); await a.sleep(300);
   assert.equal((await a.ev(`window.native.settings.get()`)).taskLead, 15);
   await a.click('button.sel-btn', '09:00'); await a.click('.mopt', '08:00'); await a.sleep(300);
   assert.equal((await a.ev(`window.native.settings.get()`)).taskDayTime, '08:00');
-  await go('Tasks'); await go('Settings');
+  await go('Tasks'); await go('Settings'); // the section you were in is still open
   assert.ok(await a.ev(`!!${a.q('button.sel-btn', '15 min before')} && !!${a.q('button.sel-btn', '08:00')}`));
   await a.click('button.sel-btn', '15 min before'); await a.click('.mopt', '10 min before');
   await a.click('button.sel-btn', '08:00'); await a.click('.mopt', '09:00'); await a.sleep(200);
 });
 
 test('Settings: the pop-up switch turns reminders off and on', async () => {
-  await go('Settings');
+  await settings('Reminders');
   const SW = `[...document.querySelectorAll('.setting')].find(r => r.textContent.includes('Pop-up reminders')).querySelector('input.switch')`;
   const sw = () => a.ev(SW + '.checked');
   const before = await sw();
@@ -203,7 +204,7 @@ test('Settings: the pop-up switch turns reminders off and on', async () => {
 });
 
 test('Google Calendar: Connect stays disabled until a link is pasted, and a bad link shows a message', async () => {
-  await go('Settings');
+  await settings('Google Calendar');
   assert.equal(await a.ev(`${a.q('.btn.primary', 'Connect')}.disabled`), true);
   await a.type('input[placeholder^="https://calendar"]', 'https://127.0.0.1:1/nothing.ics');
   assert.equal(await a.ev(`${a.q('.btn.primary', 'Connect')}.disabled`), false);
@@ -269,7 +270,7 @@ test('Moving a page to the Trash shows a toast in the app colours, with a workin
   await a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'Temp page').click()`); await a.sleep(500);
   for (const theme of ['Light', 'Night']) {
     await a.run("UPDATE pages SET trashed=0, trashed_at=NULL"); await refresh();
-    await go('Settings'); await a.click('.seg button', theme); await a.sleep(250);
+    await settings('Appearance'); await a.click('.seg button', theme); await a.sleep(250);
     await a.ev(`[...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'Temp page').click()`); await a.sleep(500);
     await a.click('button', 'Trash'); await a.until(`document.querySelector('.toast')`, 'the toast');
     const c = await a.ev(`(() => { const t = getComputedStyle(document.querySelector('.toast')), p = getComputedStyle(document.documentElement); return { bg: t.backgroundColor, fg: t.color, surface: getComputedStyle(document.querySelector('.app')).getPropertyValue('--surface').trim() }; })()`);
@@ -282,7 +283,7 @@ test('Moving a page to the Trash shows a toast in the app colours, with a workin
 });
 
 test('Settings: Start with Windows switches on and off, and the app and the setting agree (left off afterwards)', async () => {
-  await go('Settings');
+  await settings('System');
   const SW = `[...document.querySelectorAll('.setting')].find(r => r.textContent.includes('Start with Windows')).querySelector('input.switch')`;
   assert.equal(await a.ev(SW + '.checked'), false);
   await a.ev(SW + '.click()'); await a.sleep(700);
@@ -390,7 +391,7 @@ test('Calendar day panel: from the panel you can still add an event and open the
 });
 
 test('Theme: the buttons are Light, Night and Auto; Auto follows the computer\'s light / dark setting and reacts when it changes', async () => {
-  await go('Settings');
+  await settings('Appearance');
   const labels = await a.ev(`[...document.querySelectorAll('.setting')].find(r => r.textContent.includes('Theme')).querySelectorAll('.seg button')`.replace('querySelectorAll(\'.seg button\')', 'querySelectorAll(\'.seg button\')') + '.length');
   assert.equal(labels, 3);
   const names = await a.ev(`[...[...document.querySelectorAll('.setting')].find(r => r.querySelector('b') && r.querySelector('b').textContent === 'Theme').querySelectorAll('.seg button')].map(b => b.textContent).join(',')`);

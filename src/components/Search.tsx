@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { db, WRITTEN, Page, Task, dayLabel } from '../api';
+import { db, WRITTEN, Page, Task, dayLabel, iso, shortDay } from '../api';
 import { tagLike } from '../tags';
 import type { View } from '../App';
 import { Icon } from './Icons';
@@ -62,11 +62,12 @@ export default function Search({ close, open, actions, initial = '' }: { close: 
                 ? <><Icon name="plus" /><span className="grow ell"><b>{h.action.label}</b></span>{h.action.keys && <span className="kbd">{h.action.keys}</span>}</>
                 : <><Icon name="tasks" />
                     <span className={'grow ell' + (h.task.status === 'done' ? ' done' : '')}><b>{h.task.title}</b></span>
-                    {h.task.due && <span className="tag">{h.task.due.slice(0, 10)}</span>}
+                    {h.task.due && <span className="tag">{shortDay(h.task.due.slice(0, 10), iso(new Date()))}</span>}
                     {h.task.status === 'done' && <span className="tag">Done</span>}</>}
             </div>
           </div>))}
-        {hits.length === 0 && <div className="muted pad">No results</div>}
+        {hits.length === 0 && <div className="muted pad">{q.trim() ? `Nothing found for “${q.trim()}”.` : 'No pages yet.'}</div>}
+        {!(window as any).__mobile && <div className="searchfoot"><span>Up and Down to choose</span><span>Enter to open</span><span>Esc to close</span></div>}
       </div>
     </div>
   );

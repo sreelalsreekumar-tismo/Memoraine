@@ -3,9 +3,11 @@ import RepeatPicker from './RepeatPicker';
 import { DatePicker, DateTimeField, Select } from './Pickers';
 import { useEscape } from './useEscape';
 import Confirm from './Confirm';
+import { Leaf } from './Leaf';
 import { db, Ev, iso, dayLabel, eventColor, hasDays, STANDARD_COLOR } from '../api';
 
 const COLORS = [STANDARD_COLOR, '#e03e3e', '#3f7fc4', '#d9730d', '#9065b0', '#64473a'];
+const NAMES = ['Standard', 'Red', 'Blue', 'Orange', 'Purple', 'Brown'];
 const REMIND = [-1, 0, 5, 10, 15, 30, 60].map(m => ({ value: m, label: m < 0 ? 'No reminder' : m ? m + ' min before' : 'At start' }));
 const daysIn = (skip?: string) => (skip || '').split(',').filter(Boolean);
 
@@ -60,10 +62,12 @@ export default function EventEditor({ event, day, close }: { event: Partial<Ev>;
 
   return (
     <div className="overlay" onMouseDown={close}>
-      <div className="modal form" onMouseDown={e => e.stopPropagation()}>
+      <div className="modal form leafed" onMouseDown={e => e.stopPropagation()}>
+        <Leaf day={startDay} time={edit.all_day ? 'All day' : start.slice(11, 16)} end={!edit.all_day && edit.end ? edit.end.slice(11, 16) : ''} />
+        <div className="fbody">
         {event.ext ? <ExternalEvent ev={event} onClose={close} /> : <>
           <h3>{event.id ? 'Edit event' : 'New event'}</h3>
-          <input autoFocus placeholder="Title" value={edit.title} onChange={e => set({ title: e.target.value })} onKeyDown={e => e.key === 'Enter' && save()} />
+          <input className="ftitle" autoFocus placeholder="Title" value={edit.title} onChange={e => set({ title: e.target.value })} onKeyDown={e => e.key === 'Enter' && save()} />
           <label className="frow"><span>All day</span><input type="checkbox" className="switch" checked={!!edit.all_day}
             onChange={e => set(e.target.checked ? { all_day: 1, start: startDay, end: null } : { all_day: 0, start: startDay + 'T09:00', end: startDay + 'T10:00' })} /></label>
           <div className="frow"><span>Start</span><DateTimeField allDay={!!edit.all_day} value={start}
@@ -74,7 +78,7 @@ export default function EventEditor({ event, day, close }: { event: Partial<Ev>;
           {removed > 0 && <div className="frow"><span>{removed === 1 ? '1 day removed' : removed + ' days removed'}</span><button className="btn" onClick={() => { setPutBack(true); setError(''); }}>Put back</button></div>}
           {repeats && !!edit.repeat && <div className="frow"><span>{dayLabel(day, false)}</span><button className="btn" onClick={() => save(day)}>Remove only this day</button></div>}
           <div className="frow"><span>Remind</span><Select value={edit.reminder ?? 10} onChange={v => set({ reminder: v })} options={REMIND} /></div>
-          <div className="colors">{colors.map(c => <span key={c} className={edit.color === c ? 'sel' : ''} title={c === STANDARD_COLOR ? 'Standard' : undefined} style={{ background: eventColor({ color: c }) }} onClick={() => set({ color: c })} />)}</div>
+          <div className="frow"><span>Colour</span><div className="colors" role="group" aria-label="Colour">{colors.map(c => { const name = NAMES[COLORS.indexOf(c)] ?? 'Own colour'; return <button type="button" key={c} className={edit.color === c ? 'sel' : ''} title={name} aria-label={name} aria-pressed={edit.color === c} style={{ background: eventColor({ color: c }) }} onClick={() => set({ color: c })} />; })}</div></div>
           {error && <p className="small err" role="alert" style={{ margin: 0 }}>{error}</p>}
           <div className="addrow">
             {event.id && <button className="btn danger" onClick={() => (repeats ? setAsking(true) : remove())}>{repeats ? 'Delete all days' : 'Delete'}</button>}
@@ -83,6 +87,7 @@ export default function EventEditor({ event, day, close }: { event: Partial<Ev>;
             <button className="btn primary" disabled={!edit.title?.trim()} title={edit.title?.trim() ? undefined : 'Give it a title'} onClick={() => save()}>Save</button>
           </div>
         </>}
+        </div>
       </div>
     </div>
   );
