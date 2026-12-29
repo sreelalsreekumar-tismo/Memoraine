@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { migrate } from './helpers.mjs';
-const { check } = createRequire(import.meta.url)('../electron/reminders.cjs');
+const { check, newSeen, again } = createRequire(import.meta.url)('../electron/reminders.cjs');
 
 const today = '2026-12-09';
 const at = hhmm => new Date(`${today}T${hhmm}:00`);
 const fresh = () => { const db = new DatabaseSync(':memory:'); migrate(db); return db; };
 const task = (db, title, due, status = 'todo') => Number(db.prepare('INSERT INTO tasks(title,due,status) VALUES(?,?,?)').run(title, due, status).lastInsertRowid);
+/** A task made at that moment of the test's own clock (the database would write the real time). */
+const taskMade = (db, title, due, made, anchor = '') => Number(db.prepare('INSERT INTO tasks(title,due,created_at,anchor) VALUES(?,?,?,?)').run(title, due, made.toISOString().slice(0, 19).replace('T', ' '), anchor).lastInsertRowid);
 const event = (db, title, start, reminder = 10) => db.prepare('INSERT INTO events(title,start,reminder) VALUES(?,?,?)').run(title, start, reminder);
 
 test('a task with a time pops up 10 minutes before by default, like a calendar event', () => {
@@ -107,7 +109,7 @@ test('the pop-up unfolds from its middle like a sheet of paper and folds back to
   const fs = await import('node:fs'), html = fs.readFileSync(new URL('../electron/toast.html', import.meta.url), 'utf8');
   assert.match(html, /@keyframes unfold\{0%\{transform:rotateY\(var\(--a\)\)/); assert.match(html, /@keyframes refold\{.*to\{transform:rotateY\(var\(--a\)\)/);
   assert.match(html, /panel\('l',0,panel\('l',1,f\)\);panel\('r',3,panel\('r',2,f\)\)/); // hinged from the middle outwards
-  assert.match(html, /leave\(ticked\?undefined:\(\)=>window\.toast\.click\(\)\)/); assert.match(html, /leave\(\(\)=>window\.toast\.snooze\(/);
+  assert.match(html, /leave\(ticked\?undefined:\(\)=>window\.toast\.click\(\)\)/); assert.match(html, /window\.toast\.snooze\(b\.dataset\.m\);leave\(\);/, 'the snooze is sent before the pop-up folds away, so nothing can come in between');
   assert.match(html, /prefers-reduced-motion/);
   // the time moves from the text to the leaf, for every wording that reminders.cjs uses; the morning brief keeps its sentence
   const re = new RegExp(html.match(/const m=\/(.+)\/\.exec/)[1]);
@@ -116,27 +118,60 @@ test('the pop-up unfolds from its middle like a sheet of paper and folds back to
 });
 
 test('a task does not pop up at the moment it is added: one with a time comes at its time, one with only a date stays quiet that day', () => {
-  const { newSeen } = createRequire(import.meta.url)('../electron/reminders.cjs');
   const db = fresh(), fired = new Set(), seen = newSeen(), look = t => check(db, t instanceof Date ? t : at(t), fired, 10, '09:00', seen).map(n => n.title + '|' + n.sub);
-  task(db, 'Was there', today); assert.deepEqual(look('15:00'), ['Was there|Task due today'], 'tasks that were there when the app starts do pop up');
-  task(db, 'Buy soap', today); task(db, 'Call back', `${today}T15:06`); task(db, 'Later', `${today}T15:30`); task(db, 'Too late', `${today}T14:59`);
+  taskMade(db, 'Was there', today, at('08:00')); assert.deepEqual(look('15:00'), ['Was there|Task due today'], 'tasks that were there when the app starts do pop up');
+  taskMade(db, 'Buy soap', today, at('15:00')); taskMade(db, 'Call back', `${today}T15:06`, at('15:00')); taskMade(db, 'Later', `${today}T15:30`, at('15:00')); taskMade(db, 'Too late', `${today}T14:59`, at('15:00'));
   assert.deepEqual(look('15:01'), []); assert.deepEqual(look('15:03'), []); assert.deepEqual(look('15:05'), []);
   assert.deepEqual(look('15:06'), ['Call back|Due now, 15:06']); assert.deepEqual(look('15:07'), [], 'once');
   for (let m = 8; m < 20; m++) assert.deepEqual(look(`15:${String(m).padStart(2, '0')}`), []);
   assert.deepEqual(look('15:20'), ['Later|Due in 10 min, at 15:30'], 'added in good time: the early warning as always');
   // moved to today or to another time is like added now
-  const old = task(db, 'Old one', '2026-12-20'); look('15:21'); db.prepare('UPDATE tasks SET due=? WHERE id=?').run(today, old); assert.deepEqual(look('15:22'), []); assert.deepEqual(look('15:23'), []);
+  const old = taskMade(db, 'Old one', '2026-12-20', at('08:00')); look('15:21'); db.prepare('UPDATE tasks SET due=? WHERE id=?').run(today, old); assert.deepEqual(look('15:22'), []); assert.deepEqual(look('15:23'), []);
   db.prepare('UPDATE tasks SET due=? WHERE id=?').run(`${today}T15:40`, old); look('15:24'); look('15:26'); look('15:28'); assert.deepEqual(look('15:30'), ['Old one|Due in 10 min, at 15:40']);
   // a copy that a repeating task made by itself is not something you just typed
-  db.prepare("INSERT INTO tasks(title,due,repeat,anchor) VALUES('Plants',?,'daily','2026-12-01')").run(today); assert.deepEqual(look('15:31'), ['Plants|Task due today']);
+  taskMade(db, 'Plants', today, at('15:30'), '2026-12-01'); assert.deepEqual(look('15:31'), ['Plants|Task due today']);
   // the computer slept: what came in meanwhile (from the phone, say) was not added at this moment
-  task(db, 'From the phone', today); assert.deepEqual(look('16:30'), ['From the phone|Task due today']);
+  taskMade(db, 'From the phone', today, at('16:00')); assert.deepEqual(look('16:30'), ['From the phone|Task due today']);
+  // a task without a date that gets one, and a finished one that is opened again, are things you just did as well
+  const none = taskMade(db, 'No date', null, at('08:00')), done = taskMade(db, 'Finished', today, at('08:00')); db.prepare("UPDATE tasks SET status='done' WHERE id=?").run(done); look('16:31');
+  db.prepare('UPDATE tasks SET due=? WHERE id=?').run(today, none); db.prepare("UPDATE tasks SET status='todo' WHERE id=?").run(done); assert.deepEqual(look('16:32'), []);
+});
+
+test('tasks that come in from another device or another data folder do pop up: they were not typed at this moment', () => {
+  const db = fresh(), fired = new Set(), seen = newSeen(); let outside = 0; const look = (t, d = db) => check(d, at(t), fired, 10, '09:00', seen, outside).map(n => n.title);
+  const moved = taskMade(db, 'Moved', '2026-12-20', at('07:00')); look('09:09');
+  // the sync brings in a task made last night, and one that was moved to today over there
+  taskMade(db, 'Last night', today, new Date('2026-12-08T22:00:00')); db.prepare('UPDATE tasks SET due=? WHERE id=?').run(today, moved); outside++;
+  assert.deepEqual(look('09:10').sort(), ['Last night', 'Moved']);
+  // what you type yourself still waits, also when the next change comes from outside
+  taskMade(db, 'Typed here', today, at('09:11')); assert.deepEqual(look('09:11'), []); outside++; assert.deepEqual(look('09:12'), []);
+  // another folder: other tasks with the same numbers. The quiet of the old ones is not theirs
+  const other = fresh(); for (const n of ['One', 'Two']) taskMade(other, n, '2026-12-20', at('06:00')); const third = taskMade(other, 'Three', today, at('06:00'));
+  assert.equal(third, 3, 'the same number as the task that was typed here'); fired.clear(); outside++; assert.deepEqual(look('11:00', other), ['Three']);
+});
+
+test('changing only the time of a repeating task\'s copy does not make it pop up at that moment', () => {
+  const db = fresh(), fired = new Set(), seen = newSeen(), look = t => check(db, at(t), fired, 10, '09:00', seen).map(n => n.sub);
+  const id = taskMade(db, 'Medicine', `${today}T18:00`, at('07:00'), '2026-12-01'); look('13:59'); // the app keeps the anchor when only the time changes
+  db.prepare('UPDATE tasks SET due=? WHERE id=?').run(`${today}T14:05`, id);
+  assert.deepEqual(look('14:00'), []); assert.deepEqual(look('14:02'), []); assert.deepEqual(look('14:04'), []); assert.deepEqual(look('14:05'), ['Due now, 14:05']);
+});
+
+test('a snoozed task comes back with the name it has now, so Done works on it', () => {
+  const { finishTask } = createRequire(import.meta.url)('../electron/repeat.cjs');
+  const db = fresh(), id = task(db, 'Call bank', `${today}T10:00`), x = { ...check(db, at('10:00'), new Set())[0], at: 1 };
+  db.prepare("UPDATE tasks SET title='Call bank about loan' WHERE id=?").run(id);
+  const back = again(db, x); assert.equal(back.title, 'Call bank about loan'); assert.equal(back.sub, x.sub); assert.ok(finishTask(db, id, back.title));
+  assert.equal(again(db, x), null, 'finished: it does not come back');
+  // the data folder was changed and another task has that number: the pop-up keeps its own name, and Done does not tick the other task
+  const other = fresh(); taskMade(other, 'Something else', today, at('05:00')); const kept = again(other, x); assert.equal(kept.title, 'Call bank'); assert.equal(finishTask(other, id, kept.title), null);
+  assert.equal(again(other, { ...x, made: undefined }).title, 'Something else', 'snoozed by an earlier version, which did not write down when the task was made');
+  const ev = { title: 'Meeting', kind: undefined }; assert.equal(again(db, ev), ev);
 });
 
 test('a task added in the evening for the next day is not mistaken for a new one after midnight', () => {
-  const { newSeen } = createRequire(import.meta.url)('../electron/reminders.cjs');
   const db = fresh(), fired = new Set(), seen = newSeen(), look = d => check(db, new Date(d), fired, 10, '09:00', seen).map(n => n.title);
-  look('2026-12-08T23:52:00'); task(db, 'Night bus', '2026-12-09T00:05'); look('2026-12-08T23:53:30');
+  look('2026-12-08T23:52:00'); taskMade(db, 'Night bus', '2026-12-09T00:05', new Date('2026-12-08T23:53:00')); look('2026-12-08T23:53:30');
   for (const t of ['23:55:00', '23:56:30', '23:58:00', '23:59:30']) look('2026-12-08T' + t);
   assert.deepEqual(look('2026-12-09T00:00:30'), ['Night bus']);
 });

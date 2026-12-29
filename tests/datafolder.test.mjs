@@ -33,6 +33,16 @@ test('a shared folder uses one file only (no -wal/-shm), the default uses WAL', 
   migrate(db); db.prepare("INSERT INTO pages(title) VALUES('a')").run(); assert.ok(!fs.existsSync(f + '-wal')); db.close();
   const w = new DatabaseSync(path.join(d, 'y.db')); df.setJournal(w, false); assert.equal(w.prepare('PRAGMA journal_mode').get().journal_mode, 'wal'); w.close();
 });
+test('the open data says which other device is using it, and counts only the changes that were not made here', () => {
+  const ud = tmp(), dir = tmp(), file = path.join(dir, 'memoraine.db'); open(file).close(); df.saveChoice(ud, dir);
+  const s = require('../electron/store.cjs').create({ userData: ud, device: 'desktop' }); assert.equal(s.usedBy(), '', 'nothing is open yet'); s.open(df.resolve(ud));
+  try {
+    const n = s.outside(); s.use(db => db.prepare("INSERT INTO tasks(title) VALUES('mine')").run()); s.use(() => 0); s.poll(); assert.equal(s.outside(), n);
+    const other = new DatabaseSync(file); other.prepare("INSERT INTO tasks(title,notes) VALUES('theirs',?)").run('x'.repeat(9000)); other.close();
+    let inside; s.use(() => { inside = s.outside(); }); assert.equal(inside, n + 1, 'known by the time the data is read');
+    assert.equal(s.usedBy(), ''); df.touchLock(dir, 'laptop'); assert.equal(s.usedBy(), 'laptop'); df.touchLock(dir, 'desktop'); assert.equal(s.usedBy(), '');
+  } finally { s.close(); }
+});
 test('lock: another device that used the folder a moment ago is reported; the same device, an old lock, or none is not', () => {
   const d = tmp(), now = Date.now();
   assert.equal(df.otherOwner(d, 'laptop', now), null);
