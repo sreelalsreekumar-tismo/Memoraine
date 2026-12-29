@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { db, Ev, Task, iso, occurs, toggleTask, onData } from '../api';
+import { db, Ev, Task, iso, occurs, toggleTask, onData, eventColor, eventTime } from '../api';
 
 const hhmm = (e: Ev) => (e.all_day ? 'All day' : e.start.slice(11, 16));
 
@@ -19,7 +19,7 @@ export default function TodayDock({ width, openToday }: { width?: number; openTo
   useEffect(() => { load(); const off = onData(load); const t = setInterval(load, 30000); return () => { off(); clearInterval(t); }; }, [load]);
 
   const mins = (e: Ev) => Math.round((new Date(iso(now) + 'T' + e.start.slice(11, 16) + ':00').getTime() - now.getTime()) / 60000);
-  const timed = events.filter(e => !e.all_day);
+  const timed = events.filter(e => /^\d/.test(eventTime(e, iso(now))));
   const upcoming = timed.find(e => mins(e) >= 0);
   const today = iso(now);
   return (
@@ -35,8 +35,8 @@ export default function TodayDock({ width, openToday }: { width?: number; openTo
         <div className="tl">
           {events.length === 0 && <div className="none">No events today.</div>}
           {events.map(e => (
-            <div key={e.id} className={'ev' + (!e.all_day && mins(e) < -30 ? ' past' : '')}>
-              <div className="tm" style={{ ['--c' as any]: e.color }}>{hhmm(e)}</div><div className="nm">{e.title}</div>
+            <div key={e.id} className={'ev' + (timed.includes(e) && mins(e) < -30 ? ' past' : '')}>
+              <div className="tm" style={{ ['--c' as any]: eventColor(e) }}>{eventTime(e, today)}</div><div className="nm">{e.title}</div>
             </div>))}
         </div>
         <h4>Daily note</h4>

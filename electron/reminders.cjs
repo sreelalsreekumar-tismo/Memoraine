@@ -1,26 +1,11 @@
 // Background reminder scheduler: runs in the main process so it works while the window is hidden.
 const { iso } = require('./dates.cjs');
-const { isDays, daysOf } = require('./repeat.cjs');
+const { occurs } = require('./repeat.cjs');
 const nudges = require('./nudges.cjs');
 
 const WINDOW = 5 * 60000; // still fire if we are up to 5 min late (e.g. after wake from sleep)
 const DAY_TIMES = ['06:00', '07:00', '08:00', '09:00', '10:00', '12:00']; // when a task with only a date reminds you
 const TASK_LEADS = [0, 5, 10, 15, 30]; // minutes before a task's due time that its pop-up can appear
-
-const dimOf = d => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-function occursToday(e, d) {
-  const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
-  if (e.repeat && ((e.until && k > e.until) || (e.skip && e.skip.split(',').includes(k)))) return false; // after its last day, or a day that was removed
-  if (e.start.slice(0, 10) === k) return true;
-  if (!e.repeat || d < s) return false;
-  if (e.repeat === 'daily') return true;
-  if (e.repeat === 'weekly') return d.getDay() === s.getDay();
-  if (isDays(e.repeat)) return daysOf(e.repeat).has(d.getDay());
-  const day = Math.min(s.getDate(), dimOf(d)); // a 31st event lands on the last day of shorter months
-  if (e.repeat === 'monthly') return d.getDate() === day;
-  if (e.repeat === 'yearly') return d.getDate() === day && d.getMonth() === s.getMonth();
-  return false;
-}
 
 /**
  * Which pop-ups are due at `now`? `fired` remembers what was already shown today. Pure apart from `fired`, so tests can drive the clock.
@@ -31,7 +16,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
   const today = iso(now), out = [], endOfDay = new Date(`${today}T23:59:59`).getTime(); // all-day things stay due all day, so starting the computer late (after 9:05) still shows them
   for (const k of fired) if (!k.endsWith(today)) fired.delete(k); // forget old days
   for (const e of db.prepare('SELECT * FROM events').all()) {
-    if (e.reminder < 0 || !occursToday(e, now)) continue; // -1 = this event has reminders turned off
+    if (e.reminder < 0 || !(e.repeat ? occurs(e, now) : e.start.slice(0, 10) === today)) continue; // -1 = reminders turned off; an event of several days pops up on its first
     const time = e.all_day ? '09:00' : (e.start.slice(11, 16) || '09:00');
     const at = new Date(`${today}T${time}:00`);
     const trigger = at.getTime() - (e.all_day ? 0 : e.reminder) * 60000;
@@ -39,7 +24,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
     if (!fired.has(key) && now.getTime() >= trigger && now.getTime() < (e.all_day ? endOfDay : at.getTime() + WINDOW)) {
       fired.add(key);
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
-      out.push({ title: e.title, color: e.color, icon: '📅',
+      out.push({ title: e.title, color: e.ext || e.color === '#2383e2' ? '#2f7f73' : e.color, icon: '📅', // the standard colour, as in the calendar
         sub: e.all_day ? 'Today · all day' : mins > 0 ? `Starts in ${mins} min · ${time}` : `Starting now · ${time}` });
     }
   }
@@ -54,7 +39,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
       fired.add(key);
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
       out.push({ title: t.title, color: '#2f7f73', icon: '✅',
-        sub: !hasTime ? 'Task due today' : mins > 0 ? `Due in ${mins} min · ${t.due.slice(11, 16)}` : `Due now · ${t.due.slice(11, 16)}` });
+        sub: !hasTime ? 'Task due today' : mins > 0 ? `Due in ${mins} min · ${t.due.slice(11, 16)}` : `Due now · ${t.due.slice(11, 16)}`, kind: 'task', id: t.id });
     }
   }
   for (const n of db.prepare('SELECT * FROM nudges WHERE active=1').all()) {
@@ -62,7 +47,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00') {
     for (const time of nudges.timesOf(n)) {
       const late = now.getTime() - new Date(`${today}T${time}:00`).getTime(), key = `n${n.id}|${time}|${today}`;
       if (fired.has(key) || late < 0 || late >= WINDOW) continue;
-      fired.add(key); out.push({ title: n.title, color: '#d9730d', icon: n.icon || '🔔', sub: `Reminder · ${time}`, kind: 'nudge' });
+      fired.add(key); out.push({ title: n.title, color: '#d9730d', icon: n.icon || '🔔', sub: `Reminder · ${time}`, kind: 'nudge', id: n.id });
     }
   }
   return out;
@@ -74,7 +59,7 @@ const hhmm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinu
 /** The morning summary: how many events and tasks today, and what is overdue. */
 function buildBrief(db, now) {
   const today = iso(now);
-  const events = db.prepare('SELECT * FROM events').all().filter(e => occursToday(e, now)).sort((a, b) => (a.all_day ? '' : a.start.slice(11, 16)).localeCompare(b.all_day ? '' : b.start.slice(11, 16)));
+  const events = db.prepare('SELECT * FROM events').all().filter(e => occurs(e, now)).sort((a, b) => (a.all_day ? '' : a.start.slice(11, 16)).localeCompare(b.all_day ? '' : b.start.slice(11, 16)));
   const due = Number(db.prepare("SELECT COUNT(*) n FROM tasks WHERE status!='done' AND substr(due,1,10)=?").get(today).n);
   const late = Number(db.prepare("SELECT COUNT(*) n FROM tasks WHERE status!='done' AND due IS NOT NULL AND substr(due,1,10)<?").get(today).n);
   const h = now.getHours(), greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -82,7 +67,7 @@ function buildBrief(db, now) {
   if (events.length) parts.push(`${events.length} ${events.length === 1 ? 'event' : 'events'}`);
   if (due) parts.push(`${due} ${due === 1 ? 'task' : 'tasks'} due`);
   if (late) parts.push(`${late} overdue`);
-  const first = events.find(e => !e.all_day && e.start.slice(11, 16) > hhmm(now));
+  const first = events.find(e => !e.all_day && (e.repeat || e.start.slice(0, 10) === today) && e.start.slice(11, 16) > hhmm(now));
   let sub = parts.length ? parts.join(' · ') : 'Nothing scheduled today. Enjoy the open time';
   if (first) sub += ` · first at ${first.start.slice(11, 16)}`;
   return { title: greet, sub, color: '#2f7f73', icon: '☀️', counts: { events: events.length, due, late } };
@@ -107,4 +92,7 @@ function start(use, notify, taskLead = () => 10, dayTime = () => '09:00') {
   tick();
   return setInterval(tick, 15000);
 }
-module.exports = { start, check, TASK_LEADS, DAY_TIMES, BRIEF_TIMES, buildBrief, briefDue, splitSnoozed, snoozeAt, occursToday };
+/** A snoozed task that was finished, or a nudge that was switched off, stays quiet; so does one that was deleted. */
+const STILL = { nudge: 'SELECT 1 FROM nudges WHERE id=? AND active=1', task: "SELECT 1 FROM tasks WHERE id=? AND status!='done'" };
+const stillWanted = (db, x) => !STILL[x.kind] || !x.id || !!db.prepare(STILL[x.kind]).get(x.id);
+module.exports = { stillWanted, start, check, TASK_LEADS, DAY_TIMES, BRIEF_TIMES, buildBrief, briefDue, splitSnoozed, snoozeAt };

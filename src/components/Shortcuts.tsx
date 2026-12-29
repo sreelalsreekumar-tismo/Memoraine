@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEscape } from './useEscape';
 
 /** Every keyboard shortcut in one place. Used by Settings and by the "?" window. */
 export const SHORTCUTS: [string, string][] = [
@@ -31,10 +31,7 @@ export function ShortcutList() {
 }
 
 export default function ShortcutsModal({ close }: { close: () => void }) {
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
-  }, [close]);
+  useEscape(close);
   return (
     <div className="overlay" onClick={close}>
       <div className="modal form" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>

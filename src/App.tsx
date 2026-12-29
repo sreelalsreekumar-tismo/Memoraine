@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { db, daysLeft, emptyTrash, TRASH_DAYS, Section, Page, iso, onData, emitData, emitPageChanged, restorePage, deletePageForever, openDailyNote } from './api';
 import Rail from './components/Rail';
 import PageTree from './components/PageTree';
@@ -45,6 +45,8 @@ const flag = (k: string, d: boolean) => (localStorage.getItem(k) ?? String(d)) =
 export default function App() {
   const [pages, setPages] = useState<Page[]>([]);
   const [view, setView] = useState<View>(loadView);
+  const canvas = useRef<HTMLElement>(null), viewId = view.kind === 'page' ? view.id : 0;
+  useLayoutEffect(() => { canvas.current?.scrollTo(0, 0); }, [view.kind, viewId]); // a screen opens at its top, not where the previous one was scrolled to
   const [toast, setToast] = useState<ToastMsg | null>(null);
   const [showKeys, setShowKeys] = useState(false);
   const notify = (text: string, undo?: () => void) => setToast({ id: Date.now(), text, undo });
@@ -134,7 +136,7 @@ export default function App() {
       else if (mod && !e.shiftKey && !e.altKey && k === '3') { e.preventDefault(); setView({ kind: 'calendar' }); }
       else if (mod && k === ',') { e.preventDefault(); setView({ kind: 'settings' }); }
       else if (mod && k === '/') { e.preventDefault(); setShowKeys(s => !s); }
-      else if (k === 'escape' && focus && !e.defaultPrevented && !searching && !showKeys) setFocus(false); // editor consumed Esc (e.g. closing the / menu)
+      else if (k === 'escape' && focus && !e.defaultPrevented && !searching && !showKeys && !document.querySelector('.overlay')) setFocus(false); // editor consumed Esc (e.g. closing the / menu)
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
@@ -185,7 +187,7 @@ export default function App() {
         openSearch={() => setSearching(true)} enterFocus={() => setFocus(true)} openKeys={() => setShowKeys(true)} labels={prefs.railLabels} overdue={overdue} />}
       {!focus && !MOBILE && treeOpen && <><PageTree pages={pages} sections={sections} reload={reload} view={view} setView={setView} newPage={newPage} width={treeW} />
         <Resizer width={treeW} min={160} max={480} sign={1} onResize={setTreeW} onReset={() => setTreeW(240)} /></>}
-      <main className="canvas">
+      <main className="canvas" ref={canvas}>
         {focus && <button className="btn exit-focus" onClick={() => setFocus(false)}><Icon name="x" size={14} />Exit focus (Esc)</button>}
         {view.kind === 'page' && <PageView key={view.id} id={view.id} pages={pages} sections={sections} reload={reload} setView={setView} newPage={newPage} notify={notify} />}
         {view.kind === 'pages' && <PageTree pages={pages} sections={sections} reload={reload} view={view} setView={setView} newPage={newPage} />}

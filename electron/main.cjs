@@ -82,7 +82,7 @@ async function initDb() {
 async function offerAway() {
   const away = store.awayChanges(); if (!away) return;
   const r = await ask('away', { type: 'question', message: 'Add the changes you made on this computer?', cancelId: 2, defaultId: 0, buttons: ['Add them to my data folder', 'Leave them out', 'Ask again next time'],
-    detail: 'Your data folder was not available from ' + new Date(away.since).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' }) + ', and you changed notes, tasks or events in this computer\'s own copy.\n\nThey can be added to the data folder now. Something that was changed in both places is kept twice. Either way a copy stays in the backups folder.' });
+    detail: 'Your data folder was not available from ' + new Date(away.since).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' }) + ', and you changed notes, tasks, events or nudges in this computer\'s own copy.\n\nThey can be added to the data folder now. Something that was changed in both places is kept twice. Either way a copy stays in the backups folder.' });
   if (r === 2) return;
   try { store.settleAway(r === 0); sendToWin('data-changed', ANY_PAGE); }
   catch (e) { await ask('failed', { type: 'error', message: 'The changes could not be added', detail: e.message + '\n\nThey are still on this computer. Memoraine will ask again at the next start.', buttons: ['OK'] }); }
@@ -243,7 +243,7 @@ function layoutToasts() {
     width: TOAST_W, height: TOAST_H }));
 }
 const toastData = new WeakMap(); // what each pop-up window shows, so Snooze can show the same thing later
-function showToast({ title, sub, color, icon, snooze, kind }) {
+function showToast({ title, sub, color, icon, snooze, kind, id }) {
   if (!toasts.length) toastArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; // on the monitor you are working on
   const t = new BrowserWindow({
     width: TOAST_W, height: TOAST_H, frame: false, transparent: true, resizable: false, movable: false,
@@ -252,7 +252,7 @@ function showToast({ title, sub, color, icon, snooze, kind }) {
   });
   t.setAlwaysOnTop(true, 'screen-saver');
   toasts.push(t); layoutToasts();
-  toastData.set(t.webContents, { title, sub, color, icon, kind });
+  toastData.set(t.webContents, { title, sub, color, icon, kind, id });
   t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), snooze: snooze ? '1' : '0', theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
   t.once('ready-to-show', () => t.showInactive());
   const close = () => { if (!t.isDestroyed()) t.destroy(); };
@@ -293,7 +293,7 @@ function housekeeping() {
   try {
     if (store.where && store.quiet() && store.use(db => repeat.rollForward(db))) sendToWin('data-changed'); // an unfinished repeating task never stops the series
     const s = loadSettings(), { due, rest } = reminders.splitSnoozed(s.snoozed || [], Date.now());
-    if (due.length) { saveSettings({ snoozed: rest }); if (s.popups) due.forEach(x => showToast({ ...x, snooze: true })); }
+    if (due.length) { const wanted = store.where ? store.use(db => due.filter(x => reminders.stillWanted(db, x))) : due; saveSettings({ snoozed: rest }); if (s.popups) wanted.forEach(x => showToast({ ...x, snooze: true })); }
     if (store.where && reminders.briefDue(s, new Date())) {
       const brief = store.use(db => reminders.buildBrief(db, new Date()));
       saveSettings({ lastBrief: iso(new Date()) });

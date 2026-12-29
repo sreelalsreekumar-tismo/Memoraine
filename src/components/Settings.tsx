@@ -43,7 +43,7 @@ export default function Settings({ prefs, set }: { prefs: Prefs; set: (p: Partia
       <div className="setting"><div className="info"><b>Eye-rest reminder</b><span>Every 20 minutes, a gentle nudge to look away for 20 seconds.</span></div>
         <input type="checkbox" className="switch" checked={prefs.eyeRest} onChange={e => set({ eyeRest: e.target.checked })} /></div>
       <h3>Reminders</h3>
-      <div className="setting"><div className="info"><b>Pop-up reminders</b><span>Event and task reminders drop in at the top of the screen, even when Memoraine is closed to the tray and another app is in front. Turn off to stop them all.</span></div>
+      <div className="setting"><div className="info"><b>Pop-up reminders</b><span>Reminders for events and tasks, and your nudges, drop in at the top of the screen, even when Memoraine is closed to the tray and another app is in front. Turn off to stop them all.</span></div>
         <input type="checkbox" className="switch" checked={popups} onChange={async e => setPopups((await db.settings.set({ popups: e.target.checked })).popups)} /></div>
       <div className="setting"><div className="info"><b>Pop-up before a task is due</b><span>For tasks that have a time, like Google Calendar.</span></div>
         <Select value={taskLead} className="w150" onChange={async v => setTaskLead((await db.settings.set({ taskLead: v })).taskLead)}

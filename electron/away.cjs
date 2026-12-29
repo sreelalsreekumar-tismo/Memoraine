@@ -1,6 +1,7 @@
 // While the chosen data folder is unavailable the app works on this computer's own copy, which can be old. When the folder is back,
 // this brings over what was added or changed on this computer in the meantime. Nothing in the folder is overwritten unless it is still
 // exactly what this computer started from; otherwise the change arrives as a separate copy. Deletions are not carried over.
+const { hasDays } = require('./repeat.cjs');
 const IGNORE = new Set(['id', 'created_at', 'updated_at']);
 const rowsOf = (db, table) => { try { return db.prepare(`SELECT * FROM ${table}`).all(); } catch { return []; } };
 const byId = rows => new Map(rows.map(r => [r.id, r]));
@@ -19,8 +20,27 @@ function importChanges(base, local, target, device) {
     return rowsOf(local, table).filter(keep).flatMap(row => {
       const was = before.get(row.id), now = there.get(row.id);
       if (was && same(was, row, cols)) return [];
-      return [{ row: { ...row }, was, untouched: !!(was && now && same(was, now, cols)) }];
+      return [{ row: { ...row }, was, now, untouched: !!(was && now && same(was, now, cols)) }];
     });
+  };
+
+  /**
+   * One event or nudge that was changed here and in the folder: each side's changes in one row, or null when both changed the same thing.
+   * about: columns of which one must still be the same in the folder, or it is not the same event at all; together: columns that only make sense as a set.
+   */
+  const merge = ({ row, was, now }, cols, about, together = []) => {
+    const v = (r, c) => r[c] ?? '', here = c => v(row, c) !== v(was ?? {}, c), there = c => v(now, c) !== v(was, c);
+    if (!was || !now || !about.some(c => !there(c)) || (together.some(here) && together.some(there) && together.some(c => v(row, c) !== v(now, c)))) return null;
+    const out = { ...now };
+    for (const c of cols) {
+      if (IGNORE.has(c) || !here(c) || v(row, c) === v(now, c)) continue;
+      if (c === 'skip') { // removed days: add the ones removed here, take out the ones put back here
+        const days = r => v(r, c).split(',').filter(Boolean), before = days(was), mine = days(row);
+        out[c] = [...new Set([...days(now).filter(d => mine.includes(d) || !before.includes(d)), ...mine.filter(d => !before.includes(d))])].sort().join(',');
+      } else if (there(c)) return null;
+      else out[c] = row[c];
+    }
+    return out;
   };
 
   target.exec('BEGIN'); // all or nothing
@@ -64,15 +84,18 @@ function importChanges(base, local, target, device) {
     for (const [id, up] of tasks) target.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run(parent('tasks', up), id);
 
     const eventCols = colsOf('events');
-    for (const { row, was, untouched } of changes('events', eventCols, e => !e.ext)) { // events of a linked calendar come from the calendar itself
-      if (!untouched && target.prepare('SELECT id FROM events WHERE title=? AND start=? AND end IS ? AND repeat IS ? AND until IS ? AND skip IS ?').get(row.title, row.start, row.end, row.repeat, row.until, row.skip)) continue;
+    for (const change of changes('events', eventCols, e => !e.ext)) { // events of a linked calendar come from the calendar itself
+      const { row, was, untouched } = change; let both = untouched ? row : merge(change, eventCols, ['title', 'start'], ['start', 'end', 'all_day']);
+      if (both && !untouched && !hasDays(both)) both = null; // together they would leave no day at all
+      if (!both && !was && target.prepare('SELECT id FROM events WHERE title=? AND start=? AND end IS ? AND repeat IS ?').get(row.title, row.start, row.end, row.repeat)) continue; // added on both sides
       count.events++;
-      if (untouched) update('events', eventCols, row, row.id); else insert('events', eventCols, was ? { ...row, title: label(row.title) } : row);
+      if (both) update('events', eventCols, both, row.id); else insert('events', eventCols, was ? { ...row, title: label(row.title) } : row);
     }
     const nudgeCols = colsOf('nudges');
-    for (const { row, was, untouched } of changes('nudges', nudgeCols)) {
-      if (untouched) update('nudges', nudgeCols, row, row.id);
-      else if (!target.prepare('SELECT id FROM nudges WHERE title=? AND times=? AND repeat=?').get(row.title, row.times, row.repeat)) insert('nudges', nudgeCols, was ? { ...row, title: label(row.title) } : row);
+    for (const change of changes('nudges', nudgeCols)) {
+      const { row, was, untouched } = change, both = untouched ? row : merge(change, nudgeCols, ['title', 'times']);
+      if (both) update('nudges', nudgeCols, both, row.id);
+      else if (was || !target.prepare('SELECT id FROM nudges WHERE title=? AND times=? AND repeat=?').get(row.title, row.times, row.repeat)) insert('nudges', nudgeCols, was ? { ...row, title: label(row.title) } : row);
     }
     const templateCols = colsOf('templates');
     for (const { row } of changes('templates', templateCols)) if (!target.prepare('SELECT id FROM templates WHERE name=? AND content=?').get(row.name, row.content)) insert('templates', templateCols, row);

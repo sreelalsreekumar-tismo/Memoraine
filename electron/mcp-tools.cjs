@@ -8,24 +8,8 @@ const edit = require('./html-edit.cjs');
 const blocks = require('./blocks.cjs');
 const tagsLib = require('./tags.cjs');
 
-const { nextRepeat, normRepeat, isDays, daysOf } = require('./repeat.cjs');
-const dimOf = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-/** The last day an event covers: an end at exactly 00:00 belongs to the day before. */
-const lastDay = (e) => { const d = e.end.slice(0, 10); if (e.end.slice(11, 16) !== '00:00') return d; const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - 1); return iso(x); };
-const occurs = (e, d) => {
-  const s = new Date(e.start.slice(0, 10) + 'T00:00:00'), k = iso(d);
-  if (e.repeat && ((e.until && k > e.until) || (e.skip && e.skip.split(',').includes(k)))) return false; // after its last day, or a day that was removed
-  if (e.start.slice(0, 10) === k) return true;
-  if (!e.repeat && e.end && !e.all_day && e.end.length >= 10 && k > e.start.slice(0, 10) && k <= lastDay(e)) return true; // multi-day event
-  if (!e.repeat || d < s) return false;
-  if (e.repeat === 'daily') return true;
-  if (e.repeat === 'weekly') return d.getDay() === s.getDay();
-  if (isDays(e.repeat)) return daysOf(e.repeat).has(d.getDay());
-  const day = Math.min(s.getDate(), dimOf(d)); // a 31st event lands on the last day of shorter months
-  if (e.repeat === 'monthly') return d.getDate() === day;
-  if (e.repeat === 'yearly') return d.getDate() === day && d.getMonth() === s.getMonth();
-  return false;
-};
+const { nextRepeat, normRepeat, occurs, hasDays } = require('./repeat.cjs');
+const utc = v => Date.parse(v.slice(0, 16) + ':00Z');
 const realDay = d => { const [y, m, dd] = d.split('-').map(Number), t = new Date(Date.UTC(y, m - 1, dd)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === dd; };
 const checkDay = d => { if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !realDay(d)) throw new Error(`Date must be YYYY-MM-DD, got "${d}"`); return d; };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, DT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
@@ -292,12 +276,14 @@ function create(db) {
       const allDay = f.all_day !== undefined ? !!f.all_day : !!e.all_day;
       let start = f.start !== undefined ? checkWhen(f.start, 'start') : e.start, end = f.end !== undefined ? f.end : e.end;
       if (!allDay && start.length === 10) start += 'T09:00';
+      if (f.start !== undefined && f.end === undefined && end && !allDay && e.start.length > 10) end = new Date(utc(end) + utc(start) - utc(e.start)).toISOString().slice(0, 16); // only the start moves: the event keeps its length
       if (allDay) { start = start.slice(0, 10); end = null; }
       else if (end) { checkWhen(end, 'end', { time: 'required' }); if (end < start) throw new Error('end is before start'); }
       if (f.title !== undefined && !String(f.title).trim()) throw new Error('An event needs a title');
       const reminder = f.reminder !== undefined ? f.reminder : e.reminder;
       if (![-1, 0, 5, 10, 15, 30, 60].includes(reminder)) throw new Error('reminder must be -1 (none), 0, 5, 10, 15, 30 or 60 minutes');
       const repeat = f.repeat !== undefined ? checkRepeat(f.repeat) : e.repeat, until = f.until !== undefined ? checkUntil(f.until, start, repeat) : repeat ? checkUntil(e.until, start, repeat) : '';
+      if (!hasDays({ ...e, start, end, repeat, until })) throw new Error('No day would be left: every day up to that end date was removed. Choose a later end date or put a day back with skip_event_day');
       run('UPDATE events SET title=?,start=?,end=?,all_day=?,reminder=?,repeat=?,until=?,skip=? WHERE id=?',
         [f.title !== undefined ? String(f.title).trim() : e.title, start, end ?? null, allDay ? 1 : 0, reminder, repeat, until, repeat ? e.skip : '', id]);
       return { id, updated: true };
@@ -313,7 +299,9 @@ function create(db) {
       const skip = new Set((e.skip || '').split(',').filter(Boolean));
       if (restore ? !skip.has(day) : !occurs(e, new Date(day + 'T00:00:00'))) throw new Error(restore ? `${day} was not removed from that event` : `That event does not happen on ${day}`);
       restore ? skip.delete(day) : skip.add(day);
-      run('UPDATE events SET skip=? WHERE id=?', [[...skip].sort().join(','), id]);
+      const list = [...skip].sort().join(',');
+      if (!hasDays({ ...e, skip: list })) throw new Error(`${day} is the only day left of that event; use delete_event to remove it`);
+      run('UPDATE events SET skip=? WHERE id=?', [list, id]);
       return { id, day, [restore ? 'restored' : 'removed']: true };
     },
 
@@ -330,11 +318,11 @@ function create(db) {
       const a = new Date(from + 'T00:00:00'), b = new Date(to + 'T00:00:00');
       if (b < a) throw new Error('"to" is before "from"');
       if ((b - a) / 864e5 > 366) throw new Error('Ask for at most a year at a time');
-      // only events that can touch the range: repeating ones that started by the last day, single ones inside it
-      const evs = all("SELECT id,title,start,end,all_day,repeat,until,skip,reminder,ext FROM events WHERE substr(start,1,10)<=? AND (repeat!='' OR substr(start,1,10)>=?)", [to, from]), out = [];
+      // only events that can touch the range: repeating ones that started by the last day, single ones that start or are still going on in it
+      const evs = all("SELECT id,title,start,end,all_day,repeat,until,skip,reminder,ext FROM events WHERE substr(start,1,10)<=? AND (repeat!='' OR substr(start,1,10)>=? OR substr(end,1,10)>=?)", [to, from, from]), out = [];
       for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1))
-        for (const e of evs) if (occurs(e, d)) out.push({ date: iso(d), time: e.all_day ? 'all day' : e.start.slice(11, 16), title: e.title, id: e.id, repeat: e.repeat || undefined, google: e.ext === 'ics' || undefined });
-      return out.sort((x, y) => (x.date + (x.time === 'all day' ? '' : x.time)).localeCompare(y.date + (y.time === 'all day' ? '' : y.time)));
+        for (const e of evs) if (occurs(e, d)) out.push({ date: iso(d), time: e.all_day ? 'all day' : !e.repeat && e.start.slice(0, 10) < iso(d) ? 'ongoing' : e.start.slice(11, 16), title: e.title, id: e.id, repeat: e.repeat || undefined, google: e.ext === 'ics' || undefined });
+      return out.sort((x, y) => (x.date + (/^\d/.test(x.time) ? x.time : '')).localeCompare(y.date + (/^\d/.test(y.time) ? y.time : '')));
     },
 
     addEvent({ title, start, end, all_day = false, repeat = '', until = '', reminder = 10 }) {

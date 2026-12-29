@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { migrate } from './helpers.mjs';
-import { planReminders } from '../src/mobile/plan.ts';
+import { planReminders, reminderData, changesReminders } from '../src/mobile/plan.ts';
 const require = createRequire(import.meta.url);
 const { check, buildBrief } = require('../electron/reminders.cjs'), { create } = require('../electron/mcp-tools.cjs'), { importChanges } = require('../electron/away.cjs');
 
@@ -51,7 +51,7 @@ test('phone: nudges are planned on their days; events and tasks keep their place
   const late = { id: 1, title: 'Pay rent', due: '2026-12-22', status: 'todo' };
   const full = planReminders({ ...base, tasks: [late], nudges: [water] });
   assert.equal(full.length, 200); assert.ok(full.some(x => x.title === 'Pay rent')); assert.equal(full[0].title, '💧 Water');
-  assert.ok(full.every((x, i) => x.id === i + 1 && (!i || x.at >= full[i - 1].at)));
+  assert.ok(full.every((x, i) => !i || x.at >= full[i - 1].at)); assert.equal(new Set(full.map(x => x.id)).size, 200);
 });
 test('nudges made while the data folder was away are brought over, without doubles', () => {
   const base = fresh(), local = fresh(), target = fresh();
@@ -61,3 +61,14 @@ test('nudges made while the data folder was away are brought over, without doubl
   importChanges(base, local, target, 'laptop');
   assert.deepEqual(target.prepare('SELECT title,times FROM nudges ORDER BY times').all().map(r => r.title + ' ' + r.times), ['Other 07:00', 'Same 08:00', 'Water 10:00', 'Lunch 12:30', 'Tea 15:00', 'Tea (changed on laptop) 17:00']);
 });
+test('phone: planning again keeps the number of each reminder and never reuses one that already rang', () => {
+  const nudges = [{ title: 'Water', times: '10:30,11:00,12:00', repeat: 'daily' }], tasks = [{ id: 1, title: 'Call', due: '2026-12-09T11:10', status: 'todo' }], plan = t => planReminders({ now: at(t).getTime(), taskLead: 10, dayTime: '09:00', occurs: () => false, events: [], tasks, nudges });
+  const first = plan('10:00'), later = plan('10:45'), rang = first[0]; assert.equal(first.filter(x => x.at === at('11:00').getTime()).length, 2, 'two in the same minute');
+  assert.equal(new Set(first.map(x => x.id)).size, first.length); assert.ok(!later.some(x => x.id === rang.id)); assert.deepEqual(later.slice(0, 3), first.slice(1, 4));
+});
+test('phone: what is planned comes from the database: no switched-off nudges, and end dates and removed days are included', () => {
+  const db = fresh(); add(db, 'On', '10:00'); add(db, 'Off', '10:00', 'daily', 0); db.exec("INSERT INTO events(title,start,repeat,until,skip) VALUES('Gym','2026-12-07T18:00','daily','2026-12-20','2026-12-09')");
+  const d = reminderData(db); assert.deepEqual(d.nudges.map(n => n.title), ['On']); assert.deepEqual([d.events[0].until, d.events[0].skip], ['2026-12-20', '2026-12-09']); assert.deepEqual(d.tasks, []);
+  assert.deepEqual(['UPDATE nudges SET active=0', 'DELETE FROM events', 'INSERT INTO tasks(title) VALUES(1)', 'UPDATE pages SET title=1'].map(changesReminders), [true, true, true, false]);
+});
+test('an icon is one emoji, whatever Claude sends', () => { const t = create(fresh()); for (const [icon, want] of [['apple pie', 'a'], ['👨‍👩‍👧 family', '👨‍👩‍👧'], [undefined, '']]) t.addNudge({ title: 'x', times: ['10:00'], icon }) && assert.equal(t.listNudges().at(-1).icon, want); });

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useEscape } from './useEscape';
 import { normalizeHref } from '../links';
 
 /** Add or edit a link: the words that show, and where they go. Enter saves, Esc cancels. */
@@ -6,10 +7,7 @@ export default function LinkDialog({ text: t0, href: h0, editing, onSave, onRemo
   { text: string; href: string; editing: boolean; onSave: (text: string, href: string) => void; onRemove: () => void; onCancel: () => void }) {
   const [text, setText] = useState(t0), [href, setHref] = useState(h0), [bad, setBad] = useState(false);
   const save = () => { const h = normalizeHref(href); if (!h) { setBad(true); return; } onSave(text.trim() || href.trim(), h); };
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
-    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
-  }, [onCancel]);
+  useEscape(onCancel);
   const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
   return (
     <div className="overlay" onMouseDown={onCancel}>

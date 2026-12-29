@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
+import { useEscape } from './useEscape';
 
 /** Themed replacement for window.confirm(). Enter confirms, Esc cancels. */
 export default function Confirm({ title, message, confirmLabel = 'Delete', danger = true, onConfirm, onCancel }:
   { title: string; message: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
+  useEscape(onCancel);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); if (e.key === 'Enter') { e.preventDefault(); onConfirm(); } }; // preventDefault: the focused button must not also click
+    const k = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); onConfirm(); } }; // preventDefault: the focused button must not also click
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
-  }, [onConfirm, onCancel]);
+  }, [onConfirm]);
   return (
     <div className="overlay" onMouseDown={onCancel}>
       <div className="modal form confirm" role="alertdialog" aria-label={title} onMouseDown={e => e.stopPropagation()}>

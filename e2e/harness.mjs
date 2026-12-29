@@ -1,18 +1,24 @@
 // Starts the real app (Electron) with a throwaway data folder and drives it over the Chrome DevTools protocol.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const electron = createRequire(import.meta.url)('electron');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/** The port the app chose for itself (it writes it in its data folder): never one that another test is using. */
+export async function debugPort(dir) {
+  for (let i = 0; i < 120; i++) { try { const p = Number(readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]); if (p) return p; } catch { /* not up yet */ } await sleep(150); }
+  return 0;
+}
+
 /** prepare(dir): put files in the data folder before the app starts; env: extra settings for it. */
 export async function launch({ prepare, env = {} } = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'memoraine-e2e-')), port = 9300 + Math.floor(Math.random() * 500);
+  const dir = mkdtempSync(path.join(tmpdir(), 'memoraine-e2e-'));
   prepare?.(dir);
-  const child = spawn(electron, ['.', `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`], { cwd: path.resolve(import.meta.dirname, '..'), stdio: 'ignore', env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ELECTRON_RUN_AS_NODE')), ...env } });
-  let target = null;
+  const child = spawn(electron, ['.', `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: path.resolve(import.meta.dirname, '..'), stdio: 'ignore', env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ELECTRON_RUN_AS_NODE')), ...env } });
+  const port = await debugPort(dir); let target = null;
   for (let i = 0; i < 80 && !target; i++) {
     await sleep(250);
     try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page' && /index\.html/.test(t.url)); } catch { /* not up yet */ }

@@ -179,6 +179,13 @@ test('end to end: the real server answers over MCP the way Claude Code would use
     assert.ok(!made.err); const id = JSON.parse(made.text).id;
     assert.match((await call('get_page', { id })).text, /hello world/);
     assert.match((await call('search_pages', { query: 'hello' })).text, /From Claude/);
+    // every option has to come through the server, not only through the functions behind it
+    const get = async (name, args = {}) => { const r = await call(name, args); assert.ok(!r.err, r.text); return JSON.parse(r.text); };
+    const gym = (await get('add_event', { title: 'Gym', start: '2026-12-07T18:00', repeat: 'daily', until: '2026-12-10' })).id; assert.equal((await get('get_event', { id: gym })).until, '2026-12-10');
+    await get('update_event', { id: gym, until: '2026-12-09' }); await get('skip_event_day', { id: gym, day: '2026-12-08' }); assert.deepEqual((await get('list_events', { from: '2026-12-01', to: '2026-12-31' })).map(e => e.date), ['2026-12-07', '2026-12-09']);
+    await get('skip_event_day', { id: gym, day: '2026-12-08', restore: true }); assert.equal((await get('list_events', { from: '2026-12-01', to: '2026-12-31' })).length, 3);
+    const tea = (await get('add_nudge', { title: 'Tea', times: ['16:00'], repeat: 'weekdays', icon: '☕' })).id; await get('update_nudge', { id: tea, active: false, times: ['15:00', '10:00'] });
+    assert.deepEqual(await get('list_nudges'), [{ id: tea, title: 'Tea', icon: '☕', times: ['10:00', '15:00'], repeat: 'days:1,2,3,4,5', active: false }]); await get('delete_nudge', { id: tea });
     const bad = await call('get_page', { id: 999 });
     assert.ok(bad.err); assert.match(bad.text, /No page/);
     // what the server wrote is visible to the app's own database connection

@@ -19,4 +19,6 @@ function cleanDays(repeat) {
   if (r !== 'daily' && !isDays(r)) throw new Error('A nudge repeats daily, weekdays, weekends or on chosen days like days:1,3,5 (0 = Sunday ... 6 = Saturday)');
   return r;
 }
-module.exports = { timesOf, onDay, cleanTimes, cleanDays };
+/** One emoji or letter: the pop-up has room for no more. */
+const cleanIcon = icon => [...new Intl.Segmenter().segment(String(icon ?? '').trim())][0]?.segment ?? '';
+module.exports = { cleanIcon, timesOf, onDay, cleanTimes, cleanDays };
