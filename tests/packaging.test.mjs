@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 test('the app sets the same Windows app ID as the installer, so the taskbar groups them as one icon', () => {
   const appId = JSON.parse(readFileSync('package.json', 'utf8')).build.appId;
   const main = readFileSync('electron/main.cjs', 'utf8');
-  assert.ok(main.includes(`app.setAppUserModelId('${appId}')`), `main.cjs must call app.setAppUserModelId('${appId}')`);
+  assert.ok(main.includes(`app.setAppUserModelId(app.isPackaged ? '${appId}' : 'local.memoraine.dev')`), `the installed app must use '${appId}', and a development run its own name (they would share the start-with-Windows entry)`);
 });
 
 test('the installer closes a running Memoraine.exe (tray copy and the Claude helper) instead of stopping', () => {

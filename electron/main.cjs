@@ -391,7 +391,7 @@ function createTray() {
 }
 
 // Must match build.appId in package.json: Windows uses it to group the running window with the pinned taskbar icon and Start tile.
-app.setAppUserModelId('local.memoraine.app');
+app.setAppUserModelId(app.isPackaged ? 'local.memoraine.app' : 'local.memoraine.dev'); // the start-up entry has this name: a development or test run must not switch off the installed app's
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => showMain());
