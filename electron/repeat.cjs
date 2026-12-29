@@ -72,4 +72,33 @@ function rollForward(db, today = iso(new Date())) {
   }
   return added;
 }
-module.exports = { isDays, daysOf, normRepeat, occurs, hasDays, nextRepeat, rollForward };
+/** The copy that follows a finished repeating task (src/api.ts has the same rule for the screens). made: it was added now, not there already. */
+function queueNext(db, t) {
+  const anchor = t.anchor || t.due.slice(0, 10), due = nextRepeat(t.due, t.repeat, anchor);
+  const dup = db.prepare("SELECT id FROM tasks WHERE title=? AND due=? AND repeat=? AND status!='done'").get(t.title, due, t.repeat);
+  if (dup) return { id: dup.id, due, made: false };
+  return { id: Number(db.prepare('INSERT INTO tasks(title,notes,due,priority,repeat,anchor) VALUES(?,?,?,?,?,?)').run(t.title, t.notes ?? '', due, t.priority, t.repeat, anchor).lastInsertRowid), due, made: true };
+}
+/**
+ * "Done" on a pop-up: tick the task, exactly as in the app. Returns null when it is not the task the pop-up was about any more (deleted, or renamed),
+ * otherwise what is needed to undo it: the status it had, and the next copy if one was added.
+ */
+function finishTask(db, id, title) {
+  const t = db.prepare('SELECT * FROM tasks WHERE id=? AND title=?').get(id, title);
+  if (!t) return null;
+  if (t.status === 'done') return { id, was: null, next: null, nextDue: '' }; // finished somewhere else in the meantime: nothing to do, and nothing to undo
+  db.exec('BEGIN');
+  try {
+    db.prepare("UPDATE tasks SET status='done' WHERE id=?").run(id);
+    const n = t.repeat && t.due ? queueNext(db, t) : null;
+    db.exec('COMMIT');
+    return { id, was: t.status, next: n?.made ? n.id : null, nextDue: n?.due ?? '' };
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+/** Take finishTask back: the task gets its old status, and the copy that was added for it goes away. */
+function unfinishTask(db, f) {
+  if (!f?.was) return;
+  db.prepare("UPDATE tasks SET status=? WHERE id=? AND status='done'").run(f.was, f.id);
+  if (f.next) db.prepare("DELETE FROM tasks WHERE id=? AND status='todo'").run(f.next);
+}
+module.exports = { isDays, daysOf, normRepeat, occurs, hasDays, nextRepeat, rollForward, queueNext, finishTask, unfinishTask };

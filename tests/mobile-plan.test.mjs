@@ -19,3 +19,10 @@ test('planReminders: repeating events use the occurs rule for each day, and the 
   const r = planReminders({ ...base, events: [daily], tasks: [], occurs: () => true, max: 5 });
   assert.equal(r.length, 5); assert.equal(r[0].at, at(2026, 12, 24, 9, 25));
 });
+
+test('planReminders: a task added after its early warning rings at its time, not never', () => {
+  const now = new Date(2026, 11, 9, 14, 25).getTime(), utc = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+  const at = made => planReminders({ tasks: [{ id: 1, title: 'Call', due: '2026-12-09T14:30', status: 'todo', created_at: utc(made) }], events: [], now, taskLead: 10, dayTime: '09:00', occurs: () => false }).map(r => new Date(r.at).toTimeString().slice(0, 5));
+  assert.deepEqual(at(now - 1000), ['14:30']); // the warning would have been at 14:20
+  assert.deepEqual(at(now - 3600000), []); // added in time, and it already rang
+});

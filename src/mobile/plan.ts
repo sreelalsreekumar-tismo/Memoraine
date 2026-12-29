@@ -1,5 +1,5 @@
 // Which reminders to schedule on the phone for the next days. Pure, so it can be tested (no imports).
-export type PlanTask = { id: number; title: string; due: string | null; status: string };
+export type PlanTask = { id: number; title: string; due: string | null; status: string; created_at?: string };
 export type PlanEvent = { id: number; title: string; start: string; end: string | null; all_day: number; reminder: number; repeat: string; until?: string; skip?: string };
 export type PlanNudge = { title: string; times: string; repeat: string; icon?: string }; // only the ones that are switched on
 export type Planned = { id: number; at: number; title: string; body: string };
@@ -9,7 +9,7 @@ const stamp = (day: string, time: string) => { const [y, m, d] = day.split('-').
 
 /** What the planner needs from the database. */
 export const reminderData = (db: { prepare: (sql: string) => { all: () => any[] } }) => ({
-  tasks: db.prepare('SELECT id,title,due,status FROM tasks').all() as PlanTask[],
+  tasks: db.prepare('SELECT id,title,due,status,created_at FROM tasks').all() as PlanTask[],
   events: db.prepare('SELECT id,title,start,end,all_day,reminder,repeat,until,skip FROM events').all() as PlanEvent[],
   nudges: db.prepare('SELECT title,times,repeat,icon FROM nudges WHERE active=1').all() as PlanNudge[] });
 /** Does this statement change something that reminders are planned from? */
@@ -28,7 +28,9 @@ export function planReminders(o: { tasks: PlanTask[]; events: PlanEvent[]; nudge
   for (const t of o.tasks) {
     if (t.status === 'done' || !t.due) continue;
     const day = t.due.slice(0, 10), has = t.due.length >= 16;
-    out.push({ at: has ? stamp(day, t.due.slice(11, 16)) - o.taskLead * 60000 : stamp(day, o.dayTime), title: t.title, body: has ? `Task due at ${t.due.slice(11, 16)}` : 'Task due today' });
+    const time = has ? stamp(day, t.due.slice(11, 16)) : 0, early = time - o.taskLead * 60000, made = t.created_at ? Date.parse(t.created_at.replace(' ', 'T') + 'Z') : 0;
+    // added when the early warning was already past: ring at the time itself
+    out.push({ at: !has ? stamp(day, o.dayTime) : made >= early ? time : early, title: t.title, body: has ? `Task due at ${t.due.slice(11, 16)}` : 'Task due today' });
   }
   const small: Omit<Planned, 'id'>[] = [];
   for (let i = 0; i < (o.days ?? 14); i++) {

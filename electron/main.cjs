@@ -241,7 +241,7 @@ function createWindow() {
 }
 
 // ---- pop-up at the top of the screen ----
-const TOAST_W = 480, TOAST_H = 88, TOAST_MS = 10000; // long enough to notice when you glance up
+const TOAST_W = 520, TOAST_H = 88, TOAST_MS = 10000; // long enough to notice when you glance up
 let toastArea = null; // the screen the pop-ups are stacked on
 function layoutToasts() {
   const workArea = toastArea || screen.getPrimaryDisplay().workArea;
@@ -260,11 +260,12 @@ function showToast({ title, sub, color, icon, snooze, kind, id }) {
   t.setAlwaysOnTop(true, 'screen-saver');
   toasts.push(t); layoutToasts();
   toastData.set(t.webContents, { title, sub, color, icon, kind, id });
-  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), snooze: snooze ? '1' : '0', theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
+  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), snooze: snooze ? '1' : '0', kind: kind || '', theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
   t.once('ready-to-show', () => t.showInactive());
   const close = () => { if (!t.isDestroyed()) t.destroy(); };
   t.on('closed', () => { const i = toasts.indexOf(t); if (i >= 0) toasts.splice(i, 1); layoutToasts(); });
-  setTimeout(close, TOAST_MS + 600);
+  let timer; const stay = () => { clearTimeout(timer); timer = setTimeout(close, TOAST_MS + 600); }; stay();
+  toastData.get(t.webContents).stay = stay;
 }
 /** Small settings the main process itself needs (the renderer keeps its look-and-feel prefs in localStorage). */
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -292,7 +293,7 @@ function logReminder(t, muted) {
 }
 ipcMain.on('toast:snooze', (e, choice) => { // "10 min" or "Tomorrow" on a reminder: show it again later (kept in settings.json, so it survives a restart)
   const t = toastData.get(e.sender); if (!t) return;
-  const s = loadSettings(); saveSettings({ snoozed: [...(s.snoozed || []), { ...t, at: reminders.snoozeAt(choice, new Date(), s.taskDayTime) }].slice(-50) });
+  const s = loadSettings(); saveSettings({ snoozed: [...(s.snoozed || []), { title: t.title, sub: t.sub, color: t.color, icon: t.icon, kind: t.kind, id: t.id, at: reminders.snoozeAt(choice, new Date(), s.taskDayTime) }].slice(-50) });
   const w = BrowserWindow.fromWebContents(e.sender); if (w && !w.isDestroyed()) w.destroy();
 });
 /** Every few seconds: pop-ups whose snooze ended, and the morning brief. */
@@ -308,6 +309,25 @@ function housekeeping() {
     }
   } catch (err) { console.error('housekeeping failed', err); }
 }
+ipcMain.on('toast:close', e => { BrowserWindow.fromWebContents(e.sender)?.destroy(); });
+/** "Done" on a task's pop-up. Saved at once; the pop-up stays a few seconds so a wrong click can be undone. */
+ipcMain.handle('toast:done', async e => {
+  const t = toastData.get(e.sender); if (t?.kind !== 'task') return { ok: false, why: 'gone' };
+  t.stay();
+  try {
+    const f = await useData(db => repeat.finishTask(db, t.id, t.title));
+    if (!f) return { ok: false, why: 'gone' };
+    t.finished = f; if (f.was) { store.edited(); sendToWin('data-changed'); }
+    for (const w of toasts.slice()) { const o = !w.isDestroyed() && w.webContents !== e.sender && toastData.get(w.webContents); if (o && o.kind === 'task' && o.id === t.id) w.destroy(); } // a second pop-up about the same task
+    return { ok: true, undo: !!f.was, nextDue: f.nextDue };
+  } catch (err) { console.error('could not finish the task', err); return { ok: false, why: 'save' }; }
+});
+ipcMain.handle('toast:undo', async e => {
+  const t = toastData.get(e.sender); if (!t?.finished) return false;
+  t.stay();
+  try { await useData(db => repeat.unfinishTask(db, t.finished)); t.finished = null; store.edited(); sendToWin('data-changed'); return true; }
+  catch (err) { console.error('could not undo', err); return false; }
+});
 ipcMain.on('toast:click', e => {
   if (toastData.get(e.sender)?.kind === 'nudge') { BrowserWindow.fromWebContents(e.sender)?.destroy(); return; } // a nudge has nothing to open: a click only puts it away
   showMain('calendar'); toasts.slice().forEach(t => !t.isDestroyed() && t.destroy());
