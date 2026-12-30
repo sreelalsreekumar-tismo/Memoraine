@@ -146,7 +146,6 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 /* ---------- overlays ---------- */
 .overlay{position:fixed;inset:0;background:rgba(19,28,38,.45);display:flex;justify-content:center;padding-top:12vh;z-index:10;animation:fade .15s ease-out}
 .modal{background:var(--surface);width:580px;max-width:92vw;max-height:70vh;overflow:auto;border-radius:var(--r-lg);align-self:flex-start;border:1px solid var(--edge);padding:8px;animation:pop .16s ease-out}
-.searchfoot{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:8px;padding:9px 12px 4px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .modal>input.q{width:100%;font-size:19px;border:none;border-bottom:1.5px solid var(--fg-2);border-radius:0;padding:12px 12px 14px;margin-bottom:6px;box-shadow:none!important}
 .modal .row.sel{background:var(--accent-soft)}
 .modal.form{padding:22px;display:flex;flex-direction:column;gap:12px;width:440px;max-height:84vh;scroll-padding-bottom:76px}

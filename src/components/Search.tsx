@@ -67,7 +67,6 @@ export default function Search({ close, open, actions, initial = '' }: { close: 
             </div>
           </div>))}
         {hits.length === 0 && <div className="muted pad">{q.trim() ? `Nothing found for “${q.trim()}”.` : 'No pages yet.'}</div>}
-        {!(window as any).__mobile && <div className="searchfoot"><span>Up and Down to choose</span><span>Enter to open</span><span>Esc to close</span></div>}
       </div>
     </div>
   );
