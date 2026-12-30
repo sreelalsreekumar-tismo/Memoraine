@@ -62,6 +62,19 @@ test('Nudges: the icons the app supplies are drawn; an emoji of your own stays a
   assert.deepEqual(await a.ev(`[...document.querySelectorAll('.nudge')].map(n => !!n.querySelector('svg.popicon'))`), [true, false]); assert.ok(await a.ev(`document.querySelector('.nudges').innerText.includes('🐈')`));
 });
 
+test('Today: each event is listed once, one row stands out, and the text says what is on, what is next and what is late', async t => {
+  const h = new Date().getHours(); if (h < 2 || h > 20) return t.skip('too close to midnight');
+  const at = m => { const d = new Date(Date.now() + m * 60000); return `${day()}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  await size(1360, 860); await a.run('DELETE FROM events'); await a.run('DELETE FROM tasks'); const s = [at(-90), at(-60), at(-10), at(30), at(95), at(125)];
+  await a.run("INSERT INTO events(title,start,end,reminder,repeat,all_day) VALUES('Standup',?,?,-1,'',0),('Review',?,?,-1,'',0),('Lunch',?,?,-1,'',0)", s);
+  await a.run("INSERT INTO tasks(title,due) VALUES('Late one',?),('Timed one',?)", [day(-2), day() + 'T23:50']); await refresh(); await a.until(`document.querySelectorAll('.dock .ev').length === 3`, 'the events');
+  const rows = () => a.ev(`[...document.querySelectorAll('.dock .ev')].map(e => [e.className.replace('ev', '').trim(), e.querySelector('.nm small')?.textContent ?? ''])`), time = x => x.slice(11);
+  let r = await rows(); assert.deepEqual(r.slice(0, 2), [['past', 'Ended ' + time(s[1])], ['next', 'Now, ends ' + time(s[3])]]); assert.equal(r[2][0], ''); assert.match(r[2][1], new RegExp('^Starts in 1 h 3[3-5] min, ends ' + time(s[5]) + '$'));
+  await a.run("DELETE FROM events WHERE title='Review'"); await refresh(); r = await rows(); assert.deepEqual(r.map(x => x[0]), ['past', 'next'], 'with nothing on now, the next one stands out');
+  const dock = await a.ev(`document.querySelector('.dock').innerText`); assert.equal(dock.split('Lunch').length, 2, 'listed once'); assert.match(dock, /Overdue since/); assert.match(dock, /Due at 23:50/);
+  await a.send('Emulation.clearDeviceMetricsOverride');
+});
+
 const opts = { skip: !browserAvailable && 'no Edge or Chrome found' };
 const tab = async name => { await m.click('.mtab', name); await m.sleep(350); };
 const put = (sel, v) => m.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${JSON.stringify(v)}); e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
