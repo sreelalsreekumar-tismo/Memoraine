@@ -2,6 +2,7 @@
 // Events are expanded (repeats included) for a rolling window and stored in the events table with ext='ics',
 // so the calendar, the Today panel and the reminders work on them with no extra code.
 const fs = require('fs'), crypto = require('crypto');
+const { meetingLink } = require('./meeting.cjs');
 const { pad, isoMinute: localIso } = require('./dates.cjs');
 const COLOR = '#6f8fbf';
 const DAY = 86400000;
@@ -34,6 +35,9 @@ function parseIcs(text) {
     if (alarm) continue;
     const { name, params, value } = splitProp(line);
     if (name === 'SUMMARY') cur.title = unesc(value);
+    else if (name === 'X-GOOGLE-CONFERENCE') cur.conference = unesc(value);
+    else if (name === 'LOCATION') cur.location = unesc(value);
+    else if (name === 'DESCRIPTION') cur.description = unesc(value);
     else if (name === 'UID') cur.uid = value;
     else if (name === 'STATUS') cur.status = value.toUpperCase();
     else if (name === 'DTSTART') cur.start = parseDt(value, params);
@@ -102,7 +106,7 @@ function* dates(ev, until, from) {
 function expand(events, from, to) {
   const rows = [];
   const overrides = new Set(events.filter(e => e.recId && e.uid).map(e => e.uid + '|' + keyOf(e.recId)));
-  const push = (title, start, end, allDay) => rows.push({ title: title || '(no title)', start, end, all_day: allDay ? 1 : 0 });
+  const push = (ev, start, end, allDay) => rows.push({ title: ev.title || '(no title)', start, end, all_day: allDay ? 1 : 0, link: ev.link ??= meetingLink(ev.conference, ev.location, ev.description) });
   for (const ev of events) {
     if (ev.status === 'CANCELLED') continue;
     const s = ev.start, allDay = !!s.date;
@@ -112,11 +116,11 @@ function expand(events, from, to) {
       if (allDay) {
         for (let i = 0; i < Math.min(spanDays, 31); i++) {
           const d = new Date(Date.UTC(o.y, o.m - 1, o.d + i)), t = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime();
-          if (t >= from && t <= to) push(ev.title, dateKey({ y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }), null, true);
+          if (t >= from && t <= to) push(ev, dateKey({ y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }), null, true);
         }
       } else {
         const t = instant(o.y, o.m, o.d, s.h, s.mi, s.utc, s.tz);
-        if (t >= from && t <= to) push(ev.title, localIso(t), durMs > 0 ? localIso(t + durMs) : null, false);
+        if (t >= from && t <= to) push(ev, localIso(t), durMs > 0 ? localIso(t + durMs) : null, false);
       }
     };
     if (!ev.rrule) { emit({ y: s.y, m: s.m, d: s.d }); continue; }
@@ -152,15 +156,15 @@ function create({ file, getDb, use = fn => fn(getDb()), quiet = () => true, onCh
   /** Put the rows in place of the ones this calendar had before. Writes nothing when they are the same: in a synced folder every write can collide with another device's. */
   function store(db, rows) {
     const feed = feedId(state.url), old = ['', ...dropped]; // '' = saved before calendars had a name
-    const key = r => JSON.stringify([r.start, r.end, r.title, r.all_day]), marks = old.map(() => '?').join(',');
-    const have = db.prepare("SELECT title,start,end,all_day FROM events WHERE ext='ics' AND feed=?").all(feed);
+    const key = r => JSON.stringify([r.start, r.end, r.title, r.all_day, r.link || '']), marks = old.map(() => '?').join(',');
+    const have = db.prepare("SELECT title,start,end,all_day,link FROM events WHERE ext='ics' AND feed=?").all(feed);
     const stale = db.prepare(`SELECT COUNT(*) AS n FROM events WHERE ext='ics' AND feed IN (${marks})`).get(...old).n;
     if (!stale && JSON.stringify(have.map(key).sort()) === JSON.stringify(rows.map(key).sort())) return false;
     db.exec('BEGIN');
     try {
       db.prepare(`DELETE FROM events WHERE ext='ics' AND feed IN (?,${marks})`).run(feed, ...old);
-      const ins = db.prepare("INSERT INTO events(title,start,end,all_day,color,reminder,repeat,ext,feed) VALUES(?,?,?,?,?,?,'','ics',?)");
-      for (const r of rows) ins.run(r.title, r.start, r.end, r.all_day, COLOR, state.reminder, feed);
+      const ins = db.prepare("INSERT INTO events(title,start,end,all_day,color,reminder,repeat,ext,feed,link) VALUES(?,?,?,?,?,?,'','ics',?,?)");
+      for (const r of rows) ins.run(r.title, r.start, r.end, r.all_day, COLOR, state.reminder, feed, r.link);
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
     return true;

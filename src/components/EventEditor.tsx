@@ -3,8 +3,9 @@ import RepeatPicker from './RepeatPicker';
 import { DatePicker, DateTimeField, Select } from './Pickers';
 import { useEscape } from './useEscape';
 import Confirm from './Confirm';
+import { Join } from './Join';
 import { Leaf } from './Leaf';
-import { db, Ev, iso, dayLabel, eventColor, hasDays, STANDARD_COLOR } from '../api';
+import { db, Ev, iso, dayLabel, eventColor, hasDays, STANDARD_COLOR, canJoin } from '../api';
 
 const COLORS = [STANDARD_COLOR, '#e03e3e', '#3f7fc4', '#d9730d', '#9065b0', '#64473a'];
 const NAMES = ['Standard', 'Red', 'Blue', 'Orange', 'Purple', 'Brown'];
@@ -97,9 +98,9 @@ export default function EventEditor({ event, day, close }: { event: Partial<Ev>;
 function ExternalEvent({ ev, onClose }: { ev: Partial<Ev>; onClose: () => void }) {
   const start = ev.start ?? '';
   return (<>
-    <h3>{ev.title}</h3>
-    <p className="muted" style={{ margin: 0 }}>{ev.all_day ? start.slice(0, 10) + ', all day' : start.replace('T', ', ') + (ev.end ? ' – ' + ev.end.slice(11, 16) : '')}</p>
+    <h3 className="gtitle">{ev.title}</h3>
+    <p style={{ margin: '12px 0 4px' }}>{dayLabel(start.slice(0, 10))}, {ev.all_day ? 'all day' : start.slice(11, 16) + (ev.end ? ' to ' + ev.end.slice(11, 16) : '')}</p>
     <p className="muted small" style={{ margin: 0 }}>From your Google Calendar. It is read-only here; change it in Google Calendar.</p>
-    <div className="addrow"><span className="spacer" /><button className="btn primary" autoFocus onClick={onClose}>Close</button></div>
+    <div className="addrow"><span className="spacer" /><button className={canJoin(ev) ? 'btn' : 'btn primary'} autoFocus onClick={onClose}>Close</button>{canJoin(ev) && <Join ev={ev} long />}</div>
   </>);
 }

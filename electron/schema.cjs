@@ -23,6 +23,7 @@ function migrate(db) {
   addColumn('events', "until TEXT DEFAULT ''"); // last day of a repeating event ('' = no end)
   addColumn('events', "skip TEXT DEFAULT ''"); // days removed from a repeating event, like 2026-12-25,2027-01-01
   addColumn('events', "feed TEXT DEFAULT ''"); // which linked calendar an event came from, so two computers with different calendars can share one file
+  addColumn('events', "link TEXT DEFAULT ''"); // where to join it online (Google Meet, Zoom…), taken from the linked calendar
   addColumn('tasks', "anchor TEXT DEFAULT ''"); // the day a repeating task series started on (so a monthly one on the 31st returns to the 31st)
   // daily notes are pages with kind='daily' and a day; one per day, hidden from the page lists
   addColumn('pages', "kind TEXT DEFAULT ''");

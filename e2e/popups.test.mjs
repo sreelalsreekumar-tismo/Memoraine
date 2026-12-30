@@ -65,6 +65,18 @@ test('A snoozed pop-up folds away and closes by itself; Done in the last moment 
   });
 });
 
+test('The / menu starts at its first item, also when it opens under a mouse that lies still; moving the mouse chooses', async () => {
+  await withApp({}, async a => {
+    await a.run("INSERT INTO pages(title,content) VALUES('Still','<p>line</p>')"); await a.ev('window.dispatchEvent(new Event("focus"))'); await a.sleep(400);
+    await a.ev(`[...document.querySelectorAll('.list-row')].find(e => e.textContent.includes('Still')).click()`); await a.until(`document.querySelector('.ProseMirror')?.innerText.includes('line')`, 'the page');
+    const slash = async () => { await a.ev(`(() => { document.querySelector('.ProseMirror').focus(); getSelection().selectAllChildren(document.querySelector('.ProseMirror p')); document.execCommand('insertText', false, '/'); })()`); await a.until(`document.querySelector('.slash .opt')`, 'the menu'); await a.sleep(400); };
+    const chosen = () => a.ev(`[...document.querySelectorAll('.slash .opt')].findIndex(o => o.classList.contains('sel'))`), move = (x, y) => a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await slash(); const at = await a.ev(`(r => [r.left + 60, r.top + 15])(document.querySelectorAll('.slash .opt')[3].getBoundingClientRect())`);
+    await a.ev(`document.execCommand('delete')`); await a.until(`!document.querySelector('.slash')`, 'the menu to close'); await move(...at); await a.sleep(200);
+    await slash(); assert.equal(await chosen(), 0); await move(at[0] + 5, at[1] + 2); await a.sleep(200); assert.equal(await chosen(), 3);
+  });
+});
+
 test('In a low window the / menu stays below the top bar and off the line you are typing, and its first item can be clicked', async () => {
   await withApp({}, async a => {
     await a.run("INSERT INTO pages(title,content) VALUES('Low',?)", ['<p>line</p>'.repeat(12)]); await a.ev('window.dispatchEvent(new Event("focus"))'); await a.sleep(400);
@@ -79,5 +91,24 @@ test('In a low window the / menu stays below the top bar and off the line you ar
       assert.ok(r.bottom <= r.line[0] + 6 || r.top >= r.line[1] - 6, `not over the line at ${height}: ${JSON.stringify(r)}`); assert.equal(r.hit, true); assert.equal(r.region, 'no-drag');
       await a.ev(`(() => { document.execCommand('delete'); })()`); await a.until(`!document.querySelector('.slash')`, 'the menu to close');
     }
+  });
+});
+
+test('An online meeting: Join on the pop-up, in the Today panel, in the calendar and in the event opens the link in the browser', async t => {
+  if (nearMidnight() || stamp(90).slice(0, 10) !== stamp().slice(0, 10)) return t.skip('too close to midnight');
+  const opened = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mem-e2e-join-')), 'opened.txt'), link = 'https://meet.google.com/abc-defg-hij', list = () => { try { return fs.readFileSync(opened, 'utf8').trim().split('\n'); } catch { return []; } };
+  await withApp({ env: { MEMORAINE_OPENED: opened } }, async a => {
+    const add = (title, from, url, reminder) => a.run("INSERT INTO events(title,start,end,reminder,repeat,ext,feed,link) VALUES(?,?,?,?,'','ics','x',?)", [title, stamp(from), stamp(from + 30), reminder, url]);
+    await add('Weekly call', 4, link, 5); await add('Not a meeting', 5, 'https://example.com/x', 5); await a.ev('window.dispatchEvent(new Event("focus"))');
+    const p = popup(a, /title=Weekly/); await p.ready();
+    if (process.env.SHOT_DIR) { fs.writeFileSync(path.join(process.env.SHOT_DIR, 'join-url.txt'), (await a.targets()).find(x => /title=Weekly/.test(x.url)).url); await a.shot(path.join(process.env.SHOT_DIR, 'join-app.png')); }
+    const other = popup(a, /title=Not/); await other.ready(); assert.equal(await other.ev("document.getElementById('join').hidden"), true, 'an address that is not a meeting gets no button');
+    await p.ev("document.getElementById('join').click()"); await wait(async () => !(await p.there()), 'the pop-up to close'); assert.deepEqual(list(), [link]);
+    await a.click('.rail button', 'Home'); await a.until("document.querySelector('.dock .join')", 'Join in the Today panel'); assert.equal(await a.ev("document.querySelectorAll('.dock .join').length"), 1);
+    await a.ev("document.querySelector('.dock .join').click()"); await wait(() => list().length === 2, 'the link from Today');
+    await a.click('.rail button', 'Calendar'); await a.ev("document.querySelector('.cell.today').click()"); await a.until("document.querySelector('.daymenu .join')", 'Join in the day'); await a.ev("document.querySelector('.daymenu .join').click()"); await wait(() => list().length === 3, 'the link from the day');
+    await a.ev("[...document.querySelectorAll('.dm-event')].find(e => e.textContent.includes('Weekly')).click()"); await a.until("document.querySelector('.modal .join')", 'Join in the event'); if (process.env.SHOT_DIR) { await a.sleep(400); await a.shot(path.join(process.env.SHOT_DIR, 'join-event.png')); }
+    await a.ev("document.querySelector('.modal .join').click()"); await wait(() => list().length === 4, 'the link from the event'); assert.deepEqual([...new Set(list())], [link]);
+    await a.run('DELETE FROM events'); await add('Over', -60, link, -1); await a.ev('window.dispatchEvent(new Event("focus"))'); await a.sleep(500); assert.equal(await a.ev("document.querySelectorAll('.dock .join').length"), 0, 'nothing to join once it is over');
   });
 });

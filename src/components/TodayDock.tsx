@@ -1,5 +1,6 @@
+import { Join } from './Join';
 import { useCallback, useEffect, useState } from 'react';
-import { db, Ev, Task, iso, occurs, toggleTask, onData, eventTime, shortDay } from '../api';
+import { db, Ev, Task, iso, occurs, toggleTask, onData, eventTime, shortDay, canJoin } from '../api';
 
 export default function TodayDock({ width, openToday, inline }: { width?: number; openToday: () => void; inline?: boolean /* on the phone's Home, which already shows the date */ }) {
   const [note, setNote] = useState('');
@@ -43,6 +44,7 @@ export default function TodayDock({ width, openToday, inline }: { width?: number
           {events.map(e => (
             <div key={e.id} className={'ev' + (e === main ? ' next' : timed.includes(e) && over(e) ? ' past' : '')}>
               <div className="tm">{eventTime(e, today)}</div><div className="nm">{e.title}{about(e) && <small>{about(e)}</small>}</div>
+              {(e === main || !timed.includes(e) || isOn(e)) && canJoin(e, now) && <Join ev={e} />}
             </div>))}
         </div>
         <h4>Tasks{tasks.length > 0 && <small>{tasks.length}</small>}</h4>

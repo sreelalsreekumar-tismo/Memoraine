@@ -1,8 +1,9 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import EventEditor, { newEvent } from './EventEditor';
 import { Icon } from "./Icons";
+import { Join } from './Join';
 import { Popover } from "./Pickers";
-import { db, WRITTEN, Ev, Task, iso, addDays, occurs, onData, dayLabel, toggleTask, eventColor, eventTime } from '../api';
+import { db, WRITTEN, Ev, Task, iso, addDays, occurs, onData, dayLabel, toggleTask, eventColor, eventTime, canJoin } from '../api';
 
 const SHOW = 5; // items in a day of the month before the rest becomes "+3 more" (the day menu lists them all)
 const MOBILE = !!(window as any).__mobile;
@@ -46,7 +47,7 @@ export default function Calendar({ initialDay, openDaily }: { initialDay?: strin
       <div className="dm-head">{dayLabel(day, false)}</div>
       <button className="mopt" onClick={() => open(newEvent(day), day)}><Icon name="plus" size={16} />New event</button>
       <button className="mopt" onClick={() => { setDayMenu(null); openDaily(day); }}><Icon name="file" size={16} />{notes.has(day) ? 'Open daily note' : 'Daily note'}</button>
-      {eventsOn(new Date(day + 'T00:00:00')).map(e => <button key={e.id} className="mopt dm-event" style={{ ['--c' as any]: eventColor(e) }} onClick={() => open(e, day)}><time>{eventTime(e, day)}</time><span className="grow">{e.title}</span></button>)}
+      {eventsOn(new Date(day + 'T00:00:00')).map(e => <div key={e.id} className="dm-row"><button className="mopt dm-event" style={{ ['--c' as any]: eventColor(e) }} onClick={() => open(e, day)}><time>{eventTime(e, day)}</time><span className="grow">{e.title}</span></button>{canJoin(e) && <Join ev={e} />}</div>)}
       <DayTasks tasks={tasks.filter(t => t.due!.slice(0, 10) === day)} />
     </div>);
 

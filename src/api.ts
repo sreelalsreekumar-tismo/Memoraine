@@ -85,8 +85,13 @@ export async function openDailyNote(day: string): Promise<number> {
 export type Task = { id: number; title: string; notes: string; due: string | null; priority: number; status: string; repeat: string; anchor?: string };
 /** A small pop-up at fixed times, with nothing to tick off. times: '11:00,16:30'; repeat: 'daily' or 'days:1,2,3'. */
 export type Nudge = { id: number; title: string; icon: string; times: string; repeat: string; active: number };
-export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; until?: string; skip?: string; ext?: string }; // until: last day of a repeating event; skip: its removed days, comma-separated
+export type Ev = { id: number; title: string; start: string; end: string | null; all_day: number; color: string; reminder: number; repeat: string; until?: string; skip?: string; ext?: string; link?: string /* where to join it online */ }; // until: last day of a repeating event; skip: its removed days, comma-separated
 
+/** Is there still something to join? Not once the event is over. (An event without an end: an hour.) */
+export const canJoin = (e: Partial<Ev>, now = new Date()) => {
+  if (!/^https:\/\//.test(e.link ?? '') || !e.start) return false;
+  return now.getTime() < (e.all_day ? new Date(e.start.slice(0, 10) + 'T23:59:59').getTime() : e.end ? new Date(e.end).getTime() : new Date(e.start).getTime() + 3600000);
+};
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 

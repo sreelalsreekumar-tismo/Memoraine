@@ -52,7 +52,7 @@ export function Select<T extends string | number>({ value, options, onChange, pl
         <div className="menu" ref={list} style={{ minWidth: btn.current?.offsetWidth }}>
           {options.map((o, i) => (
             <div key={String(o.value)} className={'mopt' + (o.value === value ? ' on' : '') + (i === hi ? ' hi' : '')}
-              onMouseEnter={() => setHi(i)} onClick={() => pick(o)}>
+              onMouseMove={() => setHi(i)} onClick={() => pick(o)}>
               <span className="grow">{o.label}</span>{o.value === value && <span className="tick">✓</span>}
             </div>))}
         </div>

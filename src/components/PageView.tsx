@@ -495,7 +495,7 @@ export default function PageView({ id, pages, sections, reload, setView, newPage
         <EditorContent editor={editor} />
         {menu && filtered.length > 0 && <div className="slash" style={menuPos}>
           {filtered.map((c, i) => (
-            <div key={c.label + i} className={'opt' + (i === menu.sel ? ' sel' : '')} onMouseEnter={() => setMenu({ ...menu, sel: i })}
+            <div key={c.label + i} className={'opt' + (i === menu.sel ? ' sel' : '')} onMouseMove={() => i !== menu.sel && setMenu({ ...menu, sel: i })}
               onMouseDown={e => { e.preventDefault(); pickRef.current(c); }}>
               <div className="g">{c.icon ? <Icon name={c.icon} /> : c.glyph}</div><div><div className="n">{c.label}</div><div className="d">{c.desc}</div></div>
             </div>))}

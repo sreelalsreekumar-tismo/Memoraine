@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { purgeTrash } = require('./schema.cjs');
 const reminders = require('./reminders.cjs');
+const { isMeeting } = require('./meeting.cjs');
 const settingsLib = require('./settings.cjs');
 const { iso } = require('./dates.cjs');
 const backup = require('./backup.cjs');
@@ -210,6 +211,11 @@ ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings(LOGIN).openAtL
 ipcMain.handle('app:setAutostart', (_e, on) => setAutostart(on));
 ipcMain.handle('toast:show', (_e, t) => { showToast({ color: '#2f7f73', icon: '🔔', ...t }); });
 
+/** Open a web address in the normal browser. The tests ask for a file with the address instead, so they never open a browser. */
+function openLink(url) {
+  if (!/^(https?:|mailto:)/i.test(url)) return;
+  if (process.env.MEMORAINE_OPENED) fs.appendFileSync(process.env.MEMORAINE_OPENED, url + '\n'); else shell.openExternal(url);
+}
 function showMain(view) {
   if (!win) createWindow();
   if (win.isMinimized()) win.restore();
@@ -236,8 +242,8 @@ function createWindow() {
   if (process.env.VITE_DEV) win.loadURL('http://localhost:5173');
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   // a link in a note must never open inside the app window (that window can read and change the database)
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (url !== win.webContents.getURL()) { e.preventDefault(); if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url); } });
+  win.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (url !== win.webContents.getURL()) { e.preventDefault(); openLink(url); } });
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } }); // keep running in tray
   win.on('closed', () => { win = null; });
   for (const e of ['show', 'restore']) win.on(e, () => { if (store?.where) tickLock(); });
@@ -254,7 +260,8 @@ function layoutToasts() {
     width: TOAST_W, height: TOAST_H }));
 }
 const toastData = new WeakMap(); // what each pop-up window shows, so Snooze can show the same thing later
-function showToast({ title, sub, color, icon, snooze, kind, id, made }) {
+function showToast({ title, sub, color, icon, snooze, kind, id, made, link }) {
+  link = isMeeting(link) ? link : undefined;
   if (!toasts.length) toastArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; // on the monitor you are working on
   const t = new BrowserWindow({
     width: TOAST_W, height: TOAST_H, frame: false, transparent: true, resizable: false, movable: false,
@@ -263,8 +270,8 @@ function showToast({ title, sub, color, icon, snooze, kind, id, made }) {
   });
   t.setAlwaysOnTop(true, 'screen-saver');
   toasts.push(t); layoutToasts();
-  toastData.set(t.webContents, { title, sub, color, icon, kind, id, made });
-  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), snooze: snooze ? '1' : '0', kind: kind || '', theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
+  toastData.set(t.webContents, { title, sub, color, icon, kind, id, made, link });
+  t.loadFile(path.join(__dirname, 'toast.html'), { query: { title, sub, color, icon, ms: String(TOAST_MS), snooze: snooze ? '1' : '0', kind: kind || '', join: link ? '1' : '0', theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' } });
   const close = () => { if (!t.isDestroyed()) t.destroy(); };
   t.on('closed', () => { const i = toasts.indexOf(t); if (i >= 0) toasts.splice(i, 1); layoutToasts(); });
   let timer; const stay = () => { clearTimeout(timer); timer = setTimeout(close, TOAST_MS + 600); }; stay();
@@ -288,7 +295,7 @@ function logReminder(t, muted) {
 }
 ipcMain.on('toast:snooze', (e, choice) => { // "10 min" or "Tomorrow" on a reminder: show it again later (kept in settings.json, so it survives a restart). Saved at once; the pop-up then folds away and closes itself
   const t = toastData.get(e.sender); if (!t) return;
-  t.stay(); const s = loadSettings(); saveSettings({ snoozed: [...(s.snoozed || []), { title: t.title, sub: t.sub, color: t.color, icon: t.icon, kind: t.kind, id: t.id, made: t.made, at: reminders.snoozeAt(choice, new Date(), s.taskDayTime) }].slice(-50) });
+  t.stay(); const s = loadSettings(); saveSettings({ snoozed: [...(s.snoozed || []), { title: t.title, sub: t.sub, color: t.color, icon: t.icon, kind: t.kind, id: t.id, made: t.made, link: t.link, at: reminders.snoozeAt(choice, new Date(), s.taskDayTime) }].slice(-50) });
 });
 /** Every few seconds: pop-ups whose snooze ended, and the morning brief. */
 function housekeeping() {
@@ -303,6 +310,8 @@ function housekeeping() {
     }
   } catch (err) { console.error('housekeeping failed', err); }
 }
+/** "Join" on the pop-up of an online meeting: it opens in the normal browser, where you are signed in. The pop-up then folds away and closes itself. */
+ipcMain.on('toast:join', e => { const t = toastData.get(e.sender); if (t?.link) { t.stay(); openLink(t.link); } });
 ipcMain.on('toast:close', e => { BrowserWindow.fromWebContents(e.sender)?.destroy(); });
 /** "Done" on a task's pop-up. Saved at once; the pop-up stays a few seconds so a wrong click can be undone.
  *  Pop-ups also come while the app sits in the tray, when another device may be working with the shared data: then nothing is written, or one side's changes could be lost. */

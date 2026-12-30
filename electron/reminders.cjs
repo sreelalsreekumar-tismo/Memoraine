@@ -48,7 +48,7 @@ function check(db, now, fired, taskLead = 10, dayTime = '09:00', seen = null, ou
       fired.add(key);
       const mins = Math.round((at.getTime() - now.getTime()) / 60000);
       out.push({ title: e.title, color: e.ext || e.color === '#2383e2' ? '#2f7f73' : e.color, icon: '📅', // the standard colour, as in the calendar
-        sub: e.all_day ? 'Today, all day' : mins > 0 ? `Starts in ${mins} min, at ${time}` : `Starting now, ${time}` });
+        sub: e.all_day ? 'Today, all day' : mins > 0 ? `Starts in ${mins} min, at ${time}` : `Starting now, ${time}`, link: e.link || undefined });
     }
   }
   const dayAt = DAY_TIMES.includes(dayTime) ? dayTime : '09:00';

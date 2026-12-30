@@ -37,9 +37,11 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-famil
 .snz{flex:1;width:88px;display:flex;flex-direction:column}.snz button{flex:1}.snz button+button{border-top:1px solid var(--line)}
 .act button:hover{background:var(--hover)}.slip [hidden]{display:none!important}
 .act .done{flex:none;height:40px;display:flex;align-items:center;justify-content:center;gap:9px;font-size:16px;color:var(--fg);border-bottom:1px solid var(--line)}
+.act .join{flex:none;height:40px;font-size:16px;background:var(--strip);color:var(--on-strip)}.act .join:hover{background:color-mix(in srgb,var(--strip) 88%,var(--fg))}
 .done::before{content:"";width:15px;height:15px;border:1.6px solid var(--muted);border-radius:4px}.done:hover::before{border-color:var(--accent)}
 .act .undo{flex:1;width:148px;font-size:15px}
-.task .snz{width:148px;flex:1;flex-direction:row;border-left:none}.task .snz button{flex:auto}.task .snz button+button{border-top:none;border-left:1px solid var(--line)}
+/* also with Join above */
+:is(.task,.meet) .snz{width:148px;flex:1;flex-direction:row;border-left:none}:is(.task,.meet) .snz button{flex:auto}:is(.task,.meet) .snz button+button{border-top:none;border-left:1px solid var(--line)}
 .t b{background:linear-gradient(var(--muted),var(--muted)) 0 56%/0 1.5px no-repeat;transition:background-size .28s ease-out,color .28s}
 .ticked .t b{background-size:100% 1.5px;color:var(--muted)}.ticked .s{color:var(--accent);font-weight:600}.failed .s{color:var(--danger)}
 @media (prefers-reduced-motion:reduce){.t b{transition:none}}
@@ -48,7 +50,7 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-famil
 <div class="slip away" id="p">
 <div class="leaf"><div class="day" id="day"></div><div class="big" id="big"></div></div>
 <div class="txt"><div class="t"><i id="d"></i><b id="t"></b></div><div class="s" id="s"></div></div>
-<div class="act" id="act" hidden><button class="done" id="done" hidden>Done</button><div class="snz" id="snz" hidden><button data-m="10" title="Show it again in 10 minutes">10 min</button><button data-m="tomorrow" title="Show it again tomorrow">Tomorrow</button></div><button class="undo" id="undo" hidden>Undo</button></div>
+<div class="act" id="act" hidden><button class="join" id="join" title="Join the meeting in your browser" hidden>Join</button><button class="done" id="done" hidden>Done</button><div class="snz" id="snz" hidden><button data-m="10" title="Show it again in 10 minutes">10 min</button><button data-m="tomorrow" title="Show it again tomorrow">Tomorrow</button></div><button class="undo" id="undo" hidden>Undo</button></div>
 </div>
 <script src="pop-icons.js"></script>
 <script>
@@ -59,7 +61,7 @@ const sub=q.get('sub')||'',now=new Date(),wd=now.toLocaleDateString(undefined,{w
 const m=/^((?:Starts|Starting|Due|Reminder)\b.*?),?(?: at)? (\d\d:\d\d)$/.exec(sub);
 $('t').textContent=$('t').title=q.get('title')||'';{const i=q.get('icon')||'📅',path=POP_ICONS[i];if(path)$('d').innerHTML=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;else $('d').textContent=i;}$('s').textContent=m?m[1]:sub;
 $('day').textContent=m?wd+' '+now.getDate():wd;$('big').textContent=m?m[2]:now.getDate();if(!m)$('big').className='big date';
-const task=q.get('kind')==='task',snooze=q.get('snooze')==='1';
+const task=q.get('kind')==='task',join=q.get('join')==='1',snooze=q.get('snooze')==='1';
 let gone=false,ticked=false,busy=false,timer;
 /** Fold the slip open (or shut) with copies of it as it looks now; `then` runs when the paper lies still. */
 function fold(shut,then){
@@ -79,9 +81,10 @@ const stay=ms=>{clearTimeout(timer);timer=setTimeout(()=>leave(),ms);};
 p.onclick=()=>{if(!busy)leave(ticked?undefined:()=>window.toast.click());};
 const press=(el,fn)=>el.onclick=e=>{e.stopPropagation();if(!gone&&!busy)fn();};
 document.querySelectorAll('#snz button').forEach(b=>press(b,()=>{window.toast.snooze(b.dataset.m);leave();}));
+press($('join'),()=>{window.toast.join();leave();});
 // what the pop-up shows: the choices, or (after Done) the crossed-out task with Undo
 const text=$('s').textContent;
-function show(){p.classList.toggle('task',task);p.classList.toggle('ticked',ticked);$('done').hidden=!task||ticked;$('snz').hidden=!snooze||ticked;$('undo').hidden=true;$('act').hidden=$('done').hidden&&$('snz').hidden;}
+function show(){p.classList.toggle('task',task);p.classList.toggle('ticked',ticked);p.classList.toggle('meet',join);$('join').hidden=!join;$('done').hidden=!task||ticked;$('snz').hidden=!snooze||ticked;$('undo').hidden=true;$('act').hidden=$('done').hidden&&$('snz').hidden&&$('join').hidden;}
 if(task)$('d').remove(); // the tick box says it is a task
 show();
 // the data is in a shared folder and another device is working with it: writing from two devices at once can lose changes

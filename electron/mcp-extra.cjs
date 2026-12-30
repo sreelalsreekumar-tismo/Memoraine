@@ -136,7 +136,7 @@ function create(db, base) {
     },
     deleteNudge(id) { if (!run('DELETE FROM nudges WHERE id=?', [id]).changes) throw new Error(`No nudge with id ${id}`); return { id, deleted: true }; },
 
-    getEvent(id) { const e = one('SELECT id,title,start,end,all_day,repeat,until,skip,reminder,color,ext FROM events WHERE id=?', [id]); if (!e) throw new Error(`No event with id ${id}`); return { ...e, until: e.until || undefined, skip: undefined, removed_days: e.skip ? e.skip.split(',') : undefined, color: e.ext ? undefined : base.colorName(e.color), google: e.ext ? true : undefined, ext: undefined }; },
+    getEvent(id) { const e = one('SELECT id,title,start,end,all_day,repeat,until,skip,reminder,color,ext,link FROM events WHERE id=?', [id]); if (!e) throw new Error(`No event with id ${id}`); return { ...e, until: e.until || undefined, skip: undefined, removed_days: e.skip ? e.skip.split(',') : undefined, color: e.ext ? undefined : base.colorName(e.color), google: e.ext ? true : undefined, ext: undefined, link: undefined, meeting_link: e.link || undefined }; },
     searchEvents(query, limit = 50) {
       const q = like(query);
       return all("SELECT id,title,start,end,all_day,repeat,until FROM events WHERE title LIKE ? ESCAPE '\\' ORDER BY start DESC LIMIT ?", [q, lim(limit)]);
