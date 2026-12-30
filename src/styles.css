@@ -225,17 +225,15 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .hint{margin-top:12px;font-size:13px}
 
 /* ---------- Today dock ---------- */
-.dock h2{font:600 24px/1.2 var(--sans);margin:0}.dock .sub{font-size:14px;color:var(--muted);margin-bottom:16px}
-.next{padding:12px 0 13px;border-top:1.5px solid var(--fg-2);border-bottom:1px solid var(--line)}
-.next small{display:block;font-size:13px;color:var(--muted)}
-.next b{display:block;font:600 18px/1.3 var(--sans)}.next span{font-size:14px;color:var(--accent-strong);font-weight:500}
-.tl{position:relative;margin:4px 0 6px}
-.ev{display:flex;gap:10px;padding:7px 0;align-items:baseline;border-bottom:1px solid var(--line)}
-.ev .tm{width:46px;font-size:13px;font-weight:600;color:color-mix(in srgb,var(--c) 68%,var(--fg));flex:none;font-variant-numeric:tabular-nums}
-.ev .nm{font-size:15px;line-height:1.3}.ev.past{opacity:.5}
-.dock .dt{display:flex;gap:10px;align-items:center;padding:7px 0;font-size:15px;border-bottom:1px solid var(--line)}
-.dock .none{font-size:14px;color:var(--muted);padding:4px 0}
-.dock h4{margin:24px 0 2px;font:600 15px var(--sans);color:var(--fg)}
+.dock h2{font:600 28px/1.2 var(--sans);margin:0}.dock .sub{font-size:16px;color:var(--fg-2);margin-top:2px}
+.dock h4{display:flex;align-items:baseline;gap:8px;margin:30px 0 4px;padding-bottom:6px;border-bottom:1.5px solid var(--fg-2);font:600 18px/1.3 var(--sans);color:var(--fg)}.dock h4 small{font-size:14px;font-weight:500;color:var(--muted)}.dock.inline h4:first-child{margin-top:0}
+.dock .ev,.dock .dt{display:flex;gap:12px;padding:10px 8px;margin:0 -8px;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35;color:var(--fg)}.dock .dt{align-items:flex-start}.dock .dt .chk{margin-top:1px}
+.dock .tm{flex:none;width:56px;font-weight:600;font-variant-numeric:tabular-nums}.dock .nm,.dock .dt .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.dock .nm small,.dock .dt small{display:block;margin-top:2px;font-size:14px;color:var(--fg-2)}.dock .dt small.late{color:var(--danger)}
+/* what is on now, or comes next: a soft teal band, so the eye finds it first */
+.dock .ev.next{background:var(--accent-soft);border-bottom-color:transparent;border-radius:var(--r-sm)}.dock .ev.next .nm{font-weight:600}.dock .ev.next small{font-weight:500;color:var(--fg)}
+.dock .ev.past,.dock .ev.past :is(.tm,small){color:var(--muted);font-weight:400}
+.dock .none{font-size:16px;color:var(--fg-2);padding:8px 0}.dock .dnote{margin-top:4px;font-size:16px}.dock .dnote .muted{color:var(--fg-2)}
 
 /* ---------- settings: one section at a time ---------- */
 .doc.settings{max-width:min(var(--doc-max,1100px),900px)}.settings h1{margin-bottom:24px}.setcols{display:flex;gap:44px;align-items:flex-start}
@@ -608,7 +606,7 @@ html.mobile,html.mobile body{overscroll-behavior:none;-webkit-tap-highlight-colo
 /* a task on the phone: name, date and delete on one line, always in the same place; what else there is to know goes under the name */
 .mobile .tasklist .task{display:grid;grid-template-columns:auto 1fr auto auto;gap:2px 10px;padding:9px 4px;min-height:52px}.mobile .task .chk{grid-area:1/1}.mobile .tasklist .task .grow{grid-area:1/2;font-size:16.5px}.mobile .task .when{grid-area:1/3}.mobile .task .x{grid-area:1/4}.mobile .tasklist .tmeta{grid-area:2/2/3/5;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.mobile .tasklist .tmeta:empty{display:none}
 .mobile .setcols{flex-direction:column;gap:16px;align-items:stretch}.mobile .setnav{width:auto;flex-direction:row;justify-content:space-between;gap:8px;overflow-x:auto}.mobile .setnav button{border:none;font-size:15px;white-space:nowrap}.mobile .setnav .on{box-shadow:inset 0 -2px var(--accent)}
-.mobile .modal.form.leafed{flex-direction:column;width:calc(100vw - 24px)}.mobile .leaf{width:auto;border-right:none;border-bottom:1px solid var(--line);flex-direction:row}.mobile .lf-day{height:auto;padding:0 14px;line-height:46px}.mobile .lf-body{position:static;flex:1;flex-direction:row;align-items:baseline;justify-content:center;gap:8px;padding:9px 12px;line-height:28px}.mobile .lf-body b{font-size:26px;line-height:28px;letter-spacing:0}.mobile .lf-body b+span{margin:0}.mobile .lf-body i{display:none}.mobile .lf-body strong{margin-left:auto;font-size:17px}
+.mobile .modal.form.leafed{flex-direction:column;width:calc(100vw - 24px)}.mobile .leaf{width:auto;border-right:none;border-bottom:1px solid var(--line);flex-direction:row}.mobile .lf-day{height:auto;padding:0 14px;line-height:46px}.mobile .lf-body{position:static;flex:1;flex-direction:row;align-items:baseline;justify-content:center;gap:8px;padding:9px 12px;line-height:28px}.mobile .lf-body b{font-size:26px;line-height:28px;letter-spacing:0}.mobile .lf-body b+span{margin:0}.mobile .lf-body i,.mobile .lf-body strong+span{display:none}.mobile .lf-body strong{margin-left:auto;font-size:17px}
 .mobile .modal.form input.ftitle{font-size:19px}.mobile .modal.form .ftitle::placeholder{font-size:17px}
 .mobile .fbody{padding:14px 18px 0}.mobile .modal.form>.fbody>.addrow{margin:0 -18px;padding:14px 18px 16px}.mobile .modal.form .fbody>.frow{flex-wrap:nowrap}.mobile .fbody>.frow>span:first-child{flex-basis:auto}.mobile .modal.form .fbody>.frow .sel-btn{width:auto}
 .mobile .doc.cal-month{display:block}.mobile .doc.cal-month>.grid.cal{grid-auto-rows:minmax(58px,auto)}.mobile .cell.picked{box-shadow:inset 0 0 0 2px var(--accent)}.mobile .daymenu{max-width:none;max-height:none;overflow:visible;margin-top:16px;padding:0}.mobile .daymenu .dm-head{padding:6px 0 7px;border-bottom:1.5px solid var(--fg-2);font-size:16px;color:var(--fg)}.mobile .daymenu .mopt{min-height:48px;padding:0 2px;border-radius:0;border-bottom:1px solid var(--line);font-size:16px}.mobile .dm-tasks{border:none;max-height:none;overflow:visible;margin-top:14px}.mobile .dm-task{min-height:48px;padding:0 2px;border-bottom:1px solid var(--line);font-size:16px}.mobile .dm-empty{padding:10px 2px}
