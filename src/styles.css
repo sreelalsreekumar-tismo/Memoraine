@@ -151,7 +151,7 @@ input.title{border:none;background:none;font:600 42px/1.2 var(--serif);letter-sp
 .modal.form{padding:22px;display:flex;flex-direction:column;gap:12px;width:440px;max-height:84vh;scroll-padding-bottom:76px}
 .modal.form h3{margin:0 0 4px;text-transform:none;letter-spacing:0;font:600 21px var(--sans);color:var(--fg)}
 .modal.form>input{font-size:16px;padding:10px 12px}
-.modal.form.leafed{width:640px;padding:0;flex-direction:row;gap:0;align-items:stretch}.fbody{flex:1;min-width:0;display:flex;flex-direction:column;padding:18px 24px 0}
+.modal.form.leafed{width:640px;padding:0;flex-direction:row;gap:0;align-items:stretch}.fbody{flex:1;min-width:0;display:flex;flex-direction:column;padding:18px 24px 0}.modal.form .fbody>h3.gtitle{font-size:22px;line-height:1.3;color:var(--fg);padding-bottom:9px;border-bottom:1.5px solid var(--fg-2);overflow-wrap:anywhere}
 .modal.form .fbody>h3{font-size:14px;margin:0;color:var(--muted)}.modal.form input.ftitle{border:none;border-bottom:1.5px solid var(--fg-2);border-radius:0;padding:6px 0 9px;background:none;font-size:22px;font-weight:600;box-shadow:none}.modal.form input.ftitle:focus{border-color:var(--accent)}
 .fbody textarea{margin-top:12px;border:none;border-radius:0;padding:0;line-height:28px;min-height:56px;background:repeating-linear-gradient(transparent 0 27px,var(--line) 27px 28px) local;font-family:var(--serif)}.fbody textarea:focus{box-shadow:none}
 .modal.form .fbody>.frow{min-height:50px;border-bottom:1px solid var(--line);font-size:15.5px}.modal.form .fbody>.frow .sel-btn{border-color:transparent;background:none;min-width:0;gap:8px;padding:6px;font-size:15px;font-weight:500}.modal.form .fbody>.frow .sel-btn.date{flex-direction:row-reverse}.modal.form .fbody>.frow .sel-btn:hover:not(:disabled){background:var(--surface-2)}.modal.form .fbody>.frow .sel-btn:is(.open,:focus-visible){border-color:var(--accent)}.fbody .dt-field{gap:2px}.fbody .dt-field .sel-btn:last-child{min-width:0!important}.fbody .repeat-picker{align-items:flex-end;padding:4px 0}.fbody .daychips{justify-content:flex-end}
@@ -452,7 +452,7 @@ input.title{font-size:40px;font-weight:600;letter-spacing:-.018em;line-height:1.
 .daymenu{min-width:260px;max-width:340px;max-height:70vh;overflow:auto;padding:6px}.dm-head{font-size:12px;font-weight:600;color:var(--muted);padding:4px 10px 6px}
 .daymenu .mopt{display:flex;align-items:center;gap:8px}
 .dm-tasks{border-top:1px solid var(--line);margin-top:6px;padding-top:4px;max-height:260px;overflow:auto}
-button.dm-event+.dm-tasks{margin-top:6px}.dm-event time{flex:none;min-width:46px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--c) 68%,var(--fg))}
+.dm-row{display:flex;align-items:center;gap:8px}.dm-row .dm-event{flex:1;min-width:0;width:auto}.dm-row .grow{overflow-wrap:anywhere}.dm-row+.dm-tasks{margin-top:6px}.btn.join{flex:none;text-decoration:none}.dock .btn.join{align-self:center;padding:6px 14px}.mobile .btn.join{min-height:44px}.dm-event time{flex:none;min-width:46px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--c) 68%,var(--fg))}
 .dm-task{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:var(--r-sm);cursor:pointer;font-size:14px}.dm-task:hover{background:var(--hover)}
 .dm-task small{color:var(--muted);font-size:12px}.dm-task.done span{text-decoration:line-through;color:var(--muted)}
 .dm-empty{padding:4px 10px 6px;font-size:13px;color:var(--muted)}

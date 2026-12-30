@@ -95,6 +95,15 @@ test('a failed new address keeps the previous calendar', async () => {
   assert.match(s.error, /404/); assert.equal(h.ics.status().connected, true); assert.deepEqual(h.titles(), ['Old']);
 });
 
+test('a meeting link that is added to an event later arrives with the next sync, and an unchanged calendar is not written again', async () => {
+  const h = harness(), url = 'https://a/m.ics', feeds = { [url]: calendar('Call') }, calls = gatedFetch(feeds), link = () => h.db.prepare('SELECT link FROM events').get().link;
+  await connect(h, calls, url); assert.equal(link(), ''); const before = h.changes();
+  const again = async () => { const p = h.ics.sync(); await tick(); calls[calls.length - 1].release(); await p; };
+  await again(); assert.equal(h.changes(), before);
+  feeds[url] = feeds[url].replace('END:VEVENT', 'X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij\r\nEND:VEVENT');
+  await again(); assert.equal(link(), 'https://meet.google.com/abc-defg-hij'); assert.equal(h.changes(), before + 1);
+});
+
 test('two syncs at once share one fetch', async () => {
   const h = harness(), calls = gatedFetch({ 'https://a/x.ics': calendar('One') });
   await connect(h, calls, 'https://a/x.ics');

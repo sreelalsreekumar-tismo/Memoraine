@@ -328,9 +328,9 @@ function create(db, { settingsFile } = {}) {
       if (b < a) throw new Error('"to" is before "from"');
       if ((b - a) / 864e5 > 366) throw new Error('Ask for at most a year at a time');
       // only events that can touch the range: repeating ones that started by the last day, single ones that start or are still going on in it
-      const evs = all("SELECT id,title,start,end,all_day,repeat,until,skip,reminder,ext FROM events WHERE substr(start,1,10)<=? AND (repeat!='' OR substr(start,1,10)>=? OR substr(end,1,10)>=?)", [to, from, from]), out = [];
+      const evs = all("SELECT id,title,start,end,all_day,repeat,until,skip,reminder,ext,link FROM events WHERE substr(start,1,10)<=? AND (repeat!='' OR substr(start,1,10)>=? OR substr(end,1,10)>=?)", [to, from, from]), out = [];
       for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1))
-        for (const e of evs) if (occurs(e, d)) out.push({ date: iso(d), time: e.all_day ? 'all day' : !e.repeat && e.start.slice(0, 10) < iso(d) ? 'ongoing' : e.start.slice(11, 16), title: e.title, id: e.id, repeat: e.repeat || undefined, google: e.ext === 'ics' || undefined });
+        for (const e of evs) if (occurs(e, d)) out.push({ date: iso(d), time: e.all_day ? 'all day' : !e.repeat && e.start.slice(0, 10) < iso(d) ? 'ongoing' : e.start.slice(11, 16), title: e.title, id: e.id, repeat: e.repeat || undefined, google: e.ext === 'ics' || undefined, meeting_link: e.link || undefined });
       return out.sort((x, y) => (x.date + (/^\d/.test(x.time) ? x.time : '')).localeCompare(y.date + (/^\d/.test(y.time) ? y.time : '')));
     },
 

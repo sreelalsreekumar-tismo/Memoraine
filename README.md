@@ -134,6 +134,7 @@ This is optional and read-only: Memoraine can show your Google events but never 
 
 - Events refresh automatically every 15 minutes and once when the app starts. Press **Update now** to refresh straight away.
 - Repeating events, single changed occurrences, cancelled events and time zones are handled. Events from about a month ago to about a year ahead are shown.
+- **Join a meeting:** when an event has a Google Meet, Zoom, Teams or Webex link, a **Join** button shows in the Today panel, the calendar and the reminder pop-up. It opens the meeting in your browser.
 - Google events open in a read-only window. To change one, edit it in Google Calendar.
 - **Pop-up before Google events** lets you choose Off, At start, or 5, 10 (the default), 15 or 30 minutes before. The setting applies to events already synced and to new ones.
 - If the link is wrong or the network is down, Settings shows the problem and keeps your last good calendar.
